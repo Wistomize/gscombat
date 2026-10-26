@@ -759,6 +759,8 @@ export interface CombatActionEffectTargetFilter {
   readonly reactionKinds?: readonly CombatActionReactionKind[]
   /** Narrows an effect to one or more direct Moon or Stellar-reaction metrics. */
   readonly specialReactionKinds?: readonly DirectSpecialReactionKind[]
+  /** Excludes participant-weighted reaction events; only authored skill/talent direct special hits qualify. */
+  readonly directSpecialReactionOnly?: true
   readonly elements?: readonly Element[]
   readonly talentSlots?: readonly CombatTalentSlot[]
 }
@@ -1111,6 +1113,8 @@ interface CombatActionEffectActivation {
 
 /** A conventional numeric effect that contributes to one named stat stage. */
 export interface CombatActionStatEffect extends CombatActionEffectActivation {
+  /** Prepared Fpost charges consumed by matching direct-special hits within this one core action; no refresh inferred. */
+  readonly specialReactionFlatDamageHitLimit?: number
   /** Required when target is actionParameter. */
   readonly actionParameterId?: string
   /** Explicit action-state requirements that make this active effect automatic. */

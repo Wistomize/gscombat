@@ -2,6 +2,7 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { qiqiDefinition } from "./definition.js"
+import { qiqiCombatEffects } from "./effects.js"
 
 export const qiqiCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
@@ -128,54 +129,7 @@ export const qiqiCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "normal"
     }
   ],
-  actionEffects: [
-    {
-      activation: "maximum_reachable",
-      id: "qiqi.locked_passive.superconduct_damage_bonus",
-      label: "七宝奉真 · 辉映·星超导（超导反应伤害提高50%）",
-      source: { characterId: "Qiqi", kind: "character" },
-      target: "reactionDamageBonus",
-      targetFilter: { reactionKinds: ["superconduct"] },
-      value: { kind: "fixed", value: 0.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "qiqi.locked_passive.stellar_superconduct_damage_bonus",
-      label: "七宝奉真 · 辉映·星超导（星超导反应伤害提高50%）",
-      source: { characterId: "Qiqi", kind: "character" },
-      target: "specialReactionDamageBonus",
-      targetFilter: { specialReactionKinds: ["stellar_superconduct"] },
-      value: { kind: "fixed", value: 0.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "qiqi.constellation.2.radiance.attack_percent",
-      label: "冰寒蚀骨 · C2 辉映·星超导（七七攻击力提高50%）",
-      source: { characterId: "Qiqi", kind: "character", minimumSourceConstellation: 2 },
-      target: "attackPercent",
-      targetFilter: {
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["stellar_superconduct"]
-      },
-      value: { kind: "fixed", value: 0.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "qiqi.constellation.6.profound_mystery.stellar_superconduct_base_damage",
-      label: "起死回骸 · C6 洞玄（本次星超导基础伤害增加七七攻击力的600%）",
-      source: { characterId: "Qiqi", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionBaseDamageFlat",
-      targetFilter: {
-        recipientSourceRelation: "not_source",
-        specialReactionKinds: ["stellar_superconduct"]
-      },
-      value: {
-        kind: "source_final_attack",
-        multiplier: { kind: "fixed", value: 6 },
-        sourceAttackSnapshotEffectIds: ["qiqi.constellation.2.radiance.attack_percent"]
-      }
-    }
-  ],
+  actionEffects: qiqiCombatEffects,
   characterId: "Qiqi",
   metrics: [
     {

@@ -69,8 +69,8 @@ function listSelectedSourceStatSnapshotEffectIds(
     ...new Set(
       listCombatActionEffects().flatMap((effect) => {
         if (
-          !selectedEffectIds.has(effect.id) ||
-          (effect.activation !== "active" && effect.activation !== "maximum_reachable") ||
+          (effect.activation !== "automatic" && (!selectedEffectIds.has(effect.id) ||
+            (effect.activation !== "active" && effect.activation !== "maximum_reachable"))) ||
           effect.value.kind !== conversionKind
         ) {
           return []

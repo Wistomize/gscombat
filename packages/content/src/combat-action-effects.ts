@@ -140,6 +140,13 @@ export function isCombatActionEffectApplicable(
 ): boolean {
   const filter = effect.targetFilter
   if (!filter) return true
+  if (filter.directSpecialReactionOnly) {
+    const event = action.timeline?.damageEvents.find((candidate) => candidate.id === candidateEventId)
+    const direct = candidateEventId === undefined
+      ? action.specialReaction !== undefined || action.timeline?.damageEvents.some((candidate) => candidate.specialReaction !== undefined)
+      : event?.specialReaction !== undefined
+    if (!direct) return false
+  }
   if (filter.arrowHitsOnly && (action.attackKind ?? action.talentSlot) !== "normal") {
     const arrowParts = action.aimedArrowDamagePartIds ?? []
     if (candidateDamagePartId ? !arrowParts.includes(candidateDamagePartId)

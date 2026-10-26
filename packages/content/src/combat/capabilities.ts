@@ -179,6 +179,11 @@ export function assertCombatEffectLifecycles(effects: readonly CombatActionEffec
   const leaves = (lifecycle: CombatEffectLifecycle | undefined): readonly CombatEffectLifecycle[] =>
     lifecycle?.kind === "any_of" || lifecycle?.kind === "all_of" ? lifecycle.alternatives.flatMap(leaves) : lifecycle ? [lifecycle] : []
   for (const effect of effects) {
+    if ("specialReactionFlatDamageHitLimit" in effect && effect.specialReactionFlatDamageHitLimit !== undefined &&
+      (effect.target !== "specialReactionFlatDamageAddition" || !effect.targetFilter?.directSpecialReactionOnly ||
+        !Number.isSafeInteger(effect.specialReactionFlatDamageHitLimit) || effect.specialReactionFlatDamageHitLimit < 1)) {
+      throw new Error(`Invalid direct-special flat-addition hit limit: ${effect.id}`)
+    }
     for (const lifecycle of leaves(effect.lifecycle)) {
       if (lifecycle.kind !== "conditional") continue
       if ((effect.requiresSourceOnField && lifecycle.applicability?.sourceFieldPresence === "off_field") ||

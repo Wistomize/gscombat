@@ -43,6 +43,7 @@ import { resolveFieldContext } from "../core/field-presence.js"
 import type { ResolveCombatActionEffectsInput } from "../effects/types.js"
 import * as shared from "./shared.js"
 import { transformSpecialCriticalStats } from "./critical-stats.js"
+import { consumeSpecialReactionFlatAdditions } from "./special-reaction-charges.js"
 const consumingEffectIds = new Set(listCombatActionEffects().filter((effect) => effect.hitConsumption).map((effect) => effect.id))
 
 /** A grouped hit count has no spacing evidence: consume once, without inventing cooldown resets. */
@@ -704,9 +705,13 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
     specialStatsByEventId.set(event.id, stats)
     return stats
   }
-  const specialEventResults = specialEvents.map((event) => {
-    const effects = resolveSpecialEffects(event)
-    const stats = resolveSpecialStats(event)
+  const usedSpecialCharges = new Map<string, number>()
+  const specialEventResults = [...specialEvents].sort((left, right) => left.time - right.time).flatMap((originalEvent) =>
+    consumeSpecialReactionFlatAdditions(resolveSpecialEffects(originalEvent), originalEvent.hitCount, usedSpecialCharges)
+    .map(({ effects, hitCount }, index) => {
+    const event = { ...originalEvent, hitCount,
+      id: index === 0 ? originalEvent.id : `${originalEvent.id}.after-charges` }
+    const stats = resolveSpecialStats(originalEvent)
     const scenarioStats = shared.createDeclaredScenarioStats(
       action,
       resolvedActionParameters,
@@ -741,7 +746,7 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       stats.elementalMasteryForAttackConversion
     ).filter(shared.isSpecialReactionStatEffect)
     return { appliedEffects, event, result, scenarioStats }
-  })
+  }))
   const party = [build, ...teammates]
   const stellarSwirlReactionEventResults = stellarSwirlReactionEvents.map((event) => {
     // Element restrictions belong to weighted slots, not to the candidate party.

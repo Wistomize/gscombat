@@ -218,7 +218,9 @@ export function resolveCombatActionAttackEffects(
   const candidates = listPartyEffects(input).filter(
     (effect) =>
       !isSelfPreparedWeaponChoiceStatEffect(effect) &&
-      (effect.activation !== "automatic" || isAutomaticPartyEquipmentStatEffect(effect)) &&
+      (effect.activation !== "automatic" || isAutomaticPartyEquipmentStatEffect(effect) ||
+        (input.activeEffectIds.includes(effect.id) && effect.source.kind === "character" &&
+          effect.targetFilter?.recipientSourceRelation === "source")) &&
       (effect.target === "attackPercent" || effect.target === "baseAttackFlat" || effect.target === "flatAttack")
   )
   return resolveCombatActionEffectsForCandidates(input, candidates)
