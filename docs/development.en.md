@@ -169,7 +169,8 @@ Content follows an entity-owned declaration model with build-time static aggrega
 
 - A character's `definition.ts` owns catalog identity, official Chinese label, game-data ID, weapon type, and
   exceptional action labels.
-- `combat.ts` owns actions, metrics, passives, constellations, and character effects.
+- `combat.ts` owns actions, metrics, passives, and character effects.
+- Migrated characters own six-rank clauses and execution in `constellations.ts`; `combat.ts` projects them into existing interfaces.
 - Use `evidence.ts` to record reviewed parameter mappings for multi-scaling or easily confused actions.
 - Every inventory weapon and artifact-set directory contains `effects.ts`, `coverage.ts`, and `index.ts`.
 - Items with no current core-action gain export a typed empty effect array and explain why in coverage clauses.
@@ -185,6 +186,176 @@ pnpm --filter @gscombat/content registries:check
 Content `build`, `test`, and `typecheck` all verify registry freshness. See
 [ADR 0015](adr/0015-generate-content-registries-from-entity-owned-declarations.md) for the complete decision.
 
+### Constellation ownership and coverage
+
+Migration follows [ADR 0027](adr/0027-own-constellation-mechanisms-per-character.md). Unmigrated characters retain their
+existing execution, but cannot be reported as fully reviewed. Compare all six SQLite descriptions and upgraded
+`supplements`; empty parameter arrays are not evidence that a mechanism is absent.
+
+Clauses own effects, talent upgrades, and capabilities through `projectCombatConstellations`. Typed references link
+inline events, scaling terms, and support terms without copying formulas. The audit checks both directions and rank gates.
+Use `unreviewed` for preserved execution not yet checked, `unimplemented` for missing behavior, and `out_of_scope` only
+when the clause genuinely does not affect supported metrics or the user explicitly excluded it, with a reason.
+
+Ownership migration and semantic acceptance are separate: first prove full declaration/result equivalence, then record
+approved numerical changes separately. Six-rank files and a passing structural audit do not prove a character complete.
+Consult the [generated inventory](../openspec/changes/complete-cumulative-constellation-semantics/coverage-inventory.md).
+
+When repairing a mechanism, check these boundaries without implicitly adding metrics or inputs:
+
+- Identify same-hit base additions, ordinary bonuses, reaction bonuses, post-additions and independent events correctly.
+  A modifier of the event's own coefficient must not multiply external flat additions.
+- Preserve source, recipient and actual foreground; check ascension, cumulative rank, category and preparation.
+  Explicit replacements use only the highest unlocked variant.
+- Gate constellation-exclusive metrics in both selection and server evaluation. Extra events still need their own
+  eligibility and category, even when the parent metric is unlocked.
+- Support displays should reference actual execution with the same final source stats and eligibility. References only
+  accept reviewed target/semantic combinations. Unsupported HP/DEF conversions or support semantics need a reviewed
+  minimal extension, not a second formula or a fabricated damage event.
+- Distinguish per-hit charges from per-action/resource consumption. Starting a metric fully charged does not pre-borrow
+  replenishment from later triggers.
+- Prefer a few real-database system/integration scenarios covering low rank, unlock rank, C6, field identity and merged
+  events. Explain semantic differences before changing expected totals.
+
+Result `constellationWarnings` reuse the coverage projection, selecting only the current character/form's unlocked
+`unimplemented` and `unreviewed` clauses. They exclude teammates and explicit scope exclusions, preserve results, and
+do not run extra analyses or audits per equipment candidate. These are static coverage warnings, not proof that each
+gap affects this metric. Full wording loads on demand rather than in the startup Catalog.
+
+Action `preparedParameters` are read-only automatic values from deduplicated source counts or finite eligibility
+thresholds. They are not player `scenarioParameters` and cannot be overridden in requests. Historical on-field trigger
+preparation must not rewrite the actual foreground or promote every source's current stats. Reuse one selector when an
+action and a stat effect depend on the same count.
+
+Source-only talent-level bonuses use the existing `teamTalentLevelBonuses` declaration with
+`recipientSourceRelation: "source"`. Omission preserves the existing party-wide scope. All consumers share the
+effective-level resolver, source provenance and level-15 cap; saved talent levels remain unchanged. Keep this scope
+in the public coverage schema and audit so a personal bonus cannot leak to teammates.
+Apply personal and team upgrades once, cap at 15, and leave fixed passive/constellation coefficients unchanged. New
+parameter consumers must supply the real source and party, not upgrade damage alone. Migrated automatic effect IDs
+use explicit `legacyAutomaticEffectIds` aliases only to accept and remove old selections/source mappings; they create
+no execution or new options and cannot excuse other unknown IDs.
+
+Direct special-reaction events may use `damageCategory: "independent"` to exclude the parent skill/attack category,
+without changing their explicit coefficient sources. This narrow option does not support ordinary or weighted reaction
+events or arbitrary talent-slot overrides; omission preserves the existing action identity.
+Negative capability triggers are limited to stellar-damage capabilities querying party Stellar-Superconduct/Swirl
+reaction eligibility. Missing foreground or data context is not proof of absence. Keep branch rules in character
+declarations rather than adding arbitrary negative dependencies or character-specific evaluators.
+
+Damage events may declare `minimumMoonsignLevel` as nascent or ascendant gleam, resolved from the actual party.
+An ineligible event is omitted entirely, including external flat additions. Omission preserves existing behavior;
+the gate does not replace reaction-capability requirements such as a thundercloud.
+Use `skillCast.ignoreExternalCooldownModifiers: true` only when the source specifies a fixed internal cooldown.
+It ignores external reductions and resets while retaining the kit's own `cooldownMultiplier`. This affects bounded
+equipment-trigger opportunities, not the number of damage events.
+
+An event's `source_final_attack_bonus` modifies only its own coefficient using the owner's final ATK and declared
+cap/ascension gate; it cannot amplify external flat additions. `requiredActiveEffectIds` can reuse the same character's
+selected exclusive form, after existing source/eligibility checks. A mismatch omits the entire event, not just its
+base coefficient. These are narrow connections, not arbitrary expressions or an automatic form-selection system;
+preserve them in coverage contracts and audits.
+
+Effects targeting `baseDamageFlat` may declare `hitQuota`. Each selected single-target metric starts with full charges;
+eligible hits consume them after primary and extra events merge. Source Build, shared bonus group and recipient isolate
+the ledger; equipment candidates never share remaining charges. Category projections of one bonus use the same `groupId`.
+Constellation exemptions use `nonConsuming` and an owned `effect_hit_quota_exemption` reference; exemption does not revive
+an exhausted pool. Split grouped hits only at the charge boundary, keeping excess hits' own damage and actual provenance.
+Do not model cross-action or multi-target consumption. Examples and verification are in the
+[quota record](../openspec/changes/complete-cumulative-constellation-semantics/review-hit-quotas.md).
+
+After building game-data, Content, and Analyzer, generate the offline report:
+
+```bash
+pnpm --filter @gscombat/analyzer audit:constellations
+pnpm --filter @gscombat/analyzer audit:constellations --json
+```
+
+Use `--output <path>` to save a report. Missing sources and invalid references fail the command; unfinished clauses remain
+visible rather than being mislabeled as structural errors or complete coverage. On-demand wording and static warnings
+are implemented locally. Runtime explanations observe existing effect decisions, talent reads and event gates for the
+main damage result, without formula changes, party reevaluation or repeated collection for equipment candidates.
+Events record rejections only during final compilation and participation after settlement, never from candidate passes.
+Replacing an old event does not prove its successor triggered. Preparations with no resolved damage events cannot be labeled applied.
+Scaling terms retain the original gates and require consumption of their damage part across ordinary, mixed and standalone special-reaction paths;
+preparation or settlement of a different part does not establish application, and zero coefficients/stats do not establish rejection.
+Damage-metric references use identities already validated by the formal entry. Input-range references record the existing resolver's
+selected rank, input-value gate and effective eligibility; replaced ranges, unselected values and failed gates are not applied.
+These describe input validation/defaults, not later effect-driven changes. Automatic preparation reuses the original gate results
+and last matching case, distinguishing overridden cases from failed conditions. This records adopted preparation values, not use
+by every damage segment. Indirect source attributes require the consumption evidence below; preparation alone does not establish settled damage.
+Opted-in support evaluations return `support_execution` observations of whole-metric eligibility, inline constellation terms
+and talent parameters actually included in the formula. A failed optional bonus does not invalidate other contributions;
+failed whole-metric eligibility must not mark prepared terms as applied. Unused replaced parameters and zero/capped
+contributions must not be interpreted by their numeric value alone. Direct support effect references, recipient healing/shield
+bonuses and directly referenced healing/shield capabilities use existing decisions, without conflating recipients and owners.
+Local support-source panel effects are observed only when the formula consumes their corresponding attributes;
+unused attributes or a preparatory panel replaced by a shared snapshot do not establish application.
+Statless scalars finish local-panel observation with an empty attribute set even if effect references return prepared stats.
+Actual indirect attribute and talent consumption still takes precedence; the empty set requires no effect-target lookup.
+Internal constellation value bonuses require both actual value-resolution evidence and consumption of the parent effect;
+zero points/caps do not imply rejection, failed support eligibility suppresses application, and teammate sources stay separate.
+Infusions reuse original preparation decisions and conversion identities in settled results; a window alone, unknown foreground
+or absent eligible hits cannot establish application. Quota exemptions observe final merged-hit allocation only, never parent preflight;
+available exempt charges and exhausted pools remain distinct, while scalar bonus formulas perform no charge consumption.
+Optional states require formally prepared selections and consumed effects explicitly depending on them in the same owned clause.
+Verify unselected options, failed prerequisites, unrelated reactions, empty events and source isolation. New paths must
+use the shared talent resolver and capability selection entry, recording matching candidates before eligibility filtering.
+Only a complete main evaluation can prove that a slot or capability was never read. A read without proof of use
+(such as the E level before Noelle C1 replaces the heal chance) stays not connected. Never infer absence from partial
+observations or rerun queries. Support formulas distinguish unused panel effects by the source stats they consume.
+Shared source-stat Maps may retain request-local, non-enumerable read-only dependencies from the original HP, ATK, DEF, EM
+and panel-CR passes, keeping pre-share and post-share values separate. Follow them only when the main result consumes the
+attribute or its reader effect; unused preparations, rejected effects and equipment candidates do not establish application.
+Reuse existing caches without extra evaluations, database reads or eligibility queries; zero/capped values are still valid consumption.
+Buffer original effect talent resolutions by effect ID, actual source and talent slot, consuming them only with the used effect or attribute.
+Other uncovered consumption paths stay explicitly not connected; static `implemented` is not
+runtime proof. The overall task remains open.
+Equipment-stack observation follows the existing bounded opportunity branch only: retain the first proof on maximum ties,
+preserve cooldown deduplication, and record resets only when the original branch reads them. Report application only after
+the equipment effect or its attribute reaches the main result. Verify output/query-count parity, absent equipment,
+foreground rejection, distinct teammate providers/wearers and comparison isolation; do not build a second capability evaluator.
+Retain existing cooldown talent resolutions only with the selected opportunity proof; a winning independent hit profile must not
+consume a discarded cast branch's read. Infusion-duration talent reads require a window used by a settled hit. Neither adds a
+query; participating in a level lookup does not imply that cooldown, duration or damage numerically increased.
+Retain the original inactive self-stat candidate rejection with its already-known target, without another declaration lookup.
+Let the consumed attribute distinguish an unmet condition from an irrelevant effect; never enable a state or override an
+application already proven through another path.
+Direct equipment triggers retain the original presence query's first witness and its already-resolved nested prerequisites;
+absence is not positive provenance. Multi-kind conditions retain witnesses in original order until the minimum is satisfied,
+including plunge access when used, without crediting unused alternatives. Propagate proofs only with the original results,
+never through extra capability, database or source-stat queries. Cover Baizhu C2/Nymph's Dream and Columbina C1/Memory of Dust
+for hit-kind aggregation and reaction-conversion/counterpart dependencies, with identical numeric outputs and query counts.
+Also cover Faruzan C6/Tenacity unlocks, known/unknown foreground, unused support ATK and both candidate types.
+Geo resonance observes its existing shield query, then consumes provenance only for damage-bonus/resistance stages used by
+the settled result. Test Beidou C1 unlocks, the first of multiple shield providers, explicit-shield/Mooncage alternatives,
+off-field recipients, unused ordinary bonuses in special reactions, zero hits and candidate isolation; preserve all old outputs and query counts.
+Character lifecycle proofs require consumed effects/source attributes; event proofs require effective hits. Prepared parameters retain only
+the selected case or qualified count and require a real read by a used event, scaling part or effect, including consumed source snapshots.
+Support healing/shield queries select the exact declared capability ID and retain its original nested proof; whole-metric rejection
+must suppress locally satisfied conditions. Grouped integration covers Xiao C6, character effects, Venti/Skirk preparation, Baizhu C2
+and Columbina C1, plus overwritten/unused preparation, source snapshots, source isolation and comparison exclusion, with output/query parity.
+Use identities already validated by the formal entry to establish direct formula boundaries: support formulas do not settle damage
+events/scaling terms, and damage results do not use another support metric's formula terms. Owned, typed additional-damage events
+and matched-hit damage additions are also irrelevant to support formulas; this does not exclude general damage-bonus, attribute
+or flat-bonus references that a support formula may consume. The validated support formula and already-loaded effect declarations
+can exclude damage/reaction stages not explicitly referenced by that formula, and incoming healing from a non-healing formula.
+A control is irrelevant only when all its declared consumers are excluded; retain explicit scalar references, actual attribute use and unknown dependencies.
+A path without per-event observations
+can still exclude references to other actions. Do not label known-irrelevant terms as unconnected, or infer that unobserved capabilities are irrelevant.
+A completed formal damage result with no events proves that preparation was not consumed; retain specific event rejection reasons.
+Zero damage is not an empty event set. An internal entry without formal-result evidence remains unconnected; do not add queries for explanation.
+Support action parameters reuse their original parse observations and require actual operand consumption and whole-formula eligibility.
+Cover Furina C0/C1/C6 Fanfare, manual ranges, valid zero/capped values, unused operands and whole-formula rejection; preserve every old
+output field and all database, capability and source-stat query counts with observation enabled or disabled.
+The final special-reaction attribute filter reports rejected targets without adding ordinary damage bonuses to that formula.
+Actual consumption by another segment takes precedence; weighted participants retain their own recipient identity, with no extra queries.
+The validated support action identity only excludes parameters explicitly belonging to other actions. Existing parse observations
+take precedence; same-action parameters without evidence and unknown action identities remain unconnected. Never query or parse again for explanation.
+Infusions use explicit normal/charged/plunging event markers, an eligible weapon and the actual foreground identity.
+Validate field sources and constellation gates; do not override intrinsic elements or guess conflicting infusion priorities.
+Offline audit success is not proof of deployment. See the [implementation tasks](../openspec/changes/complete-cumulative-constellation-semantics/tasks.md).
+
 ## Calculation-path constraints
 
 - Production calculations use one authoritative scenario-metric path.
@@ -193,7 +364,51 @@ Content `build`, `test`, and `typecheck` all verify registry freshness. See
 - Weapon comparison and marginal gains rerun the same scenario instead of maintaining approximate formulas.
 - Support and damage metrics share explainable formula structures, but support metrics are not forced into damage-only
   weapon and stat comparisons.
+- An action's `fieldPresence: any` permits the owner or a teammate on-field without bypassing effect restrictions.
+  Off-field metrics with an unknown active character must not invent a recipient.
+- Temporary source panels and reaction contributors retain the same actual foreground. Filter source-owned choices by
+  actual ownership, not by the selected primary character; top-level invalid selections must still be rejected.
+- `statCaptureFieldPresence` is a reviewed stat-capture identity, not historical state for every effect. Adding the flag
+  does not establish complete snapshotting support.
+- The shared HP ratio describes the actual foreground, not unknown off-field HP. Resolve incoming-healing bonuses on
+  the recipient and add them to source healing bonuses, without duplicating the same effect in individual healing metrics.
+- Source ATK conversions default to pre-share snapshots; declare post-share consumers explicitly and prohibit recursive
+  ATK sharing. Support scalar post-cap additions reference execution effects rather than duplicating constants.
+- When a parent share explicitly names a self state in `sourceAttackSnapshotEffectIds`, qualify the parent for the
+  original action recipient and the self state for its source. Require the same source and actual foreground context;
+  ordinary dependencies keep their recipient and cannot use snapshot preparation to bypass eligibility.
+- Elemental Normal Attack bonus scalars may reference matching `damageBonus` effects and `final_hp` conversions.
+  Reuse source HP, coefficients, foreground eligibility and ascension gates; source snapshots retain selected HP states,
+  qualified party HP and Hydro resonance without counting the primary character's resonance twice.
+- Use `flatConstellationOverrides` when a rank replaces a scalar's flat contribution: choose the highest unlocked rank,
+  never sum replacements, and register its constellation execution reference. Keep healing probability separate from
+  a successful heal; both reuse `sourceHealingCapabilityId` and the real source foreground, not just a valid source panel.
+- Final HP to ATK/DEF can feed later mastery conversions; preserve Moonsign, parent selections and source bindings,
+  and include self equipment only once. Mastery-scaled support additions also reference the actual damage effects.
+- HP-derived party ATK/DEF/EM in support metrics uses the same source HP snapshot and actual foreground eligibility.
+  Healing and scalar buffs must not omit these conversions; post-share ATK must not feed another proportional share.
+- `recipient_on_field` requires the actual foreground build. `only_eligible_variant` prepares only a unique feasible
+  branch automatically; multiple branches require a user choice, rendered, validated and submitted by both damage and support pages.
 - Current output is a core-action expected result and must not be presented as full rotation DPS.
+- Independent healing multipliers use metric-owned `sourceHealingMultipliers`, separate from the healing/incoming-healing
+  bonus pool. Party-element branches declare priority and exact rank; zero-count elements are excluded. Unmet gates
+  return multiplier 1, source/recipient values apply once, and missing-HP caps apply last. Constellation branches still
+  require owned execution references.
+- Panel critical-rate sharing uses `source_panel_crit_rate`; `critRateScope: hit`, action/element-specific critical bonuses,
+  and recursive percentage shares do not enter this snapshot. Damage and support sources reuse its preparation; no consumer means no extra snapshot.
+- `talent_cooldown_multiplier` changes bounded cast opportunities, never hit counts. Source preparation choices must be
+  accessible from teammate metrics, not only from the source's own normal-attack screen.
+- `skillCast.cooldownReductionUses` optionally caps fixed refunds per preparation window. Require a positive safe
+  integer and positive `cooldownReductionSeconds`; after exhaustion, use the ordinary modified cooldown. A finite
+  refund cannot sustain maximum refreshed stacks indefinitely. Omission preserves existing declarations. Gorou C1
+  needs another identified foreground actor with their own Geo-hit capability; Sara C1 assumes Tengu Juurai prepared.
+  Both prepare one refund only, through the existing opportunity query and consumed-source explanation, not extra damage.
+- `geo_construct` is an authored character/element-variant capability, using the existing provider and lifecycle queries.
+  Geo identity alone does not prove a construct, nor does this capability infer shields, counts or duration history.
+- `action_parameter_lookup` only maps an existing manual integer parameter on an explicit self-owned action to
+  `hpPercent`, `critRate` or `critDamage`. Cover every legal value and reuse validated parameters; final HP and HP-to-ATK
+  conversions share that result. Hit-specific CR does not enter panel sharing, and extra events do not inherit
+  parent-action-specific crit bonuses. Do not add another toggle or character-specific branches to shared evaluation.
 
 See [`docs/adr`](adr), especially
 [ADR 0014](adr/0014-use-one-authoritative-scenario-metric-evaluation-path.md).
@@ -265,6 +480,8 @@ Development environments expose data and declaration coverage through:
 - `GET /v1/game-data/status`
 - `GET /v1/combat-coverage`
 - `GET /v1/combat-authoring/audit`
+- `GET /v1/characters/:characterId/constellations`: on-demand six-rank wording, provenance and coverage.
+  `constellation` accepts 0–6 and defaults to 0. Traveler requires `travelerElement`; other characters must omit it.
 
 The website development server forwards these routes through `/api/backend/*`.
 

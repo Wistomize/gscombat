@@ -65,6 +65,7 @@ Enka.Network for providing access to player showcases.
 - [KQM Theorycrafting Library: Damage Formula](https://library.keqingmains.com/combat-mechanics/damage/damage-formula)
 - [KQM Theorycrafting Library: Elemental Reactions](https://library.keqingmains.com/combat-mechanics/elemental-effects)
 - [KQM Theorycrafting Library: Internal Cooldown](https://library.keqingmains.com/combat-mechanics/internal-cooldown)
+- [KQM Fischl C6 evidence](https://library.keqingmains.com/evidence/characters/electro/fischl#c6-evernight-raven): used to check the separate coordinated shot's Skill category, Normal Attack action trigger, and Oz snapshot. These historical tests are not our own in-game verification of the current version.
 
 These community references are used to cross-check stat, talent, damage-bonus, critical-hit, defense, resistance,
 reaction, and standard-ICD mechanics. GSCombat's implementation, types, tests, and formula traces are independent;

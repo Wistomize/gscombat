@@ -64,6 +64,7 @@ GSCombat 不枚举 UID，不批量镜像展示柜数据，并为请求设置明�
 - [KeqingMains Theorycrafting Library：Damage Formula](https://library.keqingmains.com/combat-mechanics/damage/damage-formula)
 - [KeqingMains Theorycrafting Library：Elemental Reactions](https://library.keqingmains.com/combat-mechanics/elemental-effects)
 - [KeqingMains Theorycrafting Library：Internal Cooldown](https://library.keqingmains.com/combat-mechanics/internal-cooldown)
+- [KQM 菲谢尔 C6 机制证据](https://library.keqingmains.com/evidence/characters/electro/fischl#c6-evernight-raven)：用于核对独立协同射击的战技类别、普攻动作触发与奥兹快照；历史测试不等于本项目当前版本的游戏内实测。
 
 这些资料用于交叉校验攻击／属性／倍率／增伤／暴击／防御／抗性乘区、元素反应和标准 ICD 等社区理论。
 GSCombat 的实现、类型、测试和公式轨迹为独立代码；引用页面的文本和图表仍归原作者所有。感谢 KQM

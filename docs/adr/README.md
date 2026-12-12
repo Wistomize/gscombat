@@ -40,6 +40,7 @@ docs/adr/ 是长期架构决策档案，继续保留每项决策的背景、备�
 | [ADR-0024](0024-use-bounded-deferred-equipment-comparisons.md) | 已接受，已实施 | [异步套装与武器比较](../../openspec/changes/compare-artifact-loadouts/design.md) · [实施验收](../../openspec/changes/compare-artifact-loadouts/tasks.md) |
 | [ADR-0025](0025-separate-domain-input-errors-from-http-failures.md) | 已接受，本地实施未部署 | [统一错误边界](../../openspec/changes/normalize-api-domain-errors/design.md) · [实施验收](../../openspec/changes/normalize-api-domain-errors/tasks.md) |
 | [ADR-0026](0026-share-server-side-catalog-projection.md) | 已接受，本地实施未部署 | [共享 Catalog 投影](../../openspec/changes/unify-catalog-projection/design.md) · [实施验收](../../openspec/changes/unify-catalog-projection/tasks.md) |
+| [ADR-0027](0027-own-constellation-mechanisms-per-character.md) | 已接受，分阶段实施中 | [完整命座机制设计](../../openspec/changes/complete-cumulative-constellation-semantics/design.md) · [实施任务](../../openspec/changes/complete-cumulative-constellation-semantics/tasks.md) |
 
 更细的当前性、实现证据和 Agent 规则无损核对见
 [openspec/governance-migration-map.md](../../openspec/governance-migration-map.md)。新增决策时继续使用顺序编号，
