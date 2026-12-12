@@ -64,6 +64,14 @@ export function safePath(path: string): string {
 /** Loads only checksummed, pinned JSON files; never trusts an unverified cache. */
 export async function loadInputs(lock: SourceLock, root: string, offline = false): Promise<Map<string, unknown>> {
   if (lock.commit !== COMMIT || !/^[a-f0-9]{64}$/.test(lock.baselineSha256)) throw new Error("Invalid source lock")
+  return loadPinnedJson({ ...lock, repo: "theBowja/genshin-db" }, root, offline)
+}
+
+/** Reads a fixed GitHub revision. Each caller supplies its own reviewed cache namespace. */
+export async function loadPinnedJson(
+  lock: Pick<SourceLock, "commit" | "files"> & { repo: string }, root: string, offline: boolean
+): Promise<Map<string, unknown>> {
+  if (!/^[\w-]+\/[\w-]+$/.test(lock.repo) || !/^[a-f0-9]{40}$/.test(lock.commit)) throw new Error("Invalid repository pin")
   safePath(root)
   mkdirSync(root, { recursive: true })
   const base = realpathSync(root)
@@ -75,7 +83,8 @@ export async function loadInputs(lock: SourceLock, root: string, offline = false
     await Promise.all(Array.from({ length: 4 }, async () => {
       while (cursor < entries.length) {
         const [path, sha] = entries[cursor++]!
-        if (!/^src\/data\/[a-zA-Z0-9/_-]+\.json$/.test(path) || !/^[a-f0-9]{64}$/.test(sha)) {
+        const prefix = lock.repo === "theBowja/genshin-db" ? "src/data/" : ""
+        if (!path.startsWith(prefix) || !/^[a-zA-Z0-9/_-]+\.json$/.test(path) || !/^[a-f0-9]{64}$/.test(sha)) {
           throw new Error(`Invalid locked path/hash: ${path}`)
         }
         const target = safePath(join(base, path))
@@ -84,7 +93,7 @@ export async function loadInputs(lock: SourceLock, root: string, offline = false
         if (existsSync(target)) bytes = readFileSync(target)
         else {
           if (offline) throw new Error(`Missing offline input: ${path}`)
-          const response = await fetch(`https://raw.githubusercontent.com/theBowja/genshin-db/${COMMIT}/${path}`, {
+          const response = await fetch(`https://raw.githubusercontent.com/${lock.repo}/${lock.commit}/${path}`, {
             dispatcher: agent, signal: AbortSignal.timeout(30_000)
           })
           if (!response.ok) throw new Error(`Source HTTP ${response.status}: ${path}`)

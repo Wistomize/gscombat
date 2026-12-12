@@ -12,19 +12,20 @@ const manifest = JSON.parse(readFileSync(sourcePath, "utf8")) as GameDataSourceM
 const snapshotDirectory = join(packageRoot, "snapshots", manifest.gameVersion)
 const databasePath = join(snapshotDirectory, "game-data.sqlite")
 
-if (manifest.gameVersion === "7.1") {
-  const pinned = JSON.parse(readFileSync(join(packageRoot, "snapshots/7.1/manifest.json"), "utf8")) as GameDataSourceManifest
+if (manifest.gameVersion === "7.2" || manifest.gameVersion === "7.1") {
+  const pinned = JSON.parse(readFileSync(join(packageRoot, "snapshots", manifest.gameVersion, "manifest.json"), "utf8")) as GameDataSourceManifest
   if (manifest.dataSha256 !== pinned.dataSha256 || manifest.upstreamCommit !== pinned.upstreamCommit) {
-    throw new Error("7.1 incremental updater requires the pinned manifest")
+    throw new Error(`${manifest.gameVersion} incremental updater requires the pinned manifest`)
   }
-  await import("./update-7.1.js")
+  if (manifest.gameVersion === "7.2") await import("./update-7.2.js")
+  else await import("./update-7.1.js")
 } else {
-console.log(`Downloading gi-stats at ${manifest.upstreamCommit}`)
-const source = await downloadGameDataSource(manifest)
-console.log(`Verified gi-stats SHA-256 ${manifest.dataSha256}`)
-console.log(`Building game-data snapshot for ${manifest.gameVersion}`)
-createGameDataSnapshot({ databasePath, document: source.document, manifest: source.manifest })
-writeFileSync(join(snapshotDirectory, "manifest.json"), `${JSON.stringify(source.manifest, null, 2)}\n`)
+  console.log(`Downloading gi-stats at ${manifest.upstreamCommit}`)
+  const source = await downloadGameDataSource(manifest)
+  console.log(`Verified gi-stats SHA-256 ${manifest.dataSha256}`)
+  console.log(`Building game-data snapshot for ${manifest.gameVersion}`)
+  createGameDataSnapshot({ databasePath, document: source.document, manifest: source.manifest })
+  writeFileSync(join(snapshotDirectory, "manifest.json"), `${JSON.stringify(source.manifest, null, 2)}\n`)
 
-console.log(`Created ${databasePath}`)
+  console.log(`Created ${databasePath}`)
 }

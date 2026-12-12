@@ -44,8 +44,8 @@ function curves(input: Record<string, unknown>): Record<string, number[]> {
 }
 
 /** Builds a research document without inheriting missing talents or passives from the baseline. */
-export function normalize(inputs: Map<string, unknown>, mappings: Mappings, baseline: DatabaseSync): Normalized {
-  if (mappings.commit !== COMMIT) throw new Error("Mapping commit does not match source")
+export function normalize(inputs: Map<string, unknown>, mappings: Mappings, baseline: DatabaseSync, expectedCommit = COMMIT): Normalized {
+  if (mappings.commit !== expectedCommit) throw new Error("Mapping commit does not match source")
   const issues: ImportIssue[] = []
   const characters: Record<string, CharacterSource> = {}
   const weapons: Record<string, WeaponSource> = {}

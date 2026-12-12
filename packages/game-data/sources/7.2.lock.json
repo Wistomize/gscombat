@@ -1,0 +1,44 @@
+{
+  "baselineSha256": "c3eee4ac29e80f9f39f3cbbf0d3664b838f8030aa19dff5a62adeff6f10bbe41",
+  "sources": {
+    "genshinDb": {
+      "repo": "theBowja/genshin-db",
+      "commit": "8e5badd60b5d894284ccc927a56c9683529d2592",
+      "committedAt": "2026-11-05T00:44:50Z",
+      "files": {
+        "src/data/stats/characters.json": "df5842e9cb571dc55a26d30d14b2f99138ddd0d0bc403b6136baeac91e37652a",
+        "src/data/stats/weapons.json": "efa3d6d4bd1b121fab298e556fddf100eb4619d34a0c226d2da21502a3f5f072",
+        "src/data/stats/talents.json": "d9cdc18aa1d33ba01f8c16effc4699ddb15ca1e905c61d9186b934174e975e71",
+        "src/data/curve/characters.json": "51c4f9c13e61f227af59660f8a89336f1397009d84d7ce479593fd7a4c62709c",
+        "src/data/curve/weapons.json": "1beab74a929e0d47b6ce3fe3fe70336544c8990eb8f691ad12988432e9e6957d",
+        "src/data/version/characters.json": "6741e6a01fe1bf0ac8eac08d77a495cd781f896021c09e3ee44f21c297fb9473",
+        "src/data/version/weapons.json": "39b12a3b598cb8a1ce5dc9b2abcfe83d5cfd8f6ea57d41f1902736860c5f4145",
+        "src/data/version/artifacts.json": "14bc9f81fc0c6caee74877e7a763259ae3e6194ca60b4085b84264cbe0a9e894",
+        "src/data/ChineseSimplified/characters/mitya.json": "018f5530ffc13bc94e406ff34af5e035de8033603350d0f1eea9d24db7c42e43",
+        "src/data/ChineseSimplified/characters/valeriy.json": "6b26be9a21f5f7b0de0fec3932338ec387075f9ff9297551512351a044d7d84e",
+        "src/data/ChineseSimplified/talents/mitya.json": "aeb6e9cc549834611d347e21315019c9990cfcfcf454bb1dce91c7cf5139a374",
+        "src/data/ChineseSimplified/constellations/mitya.json": "7fdd9dca3564b4c6b1e6bf1a4e907ec2e3000a2295bb7ba0fb2b6486f880fae9",
+        "src/data/ChineseSimplified/talents/valeriy.json": "9305e2281e536437ae5326e1f89cb0429356f54a66ccf6d1f48ed25718e528a9",
+        "src/data/ChineseSimplified/constellations/valeriy.json": "2335850fcf5689eeeceb42406b2463e36887a92fe76930b93111ca7a236e02d5",
+        "src/data/ChineseSimplified/weapons/starsealededict.json": "c45a97ce2b5fcb11b438d8662e36115c912bcf764befbee4b14244e1845906e2"
+      }
+    },
+    "optimizer": {
+      "repo": "frzyc/genshin-optimizer",
+      "commit": "3872c9d0574b0918522a5cc72eb0036bb59f73ca",
+      "files": {
+        "libs/gi/stats/src/allStat_gen.json": "6bd54638af5eb16eccea74e0222954a35a2e4b3014486cd86a308252144e1ffc"
+      }
+    },
+    "raw": {
+      "repo": "DimbreathBot/AnimeGameData",
+      "commit": "a311cd77d7dafbd2bedc7d3cac4e986c6125b586",
+      "files": {
+        "ExcelBinOutput/AvatarExcelConfigData.json": "dbed6b4f540fe24f8d96dc46b545ac2f8c0d0197f38e4b9a4cac0762a569a897",
+        "ExcelBinOutput/AvatarSkillDepotExcelConfigData.json": "c149f12cce4df46aa9af15701a107b42a45feb7716c7f13448ccb6d7b90258b8",
+        "ExcelBinOutput/AvatarTalentExcelConfigData.json": "f573e89101fc47a8a395def6b840f075dd7dfb52d6df69488b9fefbe2b6ab0d4",
+        "ExcelBinOutput/ProudSkillExcelConfigData.json": "f2cc961874ed0e76b768eb59287979a722a531c334b131f263aa75601a8e0b55"
+      }
+    }
+  }
+}

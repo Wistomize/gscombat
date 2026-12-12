@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "gameVersion": "7.2",
+  "dataSha256": "7e74a2426eafd9b00b1eabe81eb1e92cbe1540833b6d645baa8fde2c9a40dd81",
+  "dataUrl": "https://github.com/Wistomize/gscombat/blob/main/packages/game-data/snapshots/7.2/provenance.json",
+  "upstreamCommit": "8e5badd60b5d894284ccc927a56c9683529d2592",
+  "upstreamCommittedAt": "2026-11-05T00:44:50Z",
+  "upstreamRepository": "https://github.com/theBowja/genshin-db",
+  "upstreamLicense": "MIT"
+}
