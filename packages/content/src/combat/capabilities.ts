@@ -9,7 +9,7 @@ export type CombatFieldPresence = "on_field" | "off_field" | "any"
 export interface CombatCapability {
   readonly id: string
   readonly label: string
-  readonly kind: "hp_loss" | "healing" | "shield" | "self_aura" | "normal_attack_infusion" | "bond_of_life_change" | "bond_of_life_gain" | "damage_taken" | "damage_hit" | "reaction_conversion" | "special_reaction_damage" | "plunge_access" | "skill_cast" | "skill_reset" | "nightsoul_state" | "energy_spend" | "particle_generation" | "talent_cooldown_multiplier" | "geo_construct"
+  readonly kind: "hp_loss" | "healing" | "shield" | "self_aura" | "normal_attack_infusion" | "bond_of_life_change" | "bond_of_life_gain" | "damage_taken" | "damage_hit" | "reaction_conversion" | "special_reaction_damage" | "plunge_access" | "skill_cast" | "skill_reset" | "nightsoul_state" | "energy_spend" | "particle_generation" | "talent_cooldown_multiplier" | "geo_construct" | "polar_star_field"
   /** Cast-preparation multiplier, separate from the kit's own cooldown changes; never scales damage. */
   readonly cooldownMultiplier?: { readonly skill?: number; readonly burst?: number }
   /** Pickup healing requires a proven party particle source and the holder's actual foreground. */

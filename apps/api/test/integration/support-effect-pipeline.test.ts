@@ -87,6 +87,33 @@ afterAll(async () => {
 })
 
 describe("support effect pipeline API integration", () => {
+  it("shares Valeriy’s order between the support preview, Mitya's direct hit and weapon comparison", async () => {
+    const mitya = { ...createBuild("Mitya", "StarsealedEdict", "support-pipeline.mitya"), constellation: 6, artifacts: [] }
+    const valeriy = { ...createBuild("Valeriy", "DullBlade", "support-pipeline.valeriy"), constellation: 6, artifacts: [] }
+    const scenario = { ...raidenNationalBuiltinScenario, primary: mitya, teammates: [valeriy], externalBuffs: [],
+      targetActionId: "mitya.normal.overload.stellar_superconduct", conditions: { enemyCount: 1, activeEffectIds: [] } }
+    const preview = await app.inject({ method: "POST", url: "/v1/support-metrics/evaluate", payload: {
+      build: valeriy, metricId: "valeriy.normal.order", context: { teammates: [mitya], onFieldBuildId: mitya.buildId,
+        recipient: { buildId: mitya.buildId, isWithinSourceArea: true } }
+    } })
+    expect(preview.statusCode, preview.body).toBe(200)
+    expect(preview.json().metric.value).toBeGreaterThan(0)
+    expect(preview.json().constellationExplanation).toMatchObject({ buildId: valeriy.buildId, metricId: "valeriy.normal.order" })
+
+    const core = await app.inject({ method: "POST", url: "/v1/analysis/core", payload: scenario })
+    expect(core.statusCode, core.body).toBe(200)
+    const { evaluation, analysis, constellationExplanation } = core.json()
+    const effects = (evaluation as SupportPipelineEvaluation).appliedEffects.filter(e => e.id.startsWith("valeriy.order."))
+    expect(effects.every(e => e.target === "specialReactionFlatDamageAddition")).toBe(true)
+    expect(effects.reduce((total, e) => total + e.value, 0)).toBeCloseTo(preview.json().metric.value, 6)
+    expect(constellationExplanation).toMatchObject({ buildId: mitya.buildId })
+    const compared = await app.inject({ method: "POST", url: "/v1/analysis/weapon-comparison", payload: {
+      scenario, weaponId: "StarsealedEdict", refinement: 1
+    } })
+    expect(compared.statusCode, compared.body).toBe(200)
+    expect(compared.json().weapon.expectedDamage).toBeCloseTo(analysis.baselineExpectedDamage, 6)
+  })
+
   it("publishes complete HP, defense, mastery, and CRIT breakdowns with their resolved sources", async () => {
     const baseNoelle = createBuild("Noelle", "RedhornStonethresher", "support-pipeline.noelle-stat-breakdown")
     const noelle: CharacterBuild = {

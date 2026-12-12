@@ -3,18 +3,18 @@ export const showcaseMetadataSource = {
   "artifactItemCount": 4145,
   "artifactSetCount": 63,
   "avatarMetadataPath": "store/gi/avatars.json",
-  "avatarMetadataSha256": "d399a75241d1206553f3e2cb860d513faa01ccfb3a98d944d35f9e5ffc27c56b",
-  "characterCount": 121,
-  "commit": "ac2c249e86d29ebd85f6753fbc5a2ebe15fac608",
+  "avatarMetadataSha256": "8463585ea4d4ff8279be93d7b57b4e20ee71a15179ae348911830292960cd1ab",
+  "characterCount": 123,
+  "commit": "a688237beea2c3ebb7ffbe1462016709d32dee96",
   "localizationPath": "store/gi/locs.json",
-  "localizationSha256": "4553446022c6b45293190577cd8590a9d553cb895e1e92e8bfad46b670fd9727",
+  "localizationSha256": "846b0706e7d036f8d7fec70b92e6bf9d5cd17c9be44879cb161003c5256ef1a4",
   "relicMetadataPath": "store/gi/relics.json",
-  "relicMetadataSha256": "e991c4b316634fba45fde0622d7d979c861c0ec4c2b0229c908b08fb01b89c4f",
+  "relicMetadataSha256": "ab82d963c23c1dac1c7c518f762ab8137b26e9635785ea40d3eefeaafe6d468d",
   "repository": "https://github.com/EnkaNetwork/API-docs",
   "travelerVariantCount": 14,
-  "weaponCount": 252,
+  "weaponCount": 253,
   "weaponMetadataPath": "store/gi/weapons.json",
-  "weaponMetadataSha256": "606e61d91ca0f6e4db4bdff2b0c831f07ee4f27edf47e87acc872ef4e1cb4639"
+  "weaponMetadataSha256": "1d74f65c33e42a74fdd2a02c001582debefde9bb3bf7f941edd23741eab0428d"
 } as const
 
 export const showcaseCharacterMetadataGenerated = [
@@ -1663,6 +1663,30 @@ export const showcaseCharacterMetadataGenerated = [
     "weaponType": "claymore"
   },
   {
+    "avatarId": 10000136,
+    "characterId": "Mitya",
+    "label": "米提亚",
+    "lookupId": "10000136",
+    "skillIds": [
+      11361,
+      11362,
+      11364
+    ],
+    "weaponType": "catalyst"
+  },
+  {
+    "avatarId": 10000137,
+    "characterId": "Valeriy",
+    "label": "瓦列里",
+    "lookupId": "10000137",
+    "skillIds": [
+      30601,
+      30602,
+      30605
+    ],
+    "weaponType": "sword"
+  },
+  {
     "avatarId": 10000140,
     "characterId": "Vodyanitsa",
     "label": "沃雅妮莎",
@@ -2923,6 +2947,12 @@ export const showcaseWeaponMetadataGenerated = [
     "itemId": 14524,
     "label": "漩流颂歌",
     "weaponId": "HymnOfTheMaelstrom",
+    "weaponType": "catalyst"
+  },
+  {
+    "itemId": 14525,
+    "label": "秘星典谕",
+    "weaponId": "StarsealedEdict",
     "weaponType": "catalyst"
   },
   {

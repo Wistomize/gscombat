@@ -18,6 +18,30 @@ afterEach(async () => {
 })
 
 describe("selected Build constellation gates use the shared Catalog", () => {
+  it.each(["Mitya", "Valeriy"])("renders the reviewed 7.2 metrics and rank gates for %s", async characterId => {
+    const character = webCatalog.characters.find(entry => entry.characterId === characterId)!
+    expect(character.primaryActions).toHaveLength(characterId === "Mitya" ? 4 : 2)
+    expect(character.supportMetrics).toHaveLength(characterId === "Mitya" ? 0 : 2)
+    const container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+    for (const constellation of [3, 4, 0]) {
+      const owner: CharacterBuild = { ...structuredClone(raidenNationalBuiltinScenario.primary),
+        characterId, constellation, buildId: "test.7.2",
+        weapon: { weaponId: characterId === "Mitya" ? "StarsealedEdict" : "DullBlade", refinement: 1, level: 90, ascension: 6 } }
+      await act(async () => root?.render(createElement(CalculationTargetSelector, {
+        catalog: webCatalog, partyBuilds: [owner], ready: true, targetBuildId: owner.buildId, targetCharacter: character,
+        targetActionId: character.primaryActions[0]!.id, supportMetricId: character.supportMetrics[0]?.id ?? "",
+        onSelectDamageMetric: vi.fn(), onSelectSupportMetric: vi.fn(), onSelectTargetBuild: vi.fn()
+      })))
+      const labels = [...container.querySelectorAll(".metricGroups button")].map(button => button.textContent)
+      expect(labels).toHaveLength(characterId === "Mitya" && constellation < 4 ? 3 : 4)
+      for (const metric of [...character.primaryActions, ...character.supportMetrics]) {
+        expect(labels.includes(metric.label)).toBe(constellation >= (metric.minimumSourceConstellation ?? 0))
+      }
+    }
+  })
+
   it("shows Sigewinne's independent C2 shield only after unlocking it, retaining both heals and the spout", async () => {
     const character = webCatalog.characters.find((entry) => entry.characterId === "Sigewinne")!
     const shield = character.supportMetrics.find((entry) => entry.minimumSourceConstellation === 2)!

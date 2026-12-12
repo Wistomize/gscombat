@@ -70,6 +70,7 @@ import { lynetteCombatCoverage as characterLynetteCoverage } from "../characters
 import { lyneyCombatCoverage as characterLyneyCoverage } from "../characters/lyney/combat.js"
 import { mavuikaCombatCoverage as characterMavuikaCoverage } from "../characters/mavuika/combat.js"
 import { mikaCombatCoverage as characterMikaCoverage } from "../characters/mika/combat.js"
+import { mityaCombatCoverage as characterMityaCoverage } from "../characters/mitya/combat.js"
 import { monaCombatCoverage as characterMonaCoverage } from "../characters/mona/combat.js"
 import { mualaniCombatCoverage as characterMualaniCoverage } from "../characters/mualani/combat.js"
 import { nahidaCombatCoverage as characterNahidaCoverage } from "../characters/nahida/combat.js"
@@ -100,6 +101,7 @@ import { tartagliaCombatCoverage as characterTartagliaCoverage } from "../charac
 import { thomaCombatCoverage as characterThomaCoverage } from "../characters/thoma/combat.js"
 import { tighnariCombatCoverage as characterTighnariCoverage } from "../characters/tighnari/combat.js"
 import { travelerCombatCoverage as characterTravelerCoverage } from "../characters/traveler/combat.js"
+import { valeriyCombatCoverage as characterValeriyCoverage } from "../characters/valeriy/combat.js"
 import { varesaCombatCoverage as characterVaresaCoverage } from "../characters/varesa/combat.js"
 import { varkaCombatCoverage as characterVarkaCoverage } from "../characters/varka/combat.js"
 import { ventiCombatCoverage as characterVentiCoverage } from "../characters/venti/combat.js"
@@ -193,6 +195,7 @@ export const characterCombatCoverageRegistry: readonly CharacterCombatCoverage[]
   characterLyneyCoverage,
   characterMavuikaCoverage,
   characterMikaCoverage,
+  characterMityaCoverage,
   characterMonaCoverage,
   characterMualaniCoverage,
   characterNahidaCoverage,
@@ -223,6 +226,7 @@ export const characterCombatCoverageRegistry: readonly CharacterCombatCoverage[]
   characterThomaCoverage,
   characterTighnariCoverage,
   characterTravelerCoverage,
+  characterValeriyCoverage,
   characterVaresaCoverage,
   characterVarkaCoverage,
   characterVentiCoverage,

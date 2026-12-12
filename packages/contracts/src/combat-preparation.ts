@@ -16,7 +16,7 @@ const CombatPreparedCapabilityRequirementSchema = Type.Object({
     Type.Literal("damage_taken"), Type.Literal("damage_hit"), Type.Literal("reaction_conversion"),
     Type.Literal("special_reaction_damage"), Type.Literal("plunge_access"), Type.Literal("skill_cast"),
     Type.Literal("skill_reset"), Type.Literal("nightsoul_state"), Type.Literal("energy_spend"),
-    Type.Literal("particle_generation"), Type.Literal("talent_cooldown_multiplier"), Type.Literal("geo_construct"),
+    Type.Literal("particle_generation"), Type.Literal("talent_cooldown_multiplier"), Type.Literal("geo_construct"), Type.Literal("polar_star_field"),
     Type.Literal("reaction_trigger"), Type.Literal("elemental_normal_hit")
   ]),
   recipient: Type.Union([Type.Literal("source"), Type.Literal("recipient"), Type.Literal("on_field")]),

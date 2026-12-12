@@ -268,6 +268,7 @@ import { splendorOfTranquilWatersCombatActionEffects as weaponSplendorOfTranquil
 import { staffOfHomaCombatActionEffects as weaponStaffOfHomaEffects } from "../weapons/staff-of-homa/effects.js"
 import { staffOfTheScarletSandsCombatActionEffects as weaponStaffOfTheScarletSandsEffects } from "../weapons/staff-of-the-scarlet-sands/effects.js"
 import { starcallersWatchCombatActionEffects as weaponStarcallersWatchEffects } from "../weapons/starcallers-watch/effects.js"
+import { starsealedEdictCombatActionEffects as weaponStarsealedEdictEffects } from "../weapons/starsealed-edict/effects.js"
 import { sturdyBoneCombatActionEffects as weaponSturdyBoneEffects } from "../weapons/sturdy-bone/effects.js"
 import { summitShaperCombatActionEffects as weaponSummitShaperEffects } from "../weapons/summit-shaper/effects.js"
 import { sunnyMorningSleepInCombatActionEffects as weaponSunnyMorningSleepInEffects } from "../weapons/sunny-morning-sleep-in/effects.js"
@@ -585,6 +586,7 @@ export const equipmentCombatActionEffects: readonly CombatActionEffect[] = [
   ...weaponStaffOfHomaEffects,
   ...weaponStaffOfTheScarletSandsEffects,
   ...weaponStarcallersWatchEffects,
+  ...weaponStarsealedEdictEffects,
   ...weaponSturdyBoneEffects,
   ...weaponSummitShaperEffects,
   ...weaponSunnyMorningSleepInEffects,

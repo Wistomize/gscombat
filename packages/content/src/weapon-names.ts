@@ -50,6 +50,7 @@ export const officialWeaponNames: Readonly<Record<string, string>> = Object.free
   Absolution: "赦罪",
   NewBough: "新枝",
   Silverlight: "银釭",
+  StarsealedEdict: "秘星典谕",
   BeyondTheChrysalis: "蝶变",
   WintersHeavyHeart: "凝雪沉心",
   HymnOfTheMaelstrom: "漩流颂歌",

@@ -30,6 +30,18 @@ export function isScalarReferencedEffectCompatible(
     return metric.unit === "elemental_mastery" && metric.scalingStat === undefined &&
       effect.target === "elementalMastery"
   }
+  if (metric.semantic === "elemental_flat_damage_bonus") {
+    const filter = effect.targetFilter
+    if (metric.unit !== "damage" || metric.scalingStat !== "attack" || !metric.affectedElement ||
+      effect.value.kind !== "source_final_attack" || effect.value.sourceAttackSnapshot !== metric.sourceAttackSnapshot ||
+      filter?.elements?.length !== 1 || filter.elements[0] !== metric.affectedElement ||
+      filter.attackKinds || filter.arrowHitsOnly || filter.plungeImpactOnly ||
+      !metric.appliesTo?.length || !metric.appliesTo.every(kind =>
+        filter.talentSlots?.includes(kind === "charged" || kind === "plunge" ? "normal" : kind))) return false
+    return (effect.target === "baseDamageFlat" && !filter.specialReactionKinds && !filter.directSpecialReactionOnly) ||
+      (effect.target === "specialReactionFlatDamageAddition" && filter.directSpecialReactionOnly === true &&
+        filter.specialReactionKinds?.length === 1 && filter.specialReactionKinds[0] === "stellar_superconduct")
+  }
   if (metric.semantic === "normal_attack_flat_damage_bonus") {
     const filter = effect.targetFilter
     return metric.unit === "damage" && metric.scalingStat === "defense" && metric.affectedElement === undefined &&
@@ -149,6 +161,11 @@ export function resolveScalarEffectReferences(
     if (metric.semantic === "bloom_related_reaction_flat_damage_addition" || metric.semantic === "lunar_bloom_flat_damage_bonus") {
       // The scalar already names the validated reaction class; it is not itself a triggering hit.
       const { reactionKinds, specialReactionKinds, ...recipientFilter } = effect.targetFilter!
+      return { ...effect, targetFilter: recipientFilter }
+    }
+    if (metric.semantic === "elemental_flat_damage_bonus") {
+      // Only the validated hit scope is projected. Lifecycle, field and source gates still select the live branch.
+      const { talentSlots, specialReactionKinds, directSpecialReactionOnly, ...recipientFilter } = effect.targetFilter!
       return { ...effect, targetFilter: recipientFilter }
     }
     if (metric.semantic === "normal_attack_flat_damage_bonus") {

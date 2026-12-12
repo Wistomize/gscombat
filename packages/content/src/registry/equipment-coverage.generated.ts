@@ -268,6 +268,7 @@ import { equipmentCoverage as weaponSplendorOfTranquilWatersCoverage } from "../
 import { equipmentCoverage as weaponStaffOfHomaCoverage } from "../weapons/staff-of-homa/coverage.js"
 import { equipmentCoverage as weaponStaffOfTheScarletSandsCoverage } from "../weapons/staff-of-the-scarlet-sands/coverage.js"
 import { equipmentCoverage as weaponStarcallersWatchCoverage } from "../weapons/starcallers-watch/coverage.js"
+import { equipmentCoverage as weaponStarsealedEdictCoverage } from "../weapons/starsealed-edict/coverage.js"
 import { equipmentCoverage as weaponSturdyBoneCoverage } from "../weapons/sturdy-bone/coverage.js"
 import { equipmentCoverage as weaponSummitShaperCoverage } from "../weapons/summit-shaper/coverage.js"
 import { equipmentCoverage as weaponSunnyMorningSleepInCoverage } from "../weapons/sunny-morning-sleep-in/coverage.js"
@@ -585,6 +586,7 @@ export const reviewedEquipmentCoverageRegistry: readonly EquipmentCoverageEntry[
   weaponStaffOfHomaCoverage,
   weaponStaffOfTheScarletSandsCoverage,
   weaponStarcallersWatchCoverage,
+  weaponStarsealedEdictCoverage,
   weaponSturdyBoneCoverage,
   weaponSummitShaperCoverage,
   weaponSunnyMorningSleepInCoverage,

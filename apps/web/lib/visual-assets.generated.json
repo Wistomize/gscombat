@@ -910,6 +910,14 @@
     "Vodyanitsa": {
       "element": "hydro",
       "icon": "/icons/characters/Vodyanitsa.webp"
+    },
+    "Mitya": {
+      "element": "electro",
+      "icon": "/icons/characters/Mitya.webp"
+    },
+    "Valeriy": {
+      "element": "electro",
+      "icon": "/icons/characters/Valeriy.webp"
     }
   },
   "elementPaths": {
@@ -1167,7 +1175,8 @@
     "BeyondTheChrysalis": "/icons/weapons/BeyondTheChrysalis.webp",
     "WintersHeavyHeart": "/icons/weapons/WintersHeavyHeart.webp",
     "HymnOfTheMaelstrom": "/icons/weapons/HymnOfTheMaelstrom.webp",
-    "BreezeborneRefrain": "/icons/weapons/BreezeborneRefrain.webp"
+    "BreezeborneRefrain": "/icons/weapons/BreezeborneRefrain.webp",
+    "StarsealedEdict": "/icons/weapons/StarsealedEdict.webp"
   },
   "additionalSources": {
     "7.1": {
@@ -1214,6 +1223,23 @@
         "BreezeborneRefrain": {
           "url": "https://enka.network/ui/UI_EquipIcon_Bow_Windtalker.png",
           "sha256": "b9c408d9b0f209a4076977ffe0e9a744d430e78d2a5d92d7f6e8d5700900d212"
+        }
+      }
+    },
+    "7.2": {
+      "imageOwner": "HoYoverse",
+      "files": {
+        "Mitya": {
+          "url": "https://enka.network/ui/UI_AvatarIcon_Mitya.png",
+          "sha256": "85a2fc599123a0a45e2c338b5823128043ec7aebf587a724825e37807fbf5058"
+        },
+        "Valeriy": {
+          "url": "https://enka.network/ui/UI_AvatarIcon_Valeriy.png",
+          "sha256": "743d39d021a501e516a30389f269642f2ffc670e3fe1dca70acec10002cae106"
+        },
+        "StarsealedEdict": {
+          "url": "https://enka.network/ui/UI_EquipIcon_Catalyst_Chernaya.png",
+          "sha256": "f7ad1564f3d22625ebdb62a303b8523d4d1f6eaaf7b87af20ff0d5df9967370f"
         }
       }
     }

@@ -55,6 +55,8 @@ describe("character combat coverage registry", () => {
       const affectsDamage = metric.kind === "stat_buff" ||
         (metric.kind === "scalar" && damageSupportSemantics.has(metric.semantic))
       if (!affectsDamage) return []
+      if (metric.kind === "scalar" && metric.postCapActionEffectIds?.length &&
+        metric.postCapActionEffectIds.every(id => effectIds.has(id))) return []
       const pipelineId = pipelineAliases.get(metric.id) ?? metric.id
       if (pipelineId === "scenario.bennett.burst.field.attack-buff" || effectIds.has(pipelineId)) return []
       return [metric.id]
@@ -135,20 +137,20 @@ describe("character combat coverage registry", () => {
     const nonTravelerMappings = coverage
       .filter((entry) => entry.characterId !== "Aloy" && entry.characterId !== "Traveler")
       .flatMap((entry) => entry.talentLevelConstellationBonuses ?? [])
-    expect(nonTravelerMappings).toHaveLength(238)
+    expect(nonTravelerMappings).toHaveLength(242)
     expect(nonTravelerMappings.every((bonus) => bonus.travelerElement === undefined && bonus.value === 3)).toBe(true)
-    expect(nonTravelerMappings.filter((bonus) => bonus.minimumSourceConstellation === 3)).toHaveLength(119)
-    expect(nonTravelerMappings.filter((bonus) => bonus.minimumSourceConstellation === 5)).toHaveLength(119)
+    expect(nonTravelerMappings.filter((bonus) => bonus.minimumSourceConstellation === 3)).toHaveLength(121)
+    expect(nonTravelerMappings.filter((bonus) => bonus.minimumSourceConstellation === 5)).toHaveLength(121)
 
     const allMappings = [...nonTravelerMappings, ...(traveler.talentLevelConstellationBonuses ?? [])]
-    expect(allMappings).toHaveLength(252)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3)).toHaveLength(126)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5)).toHaveLength(126)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "normal")).toHaveLength(7)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "skill")).toHaveLength(66)
+    expect(allMappings).toHaveLength(256)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3)).toHaveLength(128)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5)).toHaveLength(128)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "normal")).toHaveLength(8)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "skill")).toHaveLength(67)
     expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "burst")).toHaveLength(53)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "normal")).toHaveLength(1)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "skill")).toHaveLength(53)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "normal")).toHaveLength(2)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "skill")).toHaveLength(54)
     expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "burst")).toHaveLength(72)
 
     const travelerElements = ["anemo", "geo", "electro", "dendro", "hydro", "pyro", "cryo"] as const

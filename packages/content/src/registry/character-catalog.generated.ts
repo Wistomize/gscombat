@@ -122,6 +122,8 @@ import { odetteDefinition as characterOdetteDefinition } from "../characters/ode
 import { alyoshaDefinition as characterAlyoshaDefinition } from "../characters/alyosha/definition.js"
 import { vesnaDefinition as characterVesnaDefinition } from "../characters/vesna/definition.js"
 import { vodyanitsaDefinition as characterVodyanitsaDefinition } from "../characters/vodyanitsa/definition.js"
+import { mityaDefinition as characterMityaDefinition } from "../characters/mitya/definition.js"
+import { valeriyDefinition as characterValeriyDefinition } from "../characters/valeriy/definition.js"
 
 export const characterCatalogPresentation: readonly CharacterCatalogPresentation[] = [
   characterRaidenDefinition.catalog,
@@ -244,5 +246,7 @@ export const characterCatalogPresentation: readonly CharacterCatalogPresentation
   characterOdetteDefinition.catalog,
   characterAlyoshaDefinition.catalog,
   characterVesnaDefinition.catalog,
-  characterVodyanitsaDefinition.catalog
+  characterVodyanitsaDefinition.catalog,
+  characterMityaDefinition.catalog,
+  characterValeriyDefinition.catalog
 ]

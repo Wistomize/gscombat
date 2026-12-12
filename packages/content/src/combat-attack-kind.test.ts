@@ -29,6 +29,8 @@ const expectedExplicitAttackKinds = {
   "kamisato_ayaka.constellation.6.dance_of_suigetsu.senho_charged_attack": "charged",
   "kamisato_ayato.skill.kamisato_art_kyouka.shunsuiken.first_hit": "normal",
   "klee.normal.charged_attack.single_hit": "charged",
+  "mitya.normal.overload.stellar_superconduct": "charged",
+  "valeriy.normal.point_blank": "charged",
   "lauma.constellation.6.i_offer_blood_and_tears_to_the_moonlight.normal_attack_conversion.lunar_bloom": "normal",
   "lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised": "charged",
   "lyney.normal.card_force_translocation.second_charge.prop_arrow.cryo_aura_melt": "charged",

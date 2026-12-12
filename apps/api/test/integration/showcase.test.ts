@@ -114,7 +114,8 @@ describe("Enka showcase normalization", () => {
   it("normalizes every maintained non-Traveler character without a showcase whitelist", () => {
     const characters = showcaseCharacterMetadata.filter((entry) => entry.characterId !== "Traveler")
     const avatarInfoList = characters.map((character) => {
-      const weapon = showcaseWeaponMetadata.find((entry) => entry.weaponType === character.weaponType)
+      const weapon = showcaseWeaponMetadata.find((entry) => character.characterId === "Mitya"
+        ? entry.itemId === 14525 : entry.weaponType === character.weaponType)
       if (!weapon) throw new Error(`Missing test weapon for ${character.weaponType}`)
       return {
         avatarId: character.avatarId,
@@ -132,9 +133,18 @@ describe("Enka showcase normalization", () => {
       }
     })
 
-    const result = normalizeEnkaShowcase({ avatarInfoList, ttl: 60 }, "123456789", "7.1")
+    const result = normalizeEnkaShowcase({ avatarInfoList, ttl: 60 }, "123456789", "7.2")
 
-    expect(result.builds).toHaveLength(120)
+    expect(result.builds).toHaveLength(122)
+    for (const [id, avatarId, skillIds] of [
+      ["Mitya", 10000136, [11361, 11362, 11364]], ["Valeriy", 10000137, [30601, 30602, 30605]]
+    ] as const) {
+      expect(characters.find(entry => entry.characterId === id)).toMatchObject({ avatarId, skillIds })
+      expect(result.builds.find(build => build.characterId === id)).toMatchObject({
+        talents: { normal: 8, skill: 9, burst: 10 },
+        ...(id === "Mitya" ? { weapon: { weaponId: "StarsealedEdict", refinement: 1 } } : {})
+      })
+    }
     expect(new Set(result.builds.map((build) => build.characterId))).toEqual(
       new Set(characters.map((character) => character.characterId))
     )

@@ -66,7 +66,15 @@ describe("Content entity-directory architecture", () => {
   })
 
   it("publishes generated aggregates without returning to entity wildcard exports", () => {
-    expect(reviewedMultiScalingEvidenceRecords).toHaveLength(109)
+    expect(reviewedMultiScalingEvidenceRecords).toHaveLength(113)
+    expect(reviewedMultiScalingEvidenceRecords.filter(record => record.actionId.startsWith("mitya."))
+      .map(record => [record.actionId, record.terms[0].stat, record.terms[0].parameterIndex ?? record.terms[0].fixedCoefficient]))
+      .toEqual([
+        ["mitya.normal.overload.stellar_superconduct", "elementalMastery", 9],
+        ["mitya.skill.steady.overflow", "elementalMastery", 3],
+        ["mitya.skill.steady.detonation", "elementalMastery", 4],
+        ["mitya.constellation.4.discharge", "elementalMastery", 3]
+      ])
     expect(reviewedMultiScalingEvidenceRecords.filter(record => record.actionId ===
       "fischl.constellation.6.evernight_raven.coordinated_shot"))
       .toEqual([expect.objectContaining({ damagePartId: "c6-evernight-raven-coordinated-shot", terms: [

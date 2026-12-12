@@ -33,11 +33,12 @@ export interface EquipmentInventorySource {
   readonly weaponNameAggregateSha256: string
 }
 
-/** 7.1 additions retain their own source rather than relabelling the inherited 7.0 inventory. */
+/** 7.1 and 7.2 additions retain their own source rather than relabelling the inherited 7.0 inventory. */
 export const weaponInventory: readonly WeaponInventoryEntry[] = [
   ...weaponInventoryGenerated,
   { id: "NewBough", label: "新枝", rarity: 4, weaponType: "sword" },
   { id: "Silverlight", label: "银釭", rarity: 4, weaponType: "sword" },
+  { id: "StarsealedEdict", label: "秘星典谕", rarity: 5, weaponType: "catalyst" },
   { id: "BeyondTheChrysalis", label: "蝶变", rarity: 5, weaponType: "sword" },
   { id: "WintersHeavyHeart", label: "凝雪沉心", rarity: 4, weaponType: "catalyst" },
   { id: "HymnOfTheMaelstrom", label: "漩流颂歌", rarity: 5, weaponType: "catalyst" },

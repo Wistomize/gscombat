@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url"
 import { supportedCharacters, supportedWeapons } from "@gscombat/content"
 // Node's native TypeScript runner requires the real extension for this standalone maintenance tool.
 // @ts-expect-error Next's tsconfig does not enable allowImportingTsExtensions for tool scripts.
+import { assets72, updateVisualAssets72 } from "./update-visual-assets-7.2.ts"
+// @ts-expect-error The standalone runner requires the same explicit .ts extension for the previous increment.
 import { additionalCharacters, additionalWeapons, updateAdditionalVisualAssets } from "./update-visual-assets-7.1.ts"
 
 const execFileAsync = promisify(execFile)
@@ -174,7 +176,7 @@ async function main(): Promise<void> {
 
   try {
     for (const character of supportedCharacters) {
-      if (character.characterId in additionalCharacters) continue
+      if (character.characterId in additionalCharacters || assets72.some(a => a.id === character.characterId)) continue
       const sourceDirectory = character.characterId === "Traveler" ? "TravelerM" : character.characterId
       const sourcePath = requireMatchingPath(
         paths,
@@ -189,7 +191,7 @@ async function main(): Promise<void> {
     }
 
     for (const weapon of supportedWeapons) {
-      if ((additionalWeapons as readonly string[]).includes(weapon.weaponId)) continue
+      if ((additionalWeapons as readonly string[]).includes(weapon.weaponId) || assets72.some(a => a.id === weapon.weaponId)) continue
       const sourcePath = requireMatchingPath(
         paths,
         new RegExp(`^libs/gi/assets/src/gen/weapons/${weapon.weaponId}/(?!.*_Awaken\\.png$)[^/]+\\.png$`),
@@ -230,6 +232,7 @@ async function main(): Promise<void> {
     }
     await writeFile(generatedPath, `${JSON.stringify(generated, null, 2)}\n`)
     updateAdditionalVisualAssets()
+    updateVisualAssets72()
   } finally {
     await rm(temporaryRoot, { force: true, recursive: true })
   }

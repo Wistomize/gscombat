@@ -22,6 +22,7 @@ import { reviewedMultiScalingEvidence as characterLaumaEvidence } from "../chara
 import { reviewedMultiScalingEvidence as characterLaylaEvidence } from "../characters/layla/evidence.js"
 import { reviewedMultiScalingEvidence as characterLohenEvidence } from "../characters/lohen/evidence.js"
 import { reviewedMultiScalingEvidence as characterMavuikaEvidence } from "../characters/mavuika/evidence.js"
+import { reviewedMultiScalingEvidence as characterMityaEvidence } from "../characters/mitya/evidence.js"
 import { reviewedMultiScalingEvidence as characterNahidaEvidence } from "../characters/nahida/evidence.js"
 import { reviewedMultiScalingEvidence as characterNeferEvidence } from "../characters/nefer/evidence.js"
 import { reviewedMultiScalingEvidence as characterNeuvilletteEvidence } from "../characters/neuvillette/evidence.js"
@@ -69,6 +70,7 @@ export const reviewedMultiScalingEvidenceRecords: readonly ReviewedMultiScalingE
   ...characterLaylaEvidence,
   ...characterLohenEvidence,
   ...characterMavuikaEvidence,
+  ...characterMityaEvidence,
   ...characterNahidaEvidence,
   ...characterNeferEvidence,
   ...characterNeuvilletteEvidence,

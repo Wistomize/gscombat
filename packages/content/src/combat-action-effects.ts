@@ -141,6 +141,12 @@ export function isCombatActionEffectApplicable(
   if (["healingBonus", "incomingHealingBonus", "shieldStrength", "attackSpeedBonus"].includes(effect.target) && action.kind !== "support") {
     return false
   }
+  // Only ordinary hits consume baseDamageFlat. Reject it before looking up the source
+  // snapshot; mixed timelines still qualify their ordinary events individually.
+  if (effect.target === "baseDamageFlat" && (action.evaluator === "declared_special_reaction" ||
+    action.evaluator === "declared_transformative" || (candidateEventId !== undefined && candidateSpecialReactionKinds?.length))) {
+    return false
+  }
   const filter = effect.targetFilter
   if (!filter) return true
   if (filter.directSpecialReactionOnly) {
