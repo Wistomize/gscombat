@@ -135,7 +135,7 @@ Weapons, artifacts, constellations, passives, teammate effects, party resonances
 individually. Newly released mechanics or unreviewed interactions may be incomplete. When a result looks wrong, please
 include the build, party, target metric, and formula trace in the report.
 
-The current pinned Genshin Impact 7.1 snapshot contains 121 characters, 253 weapons, and 63 artifact sets. Runtime
+The current pinned Genshin Impact 7.2 snapshot contains 123 characters, 254 weapons, and 63 artifact sets. Runtime
 services do not query an external API for static game data; showcase import is a separate optional feature.
 
 ## Feedback, license, and disclaimer

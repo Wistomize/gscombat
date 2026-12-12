@@ -30,6 +30,18 @@
 
 感谢 Genshin Optimizer 维护者整理可复现的游戏静态数据、名称和资产映射。
 
+### 7.2 增量数据与展示资源
+
+- [genshin-db](https://github.com/theBowja/genshin-db/tree/8e5badd60b5d894284ccc927a56c9683529d2592)：
+  米提亚、瓦列里、秘星典谕的数值、曲线、天赋、命座原文和精炼。仅追加这三项，原有 7.1 事实和出处不变。
+- [Genshin Optimizer](https://github.com/frzyc/genshin-optimizer/tree/3872c9d0574b0918522a5cc72eb0036bb59f73ca)
+  与 [AnimeGameData](https://github.com/DimbreathBot/AnimeGameData/tree/a311cd77d7dafbd2bedc7d3cac4e986c6125b586)：
+  固有精通、被动与命座参数及技能映射校验。固定输入及摘要见
+  [来源锁](../packages/game-data/sources/7.2.lock.json) 和 [版本台账](../packages/game-data/snapshots/7.2/provenance.json)。
+- [EnkaNetwork](https://github.com/EnkaNetwork/API-docs/tree/a688237beea2c3ebb7ffbe1462016709d32dee96/store/gi)：
+  展示柜映射。三张 HoYoverse 图标的原始路径及摘要在
+  [图片清单](../apps/web/lib/visual-assets.generated.json) 的 `additionalSources["7.2"]`。
+
 ### genshin-db（7.1 新增数据及离线评估）
 
 - 项目：[theBowja/genshin-db](https://github.com/theBowja/genshin-db)，感谢 theBowja 及数据维护者。

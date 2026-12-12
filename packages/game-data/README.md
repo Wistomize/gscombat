@@ -1,12 +1,25 @@
 # Game data
 
-This package owns the immutable SQLite game-data snapshots used by GSCombat. The default is **7.1**: the existing
+This package owns the immutable SQLite game-data snapshots used by GSCombat. The default is **7.2**: the existing
 7.0 Genshin Optimizer facts are preserved and new entities are appended from pinned sources. Runtime services never
 call an external game-data API. Source changes do not require replacing our database or remapping all old parameters.
 
+## Reproduce the 7.2 increment
+
+Run `pnpm --filter @gscombat/game-data snapshot:update` or `pnpm --filter @gscombat/game-data snapshot:update:7.2`.
+For an offline rebuild after the first run, use `pnpm --filter @gscombat/game-data snapshot:update:7.2 --offline`.
+The importer checks the exact 7.1 SQLite digest, verifies inputs by commit and SHA-256 (see
+[`sources/7.2.lock.json`](sources/7.2.lock.json)), then appends Mitya, Valeriy and StarsealedEdict in a candidate database.
+The 7.2 provenance includes inherited records and each addition's source; no old facts are refreshed.
+The result has 123 characters, 254 weapons and 63 artifact sets. The public inventory still excludes QuantumCatalyst.
+
+Run `node apps/web/tools/update-visual-assets-7.2.ts` at the repository root to verify the three source images and
+rebuild the new thumbnails (curl and cwebp required). Rebuild Content before running
+`pnpm --filter @gscombat/api generate:showcase-metadata`. The website footer reads the same current manifest.
+
 ## Reproduce the 7.1 increment
 
-Run `pnpm --filter @gscombat/game-data snapshot:update:7.1` (or `snapshot:update` with the current manifest).
+Run `pnpm --filter @gscombat/game-data snapshot:update:7.1`.
 Use `snapshot:update:7.1 --offline` after the cache is populated. The command downloads only the selected pinned
 inputs when missing, verifies checksums, copies the checked 7.0 baseline and appends two characters and six weapons
 in a transaction. Old entity collisions or changed overlapping curves are errors. User workspace databases are untouched.
@@ -22,9 +35,9 @@ These keep new source attribution separate from baseline assets.
 
 ## Complete constellation descriptions
 
-The maintained SQLite also stores 762 normal C1–C6 descriptions: 120 non-Traveler characters and seven canonical
-Traveler elements (127 identities). Aloy's unavailable constellations retain their original wording with
-`unlockable: false`. Normal text comes from the existing genshin-db 7.1 lock; 41 upgraded descriptions for 14 characters
+The maintained SQLite also stores 774 normal C1–C6 descriptions: 122 non-Traveler characters and seven canonical
+Traveler elements (129 identities). Aloy's unavailable constellations retain their original wording with
+`unlockable: false`. Normal text comes from the 7.1 lock and two new 7.2 files; 41 upgraded descriptions for 14 characters
 are stored separately from the same Genshin Optimizer 7.0 commit already used for their numerical parameters.
 `sources/constellation-upgrades.lock.json` pins those 14 localization files by SHA-256. The import checks that their
 upgraded sections exactly match the baseline `upgradeableSkills`; it does not infer mechanics from descriptions.
@@ -34,7 +47,7 @@ pnpm --filter @gscombat/game-data snapshot:constellations
 pnpm --filter @gscombat/game-data snapshot:update:7.1 --offline
 ```
 
-The first command idempotently adds only the description extension to the current snapshot, without changing numeric
+The first command idempotently adds only the description extension to the 7.1 baseline, without changing numeric
 tables. Both commands validate every source checksum. Normal descriptions use the existing `.cache/genshin-db-input`
 inputs; upgraded descriptions can be rebuilt directly from original JSON bytes retained in SQLite, with no cache or
 network. If those bytes and their `.cache/constellation-upgrades` cache are both missing, an explicit
