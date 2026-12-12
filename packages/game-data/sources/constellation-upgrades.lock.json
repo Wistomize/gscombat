@@ -1,0 +1,21 @@
+{
+  "version": "7.0",
+  "repository": "https://github.com/frzyc/genshin-optimizer",
+  "commit": "98aafa1f135f086524b611c7d5b5bfb78d98bb6d",
+  "files": {
+    "libs/gi/dm-localization/assets/locales/chs/char_Albedo_gen.json": "0a60cdd01def88f7343641fa1748d58b012aa0b002c702323f01f86df203ffd5",
+    "libs/gi/dm-localization/assets/locales/chs/char_Beidou_gen.json": "6f941d53e7c153bdd3366efe96e98436ea2c477042c20044f6e6c04a93c7c226",
+    "libs/gi/dm-localization/assets/locales/chs/char_Cyno_gen.json": "1195dd25a77fd6820283d413127d0f7c74041e675cf2f7e4b55cbbe6b7aafa2e",
+    "libs/gi/dm-localization/assets/locales/chs/char_Diona_gen.json": "b18b0c7233deaa1234a400e590993ab56c08cf80dd5f12a85bab0390c13b8371",
+    "libs/gi/dm-localization/assets/locales/chs/char_Fischl_gen.json": "95158957060a98262e76030d54104773279bcc84b99e22edfe84e00f918677c2",
+    "libs/gi/dm-localization/assets/locales/chs/char_Klee_gen.json": "a883f7c800bcefaeb504d94b260ebb19738d410377d929104f2d90100a2a0f67",
+    "libs/gi/dm-localization/assets/locales/chs/char_Mona_gen.json": "555a39a13b8b8bae7746684b37fa2180838295988ab2957896d8302beb079ecd",
+    "libs/gi/dm-localization/assets/locales/chs/char_Qiqi_gen.json": "c07b5344a56464ded211d4b4a68596e085b6d23183990729e9c02710fcc542c0",
+    "libs/gi/dm-localization/assets/locales/chs/char_Razor_gen.json": "cc9988928b808bd1d164dd578cf1f7dfb95c6e898c8b8e0bdf7a62f5c07a2871",
+    "libs/gi/dm-localization/assets/locales/chs/char_Sucrose_gen.json": "3944854aa3b5db9089128d16312505c38c1fdccb6a8a7c7870347a9a7d59001f",
+    "libs/gi/dm-localization/assets/locales/chs/char_Venti_gen.json": "543206293ef87b2798f7a5f7cd0a26cc088de3209fbd5c270176c4a4ddc5de9e",
+    "libs/gi/dm-localization/assets/locales/chs/char_Wriothesley_gen.json": "5d051fed0fe16a099d4ce3ba4cbf4735a6067010a9149293809d1160ea7dbc14",
+    "libs/gi/dm-localization/assets/locales/chs/char_YaeMiko_gen.json": "dcb5a31f0b39c027597eaa258edfeda51ed4d7f7b5ee644d214708d543280530",
+    "libs/gi/dm-localization/assets/locales/chs/char_YumemizukiMizuki_gen.json": "13acd086302bffdbe1d9f0483de5041ebcb31c6c50c3613c96b672b7e06b80a5"
+  }
+}

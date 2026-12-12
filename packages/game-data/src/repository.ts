@@ -1,4 +1,11 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite"
+import {
+  toCharacterConstellation,
+  type CharacterConstellationElement,
+  type CharacterConstellationRecord,
+  type CharacterConstellationRow,
+  type CharacterConstellationSupplementRow
+} from "./constellations.js"
 
 import type {
   ArtifactSetRecord,
@@ -149,6 +156,28 @@ export class GameDataRepository {
       `)
       .all() as unknown as CharacterRow[]
     return rows.map(toCharacter)
+  }
+
+  /** Returns six original descriptions for one character/form, or [] when the snapshot lacks this extension. */
+  public getCharacterConstellations(
+    characterId: string,
+    travelerElement?: CharacterConstellationElement
+  ): readonly CharacterConstellationRecord[] {
+    if (!this.#hasConstellations()) return []
+    if ((characterId === "Traveler") !== (travelerElement !== undefined)) return []
+    const rows = this.#prepare(`
+      SELECT * FROM character_constellations WHERE character_id = ? AND traveler_element = ? ORDER BY rank
+    `).all(characterId, travelerElement ?? "") as unknown as CharacterConstellationRow[]
+    return this.#constellationsWithSupplements(rows)
+  }
+
+  /** Lists every original constellation, retaining Traveler element identities and unavailable placeholders. */
+  public listCharacterConstellations(): readonly CharacterConstellationRecord[] {
+    if (!this.#hasConstellations()) return []
+    const rows = this.#prepare(`
+      SELECT * FROM character_constellations ORDER BY character_id, traveler_element, rank
+    `).all() as unknown as CharacterConstellationRow[]
+    return this.#constellationsWithSupplements(rows)
   }
 
   public getCharacterSkillParameter(
@@ -351,6 +380,21 @@ export class GameDataRepository {
   #parseJson(json: string): unknown {
     // Callers receive a copy; mutating a returned group must never affect another request.
     return structuredClone(this.#cached(`json:${json}`, () => JSON.parse(json) as unknown))
+  }
+
+  #hasConstellations(): boolean {
+    return this.#prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'character_constellations'")
+      .get() !== undefined
+  }
+
+  #constellationsWithSupplements(rows: readonly CharacterConstellationRow[]): readonly CharacterConstellationRecord[] {
+    const hasSupplements = this.#prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='character_constellation_supplements'")
+      .get() !== undefined
+    const supplements = hasSupplements ? this.#prepare("SELECT * FROM character_constellation_supplements ORDER BY constellation_id, section")
+      .all() as unknown as CharacterConstellationSupplementRow[] : []
+    const byId = new Map<string, CharacterConstellationSupplementRow[]>()
+    for (const row of supplements) byId.set(row.constellation_id, [...(byId.get(row.constellation_id) ?? []), row])
+    return rows.map(row => toCharacterConstellation(row, byId.get(row.id) ?? []))
   }
 
   #prepare(sql: string) {

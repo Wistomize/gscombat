@@ -7,6 +7,8 @@ import { EnvHttpProxyAgent, fetch } from "undici"
 import { createGameDataSnapshot } from "../src/snapshot.js"
 import { hash, loadInputs, readJson, REPOSITORY, type Mappings, type SourceLock } from "./genshin-db/input.js"
 import { normalize } from "./genshin-db/normalize.js"
+import { importConstellationSupplement, loadConstellationSupplement } from "./constellations/import.js"
+import { importConstellationUpgrades, loadConstellationUpgradeSupplement } from "./constellations/upgrades.js"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const baselinePath = join(root, "snapshots/7.0/game-data.sqlite")
@@ -23,6 +25,7 @@ const refinementNames: Record<string, string[]> = {
 const weapons = Object.keys(refinementNames)
 const fullLock = readJson(join(root, "sources/genshin-db-evaluation.lock.json")) as SourceLock
 const fullMappings = readJson(join(root, "sources/genshin-db-evaluation.mappings.json")) as Mappings
+const constellationPaths = Object.keys(fullLock.files).filter(path => path.includes("ChineseSimplified/constellations/"))
 const mappings: Mappings = {
   commit: fullMappings.commit,
   characters: fullMappings.characters.filter(row => characters.includes(row.id)),
@@ -52,6 +55,12 @@ if (Object.keys(lock.files).length !== paths.size) throw new Error("Missing lock
 if (hash(readFileSync(baselinePath)) !== lock.baselineSha256) throw new Error("7.0 baseline checksum mismatch")
 const offline = process.argv.includes("--offline")
 const inputs = await loadInputs(lock, join(root, "../../.cache/genshin-db-input"), offline)
+await loadInputs({ ...fullLock, files: Object.fromEntries(constellationPaths.map(path => [path, fullLock.files[path]!])) },
+  join(root, "../../.cache/genshin-db-input"), offline)
+const constellationSupplement = loadConstellationSupplement(root, join(root, "../../.cache/genshin-db-input"))
+const constellationUpgrades = await loadConstellationUpgradeSupplement(root, {
+  storedSnapshotPath: join(destination, "game-data.sqlite"), download: !offline
+})
 using baseline = new DatabaseSync(baselinePath, { readOnly: true })
 const { document: normalized } = normalize(inputs, mappings, baseline)
 const rawFile = join(root, "../../.cache/ProudSkillExcelConfigData-7.1.json")
@@ -109,6 +118,7 @@ try {
   createGameDataSnapshot({ databasePath: deltaPath, document, manifest })
   copyFileSync(baselinePath, pendingPath)
   const database = new DatabaseSync(pendingPath)
+  let finalized: ReturnType<typeof importConstellationUpgrades>
   try {
     database.prepare("ATTACH DATABASE ? AS increment").run(deltaPath)
     database.exec("BEGIN IMMEDIATE")
@@ -128,13 +138,15 @@ try {
     for (const [path, value] of inputs) if (path.includes("ChineseSimplified/")) {
       database.prepare("INSERT INTO metadata VALUES (?, ?)").run(`source:7.1:${path}`, JSON.stringify(value))
     }
+    importConstellationSupplement(database, constellationSupplement)
+    finalized = importConstellationUpgrades(database, constellationUpgrades)
     database.exec("COMMIT")
     if (database.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok") throw new Error("SQLite integrity failure")
     if (database.prepare("PRAGMA foreign_key_check").all().length) throw new Error("Foreign key failure")
   } finally { database.close() }
   renameSync(pendingPath, join(destination, "game-data.sqlite"))
-  writeFileSync(join(destination, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n")
-  writeFileSync(join(destination, "provenance.json"), JSON.stringify(provenance, null, 2) + "\n")
+  writeFileSync(join(destination, "manifest.json"), JSON.stringify(finalized.manifest, null, 2) + "\n")
+  writeFileSync(join(destination, "provenance.json"), JSON.stringify(finalized.provenance, null, 2) + "\n")
   console.log("7.1 snapshot: added 2 characters and 6 weapons; all existing 7.0 rows retained.")
 } finally {
   rmSync(deltaPath, { force: true })

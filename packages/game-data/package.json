@@ -16,6 +16,7 @@
     "semantic-preview:import": "tsx tools/import-semantic-localization-preview.ts",
     "snapshot:update": "tsx tools/update-snapshot.ts",
     "snapshot:update:7.1": "tsx tools/update-7.1.ts",
+    "snapshot:constellations": "tsx tools/import-constellations.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

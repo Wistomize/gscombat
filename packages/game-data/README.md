@@ -20,6 +20,35 @@ Related assets: `node --experimental-strip-types apps/web/tools/update-visual-as
 (requires curl and cwebp). Showcase mappings: `pnpm --filter @gscombat/api exec tsx tools/generate-showcase-metadata.ts`.
 These keep new source attribution separate from baseline assets.
 
+## Complete constellation descriptions
+
+The maintained SQLite also stores 762 normal C1–C6 descriptions: 120 non-Traveler characters and seven canonical
+Traveler elements (127 identities). Aloy's unavailable constellations retain their original wording with
+`unlockable: false`. Normal text comes from the existing genshin-db 7.1 lock; 41 upgraded descriptions for 14 characters
+are stored separately from the same Genshin Optimizer 7.0 commit already used for their numerical parameters.
+`sources/constellation-upgrades.lock.json` pins those 14 localization files by SHA-256. The import checks that their
+upgraded sections exactly match the baseline `upgradeableSkills`; it does not infer mechanics from descriptions.
+
+```sh
+pnpm --filter @gscombat/game-data snapshot:constellations
+pnpm --filter @gscombat/game-data snapshot:update:7.1 --offline
+```
+
+The first command idempotently adds only the description extension to the current snapshot, without changing numeric
+tables. Both commands validate every source checksum. Normal descriptions use the existing `.cache/genshin-db-input`
+inputs; upgraded descriptions can be rebuilt directly from original JSON bytes retained in SQLite, with no cache or
+network. If those bytes and their `.cache/constellation-upgrades` cache are both missing, an explicit
+`snapshot:constellations --fetch-upgrades` downloads the locked originals. Full online 7.1 rebuilding also fetches only
+missing inputs. `provenance.json` records the normal and upgraded imports independently; neither overwrites the other's
+version or source identity.
+
+`GameDataRepository.getCharacterConstellations(characterId, travelerElement?)` and `listCharacterConstellations()`
+return names, plain/raw descriptions, unlockability and version/repository/commit/path/SHA-256 provenance.
+Each record has a `supplements` array; upgraded entries carry `section: "upgraded"`, their original name and descriptions,
+and their own source. No supplement means an empty array. Use `("Traveler", "cryo")` for a Traveler form;
+Traveler without an element and unknown characters return no records. Older snapshots without this extension remain
+readable and return empty constellation text lists; their numerical queries are unchanged.
+
 ## Reproduce an older Genshin Optimizer snapshot
 
 1. Update `sources/current.json` with a pinned Genshin Optimizer commit, game version, data URL, and SHA-256.

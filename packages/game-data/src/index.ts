@@ -1,5 +1,12 @@
 export { DEFAULT_GAME_DATA_PATH, DEFAULT_GAME_DATA_VERSION } from "./default-snapshot.js"
 export { GameDataRepository } from "./repository.js"
+export type {
+  CharacterConstellationElement,
+  CharacterConstellationRank,
+  CharacterConstellationRecord,
+  CharacterConstellationSource,
+  CharacterConstellationSupplement
+} from "./constellations.js"
 export { GAME_DATA_SCHEMA_VERSION } from "./schema.js"
 export { createGameDataSnapshot } from "./snapshot.js"
 export type { CreateGameDataSnapshotInput } from "./snapshot.js"

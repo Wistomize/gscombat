@@ -9,7 +9,7 @@ describe("7.1 incremental snapshot", () => {
   it("retains every existing data row including Witch talents and adds only the declared entities", () => {
     using database = new DatabaseSync(path("7.1"), { readOnly: true })
     database.prepare("ATTACH DATABASE ? AS previous").run(path("7.0"))
-    const tables = database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name!='metadata'").all()
+    const tables = database.prepare("SELECT name FROM previous.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name!='metadata'").all()
     for (const { name } of tables) {
       expect(database.prepare(`SELECT * FROM previous.${name} EXCEPT SELECT * FROM main.${name}`).all(), String(name)).toEqual([])
     }
