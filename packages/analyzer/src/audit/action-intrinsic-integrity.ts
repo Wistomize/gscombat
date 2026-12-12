@@ -4,6 +4,7 @@ import {
 import type { GameDataRepository } from "@gscombat/game-data"
 
 import { getActionScenarioParameterValues } from "./scenario-parameter-values.js"
+import { appendPreparedParameterAuditDomains, isValidPreparedParameterGate } from "./prepared-parameter-integrity.js"
 import {
   isValidMetricAscension
 } from "./talent-validation.js"
@@ -106,6 +107,7 @@ export function validateActionScenarioParameters(
       })
     }
   }
+  appendPreparedParameterAuditDomains(characterId, action, definitionsById, issues)
   return definitionsById
 }
 
@@ -437,6 +439,19 @@ function validateActionScenarioParameterDefinition(
   definition: NonNullable<CombatActionMetadata["scenarioParameters"]>[number],
   issues: CombatRegistryIntegrityIssue[]
 ): void {
+  if (definition.effectiveWhen) {
+    const ranges = [definition, ...(definition.rangeBySourceConstellation ?? []).map(range => ({
+      minimumValue: range.minimumValue ?? definition.minimumValue,
+      maximumValue: range.maximumValue ?? definition.maximumValue
+    }))]
+    if (!isValidPreparedParameterGate(definition.effectiveWhen) ||
+      ranges.some(range => range.minimumValue > 0 || range.maximumValue < 0) ||
+      (definition.allowedValues && !definition.allowedValues.includes(0))) {
+      issues.push({ actionId: action.id, characterId, parameterId: definition.id,
+        code: "invalid-action-scenario-parameter",
+        message: `Scenario parameter ${definition.id} requires valid effective gates and a legal zero value` })
+    }
+  }
   const isValidBounds =
     definition.id.trim().length > 0 &&
     definition.label.trim().length > 0 &&

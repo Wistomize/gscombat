@@ -81,8 +81,17 @@ const SupportMetricTargetSchema = Type.Union([
 
 const RecipientRequirementSchema = Type.Union([
   Type.Object({
+    kind: Type.Union([Type.Literal("recipient_on_field"), Type.Literal("recipient_off_field")]),
+    label: Type.String({ minLength: 1, maxLength: 160 })
+  }),
+  Type.Object({
     kind: Type.Literal("recipient_in_source_area"),
     label: Type.String({ minLength: 1, maxLength: 160 })
+  }),
+  Type.Object({
+    kind: Type.Literal("recipient_source_relation"),
+    label: Type.String({ minLength: 1, maxLength: 160 }),
+    relation: Type.Union([Type.Literal("source"), Type.Literal("not_source")])
   }),
   Type.Object({
     comparison: Type.Union([Type.Literal("at_most"), Type.Literal("above"), Type.Literal("less_than")]),
@@ -144,8 +153,13 @@ export const CatalogResponseSchema = Type.Object({
       label: Type.String(),
       primaryActions: Type.Array(
         Type.Object({
-          fieldPresence: Type.Optional(Type.Union([Type.Literal("on_field"), Type.Literal("off_field")])),
+          fieldPresence: Type.Optional(Type.Union([
+            Type.Literal("on_field"),
+            Type.Literal("off_field"),
+            Type.Literal("any")
+          ])),
           supportsArrowWeakPoint: Type.Optional(Type.Boolean()),
+          usesOnFieldHpFraction: Type.Optional(Type.Boolean()),
           id: Type.String(),
           label: Type.String(),
           minimumSourceConstellation: Type.Optional(Type.Integer({ maximum: 6, minimum: 0 })),

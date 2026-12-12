@@ -1,3 +1,4 @@
+import { kleeC4ActionId, kleeConstellations, kleeConstellationProjection } from "./constellations.js"
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
@@ -89,6 +90,7 @@ export const kleeCombatCoverage: CharacterCombatCoverage = {
       evaluator: "declared_direct",
       id: "klee.normal.charged_attack.single_hit",
       kind: "damage",
+      legacyAutomaticEffectIds: ["klee.locked_passive.spark_magic.three_boom_badges.original_damage_multiplier"],
       parameterReferences: [
         {
           groupId: "auto",
@@ -102,8 +104,9 @@ export const kleeCombatCoverage: CharacterCombatCoverage = {
       scenarioParameters: [
         {
           allowedValues: [0, 1, 2, 3],
-          defaultValue: 0,
+          defaultValue: 3,
           id: "boom-badge-count",
+          effectiveWhen: { condition: { kind: "hexerei_secret_rite" } },
           label: "轰轰勋章数量",
           maximumValue: 3,
           minimumValue: 0
@@ -133,67 +136,26 @@ export const kleeCombatCoverage: CharacterCombatCoverage = {
         ],
         duration: 1
       }
+    },
+    {
+      characterId: "Klee", damageKind: "direct", element: "pyro", evaluator: "declared_direct",
+      fieldPresence: "on_field", id: kleeC4ActionId, kind: "damage", talentSlot: "passive", status: "verified",
+      damageParts: [{ id: "sparkly-explosion", scalingTerms: [{ fixedCoefficient: 5.55, stat: "attack" }] }],
+      timeline: { duration: 1, damageEvents: [{ at: 0, id: "sparkly-explosion", damagePartId: "sparkly-explosion",
+        minimumSourceConstellation: 4, snapshot: "hit" }] }
     }
   ],
+  constellations: kleeConstellations,
   characterId: "Klee",
   actionEffects: [
     {
-      actionParameterId: "boom-badge-count",
-      activation: "maximum_reachable",
-      condition: { kind: "hexerei_secret_rite" },
-      id: "klee.locked_passive.spark_magic.three_boom_badges.original_damage_multiplier",
-      label: "魔女的前夜礼·火花魔法 · 3枚轰轰勋章使嘭嘭轰击造成原本150%伤害",
-      source: { characterId: "Klee", kind: "character" },
-      target: "actionParameter",
-      targetFilter: { actionIds: ["klee.normal.charged_attack.single_hit"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 3 }
+      activation: "automatic", id: "klee.passive.pounding_surprise.explosive_spark.charged_damage_bonus",
+      label: "砰砰礼物 · 默认已有爆裂火花，重击伤害提高50%",
+      source: { characterId: "Klee", kind: "character", minimumSourceAscension: 1 },
+      target: "damageBonus", targetFilter: { attackKinds: ["charged"], recipientSourceRelation: "source" },
+      value: { kind: "fixed", value: 0.5 }
     },
-    {
-      activation: "active",
-      condition: { kind: "hexerei_secret_rite" },
-      id: "klee.constellation.1.chained_reactions.spark_triggered.attack_percent",
-      label: "连环轰隆 · C1 火花已触发后（攻击力提高60%，12秒）",
-      source: { characterId: "Klee", kind: "character", minimumSourceConstellation: 1 },
-      target: "attackPercent",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.6 }
-    },
-    {
-      activation: "active",
-      id: "klee.constellation.2.sparkling_burst.enemy_defense_reduction",
-      label: "目标减防已生效：蹦蹦炸弹诡雷爆炸命中后 · C2 防御力降低（23%，10秒；不作用于触发命中）",
-      source: { characterId: "Klee", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyDefenseReduction",
-      value: { kind: "fixed", value: 0.23 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "klee.constellation.6.blazing_delight.after_burst.self_pyro_damage_bonus",
-      label: "火力全开 · C6 施放轰轰火花后可莉火元素伤害加成10%（25秒）",
-      source: { characterId: "Klee", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["pyro"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.1 }
-    },
-    {
-      activation: "maximum_reachable",
-      condition: { kind: "hexerei_secret_rite" },
-      id: "klee.constellation.6.blazing_delight.after_burst.hexerei_self_pyro_damage_bonus",
-      label: "火力全开 · C6 魔导秘仪生效时可莉额外获得40%火元素伤害加成（25秒）",
-      source: { characterId: "Klee", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["pyro"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "klee.constellation.6.blazing_delight.after_burst.party_pyro_damage_bonus",
-      label: "火力全开 · C6 施放轰轰火花后队伍其他角色火元素伤害加成10%（25秒）",
-      source: { characterId: "Klee", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["pyro"], recipientSourceRelation: "not_source" },
-      value: { kind: "fixed", value: 0.1 }
-    }
+    ...kleeConstellationProjection.actionEffects
   ],
   metrics: [
     {
@@ -205,14 +167,16 @@ export const kleeCombatCoverage: CharacterCombatCoverage = {
       sourceActionId: "klee.normal.charged_attack.single_hit",
       status: "verified",
       target: "enemy"
+    },
+    {
+      actionId: kleeC4ActionId, characterId: "Klee", id: kleeC4ActionId, kind: "damage",
+      label: "一触即发 / 前台Q结束爆炸单次伤害（无反应）", minimumSourceConstellation: 4,
+      sourceActionId: kleeC4ActionId, status: "verified", target: "enemy"
     }
   ],
   detail:
-    "The selected metric is one charged-attack hit with dynamic Vaporize from an explicit Hydro aura. Spark Magic resolves the maximum three Boom Badges as an independent 150% original-damage multiplier under Hexerei: Secret Rite. C1's 60% Attack snapshot is likewise gated by Hexerei, while C2 remains an explicit target-defense snapshot. At C6, the maximum-reachable post-Burst window grants the whole party 10% Pyro Damage Bonus; Hexerei grants Klee another 40%, for 50% on herself. The energy restoration and Hexerei normal-attack follow-up do not alter this one charged hit; mines, burst recurrence, and timing remain unmodeled.",
+    "重击默认爆裂火花已准备，突破一后增加50%普通增伤；轰轰勋章未填默认3枚，手填按0～3枚，非双魔导本次按0枚生效，保存值不变。C1默认此前火花触发，本人攻击提高60%；C2默认此前E命中，敌人减防23%，全队前后台可用，均不要求双魔导。C4新增本人前台Q自然结束的独立555%攻击爆炸，另加100%普通增伤，不属于E/Q或重击。C6沿用Q后窗口：本人50%火伤、其他队友10%。A1/C6普攻触发的追加嘭嘭轰击及C1随机火花未计入，不合计随机次数或循环。",
   label: kleeDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kleeConstellationProjection.talentLevelConstellationBonuses
 }

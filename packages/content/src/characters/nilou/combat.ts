@@ -1,3 +1,4 @@
+import { nilouConstellations, nilouConstellationProjection, nilouGoldenChaliceCondition } from "./constellations.js"
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
@@ -104,12 +105,15 @@ export const nilouCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
+      activation: "automatic", condition: nilouGoldenChaliceCondition,
+      id: "nilou.passive.court_of_dancing_petals.party_elemental_mastery",
+      label: "折旋落英之庭 · 金杯状态草伤受击已准备，全队元素精通提高100点",
+      source: { characterId: "Nilou", kind: "character", minimumSourceAscension: 1 },
+      target: "elementalMastery", value: { kind: "fixed", value: 100 }
+    },
+    {
       activation: "maximum_reachable",
-      condition: {
-        allowedElements: ["hydro", "dendro"],
-        kind: "team_element_subset",
-        requiredElements: ["hydro", "dendro"]
-      },
+      condition: nilouGoldenChaliceCondition,
       id: "nilou.passive.dreamy_dance_of_aeons.bountiful_core_damage_bonus",
       label: "翩舞永世之梦 · 丰穰之核伤害提升",
       source: { characterId: "Nilou", kind: "character", minimumSourceAscension: 4 },
@@ -132,33 +136,9 @@ export const nilouCombatCoverage: CharacterCombatCoverage = {
         offset: -30000
       }
     },
-    {
-      activation: "automatic",
-      id: "nilou.constellation.6.frostbreakers_melody.crit_rate",
-      label: "断霜的弦歌 · C6 每1000点生命值上限（暴击率提高0.6%，至多30%）",
-      source: { characterId: "Nilou", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: {
-        kind: "final_hp",
-        maximumValue: { kind: "fixed", value: 0.3 },
-        multiplier: { kind: "fixed", value: 0.000006 }
-      }
-    },
-    {
-      activation: "automatic",
-      id: "nilou.constellation.6.frostbreakers_melody.crit_damage",
-      label: "断霜的弦歌 · C6 每1000点生命值上限（暴击伤害提高1.2%，至多60%）",
-      source: { characterId: "Nilou", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: {
-        kind: "final_hp",
-        maximumValue: { kind: "fixed", value: 0.6 },
-        multiplier: { kind: "fixed", value: 0.000012 }
-      }
-    }
+    ...nilouConstellationProjection.actionEffects
   ],
+  constellations: nilouConstellations,
   characterId: "Nilou",
   metrics: [
     {
@@ -180,6 +160,8 @@ export const nilouCombatCoverage: CharacterCombatCoverage = {
         valueMultiplier: 0.001
       },
       recipientRequirements: [],
+      minimumSourceAscension: 4,
+      sourceEffectRequirement: { effectIds: ["nilou.passive.dreamy_dance_of_aeons.bountiful_core_damage_bonus"], label: "全队仅水、草元素，且水、草各至少一人" },
       scalingStat: "hp",
       semantic: "bloom_related_reaction_damage_bonus",
       sourceActionId: "nilou.passive.dreamy_dance_of_aeons.bountiful_core_damage_bonus",
@@ -189,11 +171,8 @@ export const nilouCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Dance of Abzendegi's first hit and Dance of Haftkarsvar's initial Pirouette entry hit remain verified lower-level max-health-scaling Hydro actions, but neither is selected as Nilou's role metric. The selected scalar is Dreamy Dance of Aeons' Bountiful Core damage increase: max(0, Nilou's Max HP - 30,000) × passive2[0] ÷ 1,000, capped at 4. The pinned 6.7 data fixes passive2[0] at 0.09, passive2[1] at 30,000, and passive2[2] at 4, so this is 9% Bountiful Core damage per 1,000 Max HP above 30,000, capped at 400%. The fixed threshold and cap are hand-entered because the scalar schema currently accepts numeric bounds while passive2 references preserve their upstream mapping. Court of Dancing Petals is an explicit usage condition for this metric: the party must contain at least one Hydro and one Dendro character with no other elements, and Nilou must have completed the required Dance of Haftkarsvar step to obtain Golden Chalice's Bounty. The result is a source-owned team scalar, not a calculation of a particular teammate's final damage; it applies only to Bloom damage from the resulting Bountiful Cores, never Hyperbloom or Burgeon. C6 automatically converts Nilou's final maximum HP into up to 30% Crit Rate and 60% Crit DMG for her own eligible damage actions; Bountiful Cores remain non-CRIT transformative events. It excludes Bountiful Core trigger ownership, target count, core timing, the separate A1 Elemental Mastery effect, C1/C2/C4, aura and reactions beyond the declared Bountiful Core condition, external buffs, and rotation behavior.",
+    "仅展示丰穰之核增伤辅助指标：max(0, 最终生命上限−30000)×9%/1000，最多400%；生命、系数和轨迹沿用现有来源链。金杯要求队伍仅有水草且各至少一名、妮露突破一，默认第三段舞步和草伤受击已准备，A1给全队前后台100精通。C2按合法水伤/水草产核能力分别准备35%水/草减抗，月绽放也满足草减抗触发；A4丰穰之核增伤不加给直接月绽放。C4默认8秒窗口已准备，只给既有底层Q50%普通增伤，不新增Q展示指标。C3/C5累计有效等级，C6使用本人最终生命转双暴并封顶30%/60%，不让普通双暴改变丰穰之核。C1水月65%增伤因无对应指标明确未计入；水环时长、15点回能、核归属/数量/时序与循环不折算单次伤害。",
   label: nilouDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: nilouConstellationProjection.talentLevelConstellationBonuses
 }

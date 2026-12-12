@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { kaeyaConstellationProjection, kaeyaConstellations } from "./constellations.js"
 import { kaeyaDefinition } from "./definition.js"
 
 export const kaeyaCombatCoverage: CharacterCombatCoverage = {
+  constellations: kaeyaConstellations,
   capabilities: [
     { id: "kaeya.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "kaeya.kit.weapon-healing-qualification", label: "冷血之剑战技命中自疗", kind: "healing", recipient: "self", sourceFieldPresence: "on_field", sustained: false, minimumSourceAscension: 1 },
@@ -106,7 +108,7 @@ export const kaeyaCombatCoverage: CharacterCombatCoverage = {
           allowedValues: [0, 1],
           defaultValue: 0,
           id: "c6-additional-icicle-count",
-          label: "C6 凛冽的冰戏：元素爆发额外冰棱数量",
+          label: "C6 轮旋的冰凌：元素爆发额外冰棱数量",
           maximumValue: 0,
           minimumValue: 0,
           rangeBySourceConstellation: [
@@ -137,17 +139,7 @@ export const kaeyaCombatCoverage: CharacterCombatCoverage = {
       }
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "kaeya.constellation.1.excellent_blood.affected_by_cryo.normal_charged.crit_rate",
-      label: "卓越的血脉 · C1 敌人受到冰元素影响（普通攻击与重击暴击率提高15%）",
-      source: { characterId: "Kaeya", kind: "character", minimumSourceConstellation: 1 },
-      target: "critRate",
-      targetFilter: { attackKinds: ["normal", "charged"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.15 }
-    }
-  ],
+  actionEffects: kaeyaConstellationProjection.actionEffects,
   characterId: "Kaeya",
   metrics: [
     {
@@ -166,18 +158,15 @@ export const kaeyaCombatCoverage: CharacterCombatCoverage = {
       id: "kaeya.constellation.6.glacial_whirlwind.additional_glacial_waltz_icicle",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "凛冽的冰戏 / C6 元素爆发额外冰棱单次命中",
+      label: "轮旋的冰凌 / 元素爆发额外冰棱单次命中",
       sourceActionId: "kaeya.constellation.6.glacial_whirlwind.additional_glacial_waltz_icicle",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "One Frostgnaw hit and one uninfused first normal hit are verified as baseline C0 attack-scaling damage. The selected core metric reuses one Frostgnaw hit, reading the pinned 6.7 game-data snapshot's skill[0] coefficient (1.912 at talent level one and 3.4416 at level ten) as one Cryo hit with no declared target aura, elemental application, or reaction. At C1, a separately selected current-action snapshot means the target is already affected by Cryo: only Kaeya's normal or charged attacks gain 15% Crit Rate. The current catalog has the former baseline action but no charged-hit action; the snapshot does not infer Cryo application, target aura, a reaction, or timing. C6 adds one Glacial Waltz icicle and its single-hit metric automatically resolves to the burst coefficient at C6, or zero at C0–C5; its 15 Energy return changes no displayed damage amount. It otherwise excludes Freeze, Melt, Cold-Blooded Strike healing, Glacial Heart's Energy effect conditional on a Frozen opponent, Glacial Waltz duration and repeated collisions, charged attacks, elemental overrides, remaining passives and constellations, external effects, and other state changes.",
+    "霜袭按固定数据skill[0]计算单次冰伤；普通首段保持未附魔物伤，C3/C5累计提高E/Q等级。C1保留目标已有冰附着的手选，仅给本人普攻/重击15%命中暴击，不进入可分享面板。C6额外冰棱保持独立单次指标，仅C6可选，低命座请求拒绝，不将额外冰棱或持续时间合成循环。用户确认不新增A1冷血之剑自疗及C4低血救急盾指标，二者明确未计入；已有自疗能力仍可用于装备触发资格。C2时长、C6返还能量和A4冻敌产球不折算成单次伤害。",
   label: kaeyaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kaeyaConstellationProjection.talentLevelConstellationBonuses
 }

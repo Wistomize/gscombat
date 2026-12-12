@@ -51,6 +51,7 @@ describe("Odette combat logic", () => {
 
     expect(pathetique).toMatchObject({
       target: "specialReactionBaseDamageMultiplier",
+      targetFilter: { directSpecialReactionOnly: true },
       value: {
         kind: "source_final_attack",
         maximumValue: { kind: "fixed", value: 0.3 },
@@ -64,7 +65,7 @@ describe("Odette combat logic", () => {
     ])
   })
 
-  it("declares the full reachable Splendor values and explicit C2 Radiance modes", () => {
+  it("shares qualified Splendor with the scalar metric and prepares C2 Radiance automatically", () => {
     const effects = odetteCombatCoverage.actionEffects ?? []
     const c2Attack = effects.find(
       (effect) => effect.id === "odette.constellation.2.marvelous_splendor.attack_percent"
@@ -73,15 +74,17 @@ describe("Odette combat logic", () => {
       (metric) => metric.id === "odette.constellation.2.marvelous_splendor.attack_percent"
     )
 
-    expect(c2Attack).toMatchObject({ target: "attackPercent", value: { kind: "fixed", value: 0.42 } })
+    expect(c2Attack).toMatchObject({ activation: "automatic", target: "attackPercent", value: { kind: "fixed", value: 0.42 },
+      lifecycle: { kind: "any_of" }, source: { minimumSourceAscension: 1, minimumSourceConstellation: 2 } })
     expect(attackMetric).toMatchObject({
-      ratioConstellationBonuses: [{ minimumConstellation: 2, value: 0.42 }],
-      unit: "ratio"
+      ratio: 0, unit: "ratio",
+      postCapActionEffectIds: [odetteEffectIds.splendorAttack, odetteEffectIds.retainedSplendorAttack]
     })
-    expect(odetteCombatCoverage.scenarioEffectOptions?.map((option) => option.id)).toEqual([
-      odetteEffectIds.stellarConductRadiance,
-      odetteEffectIds.stellarSwirlRadiance
-    ])
+    expect(odetteCombatCoverage.scenarioEffectOptions).toEqual([])
+    expect(effects.filter((effect) => effect.id === odetteEffectIds.stellarConductRadiance ||
+      effect.id === odetteEffectIds.stellarSwirlRadiance).map((effect) => effect.activation))
+      .toEqual(["automatic", "automatic"])
+    expect(effects.filter((effect) => effect.lifecycle).every((effect) => effect.activation === "automatic")).toBe(true)
   })
 
   it("places the attack-based team bonus, Burst bonus, and C4 share in their reviewed stages", () => {

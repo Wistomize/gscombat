@@ -35,12 +35,23 @@ function createScenario(
       activeEffectIds: [...activeEffectIds],
       ...(actionParameters === undefined ? {} : { actionParameters }),
       equipmentEffectMode: "maximum_reachable",
-      enemyCount: 1
+      enemyCount: 1,
+      onFieldBuildId: primary.buildId
     },
     externalBuffs: [],
     primary,
     targetActionId,
-    teammates: []
+    teammates: primary.characterId === "Sandrone" ? [{
+      ...raidenNationalBuiltinBuild,
+      artifacts: [],
+      ascension: 0,
+      buildId: "api.sandrone.radiance-enabler",
+      characterId: "Lisa",
+      constellation: 0,
+      level: 20,
+      talents: { burst: 1, normal: 1, skill: 1 },
+      weapon: { ascension: 0, level: 1, refinement: 1, weaponId: "FavoniusCodex" }
+    }] : []
   }
 }
 

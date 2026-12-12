@@ -7,6 +7,7 @@ import { buildApp } from "../../src/app.js"
 const app = buildApp()
 
 interface SpecialReactionEvaluation {
+  readonly appliedBuffs: readonly ExternalBuff[]
   readonly appliedEffects: readonly {
     readonly id: string
     readonly label: string
@@ -363,7 +364,10 @@ describe("Moon and Stellar reaction team effects API integration", () => {
       const baseTerms = trace.find((entry) => entry.stage === "base_damage")?.formula.terms
       expect(baseTerms?.[0]).toMatchObject({ coefficient: index === 0 ? 1.8 : 7.2, stat: "defense" })
       expect(trace.find((entry) => entry.stage === "reaction_coefficient")?.formula.multiplier).toBeCloseTo(1.6)
-      expect(findEffect(evaluation, "linnea.passive.defense_to_elemental_mastery")?.value).toBeGreaterThan(0)
+      const mastery = findEffect(evaluation, "linnea.passive.defense_to_elemental_mastery")
+      // The background action does not identify a foreground recipient; do not invent one.
+      if (index === 0) expect(mastery).toBeUndefined()
+      else expect(mastery?.value).toBeGreaterThan(0)
       expect(findEffect(evaluation, "linnea.passive.lunar_crystallize_base_damage_bonus")?.value).toBeCloseTo(0.14)
       expect(trace.some((entry) => entry.stage === "defense" || entry.stage === "damage_bonus")).toBe(false)
     }
@@ -437,9 +441,11 @@ describe("Moon and Stellar reaction team effects API integration", () => {
   it("evaluates both Flins Thunder Symphony Lunar-Charged hits through their reviewed stages", async () => {
     const flins = createBuild("Flins", "CalamityQueller", "test.flins.c6.lunar-charged", 6)
     const ineffa = createBuild("Ineffa", "CalamityQueller", "test.ineffa.c1.flins-support", 1)
+    // Fullgleam alone cannot create a thundercloud: the prepared additional hit also requires Hydro application.
+    const barbara = createBuild("Barbara", "ApprenticesNotes", "test.flins.thundercloud-hydro")
     const [thunder, additional, catalogResponse] = await Promise.all([
-      evaluate(flins, [ineffa], "flins.burst.thunder_symphony.lunar_charged"),
-      evaluate(flins, [ineffa], "flins.burst.thunder_symphony.additional_lunar_charged"),
+      evaluate(flins, [ineffa, barbara], "flins.burst.thunder_symphony.lunar_charged"),
+      evaluate(flins, [ineffa, barbara], "flins.burst.thunder_symphony.additional_lunar_charged"),
       app.inject({ method: "GET", url: "/v1/catalog" })
     ])
 
@@ -475,8 +481,12 @@ describe("Moon and Stellar reaction team effects API integration", () => {
         .toBeGreaterThan(0)
 
       const trace = evaluation.rotation.events[0]?.trace ?? []
+      // The Hydro application fixture is non-Moonsign and therefore also contributes the existing fullgleam party bonus.
+      const fullgleam = evaluation.appliedBuffs.find(buff =>
+        buff.sourceId === barbara.buildId && buff.stat === "special_reaction_damage_bonus")
+      expect(fullgleam?.value).toBeGreaterThan(0)
       expect(trace.find((entry) => entry.stage === "base_damage_bonus")?.formula.bonus).toBeCloseTo(0.28)
-      expect(trace.find((entry) => entry.stage === "reaction_damage_bonus")?.formula.bonus).toBeCloseTo(0.7)
+      expect(trace.find((entry) => entry.stage === "reaction_damage_bonus")?.formula.bonus).toBeCloseTo(0.7 + fullgleam!.value)
       expect(trace.find((entry) => entry.stage === "flat_damage_addition")?.formula.flatDamageAddition).toBe(0)
       expect(trace.find((entry) => entry.stage === "resistance")?.formula.resistanceReduction).toBeCloseTo(0.25)
       expect(trace.find((entry) => entry.stage === "ascension")?.formula.ascensionBonus).toBeCloseTo(0.45)
@@ -510,6 +520,7 @@ describe("Moon and Stellar reaction team effects API integration", () => {
     }[]).find((character) => character.characterId === "Ineffa")
     expect(catalogIneffa?.primaryActionIds).toEqual([
       "ineffa.passive.frequency_overlimit_circuit.additional_lunar_charged",
+      "ineffa.constellation.2.punishment_edict.lunar_charged",
       "ineffa.constellation.6.a_dawning_morn_for_you.additional_lunar_charged",
       "ineffa.skill.cleaning_mode_carrier_frequency.initial_hit",
       "ineffa.burst.supreme_instruction_cyclonic_exterminator.initial_hit"
@@ -612,10 +623,11 @@ describe("Moon and Stellar reaction team effects API integration", () => {
       expect(c4Effect?.target).toBe("specialReactionFlatDamageAddition")
       expect(c4Effect?.value).toBeCloseTo(evaluation.stats.effectiveHp * (expectedC4Ratios[index] ?? 0))
       expect(elevation).toBeCloseTo(0.2)
+      // Selecting a Gravity metric does not fabricate its reaction's preparation history.
       expect(evaluation.appliedEffects.find((effect) =>
         effect.id.startsWith("columbina.constellation.6.gravity_interference.") &&
         effect.id.endsWith(".crit_damage")
-      )?.value).toBeCloseTo(0.8)
+      )).toBeUndefined()
       expect(baseTerms?.[0]?.coefficient).toBeCloseTo(expectedTalentCoefficients[index] ?? 0)
       expect(trace.find((entry) => entry.stage === "reaction_coefficient")?.formula.multiplier)
         .toBeCloseTo(expectedReactionCoefficients[index] ?? 0)
@@ -630,6 +642,15 @@ describe("Moon and Stellar reaction team effects API integration", () => {
 
     expect(lunarBloom.rotation.events[0]).toMatchObject({ hitCount: 5 })
     expect(lunarBloom.rotation.dpr).toBeCloseTo(lunarBloom.rotation.events[0]?.expectedDamage ?? 0)
+    // The same real Hydro/Electro party can evaluate all three metrics, but prepares only the charged C6 elements.
+    const electro = createBuild("Fischl", "FavoniusWarbow", "test.fischl.columbina-c6")
+    const chargedParty = await Promise.all(actionIds.map(actionId => evaluate(columbina, [electro], actionId)))
+    expect(findEffect(chargedParty[0]!, "columbina.constellation.6.gravity_interference.electro.crit_damage")?.value).toBeCloseTo(0.8)
+    for (const [index, evaluation] of chargedParty.entries()) {
+      expect(evaluation.result.expectedDamage).toBeGreaterThan(0)
+      if (index > 0) expect(evaluation.appliedEffects.some(effect => effect.id.startsWith("columbina.constellation.6.gravity_interference.")))
+        .toBe(false)
+    }
   }, 20_000)
 
   it("applies every damage-relevant Xilonen C2 Source Sample branch to its matching recipient", async () => {
@@ -867,7 +888,7 @@ describe("Moon and Stellar reaction team effects API integration", () => {
     const stellarSwirlId = "odette.skill.adagio_coda_at_dawn.final_hit.stellar_swirl"
     const [stellarSuperconduct, stellarSwirl] = await Promise.all([
       evaluate(odette, [], stellarSuperconductId),
-      evaluate(odette, [], stellarSwirlId)
+      evaluate(odette, [createBuild("Jean", "FavoniusSword", "test.odette.jean", 0)], stellarSwirlId)
     ])
 
     for (const [evaluation, actionId, coefficients] of [

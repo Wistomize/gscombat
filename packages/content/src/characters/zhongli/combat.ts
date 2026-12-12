@@ -1,16 +1,20 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { zhongliConstellationProjection, zhongliConstellations } from "./constellations.js"
 import { zhongliDefinition } from "./definition.js"
 
 export const zhongliCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
+    { id: "zhongli.kit.geo-construct", label: "地心岩脊可生成岩创造物", kind: "geo_construct",
+      recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "zhongli.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("zhongli", 2),
     { id: "zhongli.kit.retained-shield", label: "玉璋护盾保护当前场上角色", kind: "shield", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     ...declareWeaponHitCapabilities(zhongliDefinition),
     declareHitCapability("zhongli.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["geo"]),
     { ...declareHitCapability("zhongli.kit.sustained_skill_hits", "可持续造成战技命中", ["skill"], ["geo"], true), skillHitOpportunities: { withinSeconds: 7, count: 2, minimumSeparationSeconds: 0.3 } },
+    ...zhongliConstellationProjection.capabilities
   ],
   actions: [
     {
@@ -123,9 +127,11 @@ export const zhongliCombatCoverage: CharacterCombatCoverage = {
       source: { characterId: "Zhongli", kind: "character" },
       target: "enemyResistanceReduction",
       value: { kind: "fixed", value: 0.2 }
-    }
+    },
+    ...zhongliConstellationProjection.actionEffects
   ],
   characterId: "Zhongli",
+  constellations: zhongliConstellations,
   metrics: [
     {
       characterId: "Zhongli",
@@ -160,6 +166,7 @@ export const zhongliCombatCoverage: CharacterCombatCoverage = {
       },
       recipientRequirements: [],
       scalingStat: "hp",
+      sourceShieldCapabilityId: "zhongli.kit.retained-shield",
       semantic: "shield",
       sourceActionId: "zhongli.skill.dominus_lapidis.jade_shield",
       status: "verified",
@@ -190,11 +197,8 @@ export const zhongliCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected profile verifies Jade Shield's initial HP-scaled absorption, its universal resistance reduction, and Planet Befall damage as separate metrics. At ascension 4+, Dominance of Earth adds max HP × passive2[2] (33%) to this Meteor before shared multipliers. Shield-strength stacks, C6 healing, Stone Stele resonance, petrification, reactions, and timing remain in progress.",
+    "The selected profile verifies Jade Shield's initial HP-scaled absorption, its universal resistance reduction, and Planet Befall damage as separate metrics. At ascension 4+, Dominance of Earth adds max HP × passive2[2] (33%) to this Meteor before shared multipliers. C3 and C5 cumulatively raise the existing Skill and Burst values. C6 healing is explicitly not included by the current user-approved scope: its exact value is min(the damage absorbed by Jade Shield for this hit × 40%, the beneficiary's maximum HP × 8%), and neither shield absorption nor Zhongli's own HP may replace those missing inputs. Stone Stele resonance, petrification, reactions, and timing remain outside the selected single-value metrics.",
   label: zhongliDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: zhongliConstellationProjection.talentLevelConstellationBonuses
 }

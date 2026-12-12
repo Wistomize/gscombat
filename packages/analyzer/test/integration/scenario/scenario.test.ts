@@ -396,9 +396,9 @@ describe("team scenario", () => {
       teammates: []
     }
 
-    expect(() => evaluateScenario(c0Scenario, gameData)).toThrow(
-      "Active effect xiangling.guoba.c1.pyro_resistance_shred requires Xiangling constellation 1"
-    )
+    const c0Evaluation = evaluateScenario(c0Scenario, gameData)
+    expect(c0Evaluation.appliedEffects.some(effect => effect.id === c1EffectId)).toBe(false)
+    expect(c0Evaluation.stats.resistanceReduction).toBe(0)
 
     const c6Evaluation = evaluateScenario(
       {
@@ -1160,14 +1160,16 @@ describe("team scenario", () => {
     )
 
     expect(fullHit.stats.actionParameters).toEqual({
-      "crystal-shrapnel-count": 3,
+      "crystal-shrapnel-count": 6,
       "rosula-shard-hit-count": 11
     })
     expect(sevenHit.stats.actionParameters).toEqual({
       "crystal-shrapnel-count": 1,
       "rosula-shard-hit-count": 7
     })
-    expect(sevenHit.rotation.dpr / fullHit.rotation.dpr).toBeCloseTo(0.7)
+    // The shard-hit coefficient remains 1.4 / 2.0; full damage now also includes
+    // consumed-stack bonuses and an independently evaluated C2 cannonfire event.
+    expect(sevenHit.rotation.events[0]!.trace[0]!.after / fullHit.rotation.events[0]!.trace[0]!.after).toBeCloseTo(0.7)
     expect(() =>
       evaluateScenario(
         {

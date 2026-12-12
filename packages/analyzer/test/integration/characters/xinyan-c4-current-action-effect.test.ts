@@ -44,8 +44,7 @@ describe("Xinyan C4 current-action effect", () => {
     const xinyanC6 = createBuild("Xinyan", "test.xinyan.c6", 6)
     const xiangling = createBuild("Xiangling", "test.xiangling.xinyan-c4-recipient", 0)
 
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
+    const locked = evaluateDeclaredDirectScenarioAction({
         action: teammatePhysicalAction,
         activeEffectIds: [effectId],
         activeEffectSourceBuildIds: { [effectId]: xinyanC3.buildId },
@@ -55,11 +54,11 @@ describe("Xinyan C4 current-action effect", () => {
         gameData,
         teammates: [xinyanC3]
       })
-    ).toThrow(`Active effect ${effectId} requires Xinyan constellation 4`)
+    expect(locked.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
 
     const selfBaseline = evaluateDeclaredDirectScenarioAction({
       action: selfPhysicalAction,
-      build: xinyanC4,
+      build: xinyanC3,
       buffs: [],
       enemy,
       gameData,
@@ -81,7 +80,7 @@ describe("Xinyan C4 current-action effect", () => {
       buffs: [],
       enemy,
       gameData,
-      teammates: [xinyanC4]
+      teammates: [xinyanC3]
     })
     const teammateSnapshot = evaluateDeclaredDirectScenarioAction({
       action: teammatePhysicalAction,
@@ -121,6 +120,11 @@ describe("Xinyan C4 current-action effect", () => {
       gameData,
       teammates: []
     })
+
+    const automaticallyPrepared = evaluateDeclaredDirectScenarioAction({
+      action: teammatePhysicalAction, build: xiangling, buffs: [], enemy, gameData, teammates: [xinyanC4]
+    })
+    expect(automaticallyPrepared.result.expectedDamage).toBeCloseTo(teammateSnapshot.result.expectedDamage)
 
     for (const [baseline, snapshot, sourceId] of [
       [selfBaseline, selfSnapshot, xinyanC4.buildId],

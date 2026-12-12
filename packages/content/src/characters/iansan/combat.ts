@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { iansanConstellationProjection, iansanConstellations } from "./constellations.js"
 import { iansanDefinition } from "./definition.js"
 
 export const iansanCombatCoverage: CharacterCombatCoverage = {
+  constellations: iansanConstellations,
   capabilities: [
     { id: "iansan.kit.weapon-healing-qualification", label: "动能梯度测试治疗前台", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: false, minimumSourceAscension: 4 },
     declareSkillCastCapability("iansan", 2),
@@ -196,6 +198,7 @@ export const iansanCombatCoverage: CharacterCombatCoverage = {
       target: "flatAttack",
       value: {
         kind: "source_final_attack",
+        sourceAttackSnapshotEffectIds: ["iansan.passive.enhanced_resistance_training.precise_movement.attack_percent"],
         maximumValue: {
           kind: "talent_parameter",
           parameter: {
@@ -218,25 +221,7 @@ export const iansanCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "active",
-      id: "iansan.constellation.2.no_laziness_in_fitness.standard_action.off_field.attack_percent",
-      requiresRecipientOnField: true,
-      label: "偷懒是健身大忌！ · C2 标准动作期间伊安珊处于后台（场上角色攻击力提高30%）",
-      source: { characterId: "Iansan", kind: "character", minimumSourceConstellation: 2 },
-      target: "attackPercent",
-      targetFilter: { recipientSourceRelation: "not_source" },
-      value: { kind: "fixed", value: 0.3 }
-    },
-    {
-      activation: "active",
-      id: "iansan.constellation.6.teachings_of_the_collective_of_plenty.extreme_force.damage_bonus",
-      requiresRecipientOnField: true,
-      label: "丰饶邦土的训诲 · C6 夜魂值恢复溢出后的3秒内（当前场上角色伤害提高25%）",
-      source: { characterId: "Iansan", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      value: { kind: "fixed", value: 0.25 }
-    }
+    ...iansanConstellationProjection.actionEffects
   ],
   characterId: "Iansan",
   metrics: [
@@ -257,6 +242,7 @@ export const iansanCombatCoverage: CharacterCombatCoverage = {
         },
         snapshotChecks: [{ expectedValue: 0.6, talentLevel: 1 }]
       },
+      sourceHealingCapabilityId: "iansan.kit.weapon-healing-qualification",
       recipientRequirements: [],
       scalingStat: "attack",
       sourceActionId: "iansan.passive.kinetic_energy_gradient_test.warming_up.heal_tick",
@@ -294,9 +280,10 @@ export const iansanCombatCoverage: CharacterCombatCoverage = {
           { expectedValue: 0.27, talentLevel: 10 }
         ]
       },
-      recipientRequirements: [],
+      recipientRequirements: [{ kind: "recipient_on_field", label: "受益角色为当前场上角色" }],
       scalingStat: "attack",
       semantic: "attack_buff",
+      sourceAttackSnapshot: "before_share",
       sourceActionId: "iansan.burst.the_three_principles_of_power.kinetic_scale.high_nightsoul_attack_buff",
       status: "verified",
       target: "friendly_recipient",
@@ -334,9 +321,10 @@ export const iansanCombatCoverage: CharacterCombatCoverage = {
         ]
       },
       ratioScenarioParameter: { parameterId: "current-nightsoul-points" },
-      recipientRequirements: [],
+      recipientRequirements: [{ kind: "recipient_on_field", label: "受益角色为当前场上角色" }],
       scalingStat: "attack",
       semantic: "attack_buff",
+      sourceAttackSnapshot: "before_share",
       sourceActionId: "iansan.burst.the_three_principles_of_power.kinetic_scale.low_nightsoul_attack_buff",
       status: "verified",
       target: "friendly_recipient",
@@ -344,11 +332,8 @@ export const iansanCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected support metrics calculate Kinetic Scale's Attack bonus for one friendly recipient from Iansan's current Attack: at 42 or more Nightsoul points, Attack × burst[1]; at 1–41, Attack × burst[2] × the hand-filled current Nightsoul value, capped by burst[3]. Enhanced Resistance Training automatically adds 20% Attack during the maximum-reachable Precise Movement state. Kinetic Energy Gradient Test also exposes one Warming Up heal after a reachable Nightsoul Burst: Iansan's Attack × passive2[1] (60%). C5 adds three Burst levels, while C2 remains a selected off-field 30% Attack snapshot. C6's three-second Extreme Force after a confirmed Nightsoul-restoration overflow is an explicit 25% current-active-character Damage Bonus snapshot; its three-second Kinetic Energy Scale duration extension and overflow generation remain timing behavior. Repeated healing cadence, Nightsoul consumption, and rotation timing remain outside these source-owned outputs.",
+    "The selected support metrics calculate Kinetic Scale's Attack bonus for one friendly recipient from Iansan's current Attack: at 42 or more Nightsoul points, Attack × burst[1]; at 1–41, Attack × burst[2] × the hand-filled current Nightsoul value, capped by burst[3]. Enhanced Resistance Training automatically adds 20% Attack during the maximum-reachable Precise Movement state. Kinetic Energy Gradient Test also exposes one Warming Up heal after a reachable Nightsoul Burst: Iansan's Attack × passive2[1] (60%). C5 adds three Burst levels. C2 remains a selected off-field 30% Attack snapshot, now requiring A1 and an actual foreground teammate. C6's three-second Extreme Force after a confirmed Nightsoul-restoration overflow is an explicit 25% current-active-character Damage Bonus snapshot; its three-second Kinetic Energy Scale duration extension and overflow generation remain timing behavior. Repeated healing cadence, Nightsoul consumption, and rotation timing remain outside these source-owned outputs.",
   label: iansanDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: iansanConstellationProjection.talentLevelConstellationBonuses
 }

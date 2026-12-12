@@ -2,6 +2,7 @@ import { Value } from "typebox/value"
 import { describe, expect, it } from "vitest"
 
 import { CombatActionIntegerScenarioParameterSchema, CombatActionMetadataSchema, CombatElementOverrideEffectSchema } from "./combat-coverage.js"
+import { CombatActionPreparedParameterSchema, CombatTeamTalentLevelBonusSchema } from "./combat-preparation.js"
 
 const actionWithTimeline = {
   characterId: "Xingqiu",
@@ -27,6 +28,39 @@ const actionWithTimeline = {
 }
 
 describe("CombatActionMetadataSchema", () => {
+  it("preserves legacy team levels and accepts only the explicit source-only recipient restriction", () => {
+    const bonus = { id: "source-talent-level", label: "仅本人天赋加级", source: { characterId: "Lohen" },
+      talentSlot: "skill", value: 1 }
+    expect(Value.Check(CombatTeamTalentLevelBonusSchema, bonus)).toBe(true)
+    expect(Value.Check(CombatTeamTalentLevelBonusSchema, { ...bonus, recipientSourceRelation: "source" })).toBe(true)
+    for (const invalid of ["party", "other", true, 1]) {
+      expect(Value.Check(CombatTeamTalentLevelBonusSchema, { ...bonus, recipientSourceRelation: invalid })).toBe(false)
+    }
+  })
+
+  it("keeps qualified reaction actors on one provider and preserves existing party queries", () => {
+    const prepared = { id: "qualified-reaction", label: "合格反应者", kind: "gated", defaultValue: 0,
+      cases: [{ value: 1, triggerCapability: { kind: "reaction_trigger", provider: "recipient", recipient: "recipient",
+        reactionFamily: "swirl", excludeSourceProvider: true, providerHexereiRequired: true } }] }
+    expect(Value.Check(CombatActionPreparedParameterSchema, prepared)).toBe(true)
+    const query = prepared.cases[0]!.triggerCapability
+    for (const triggerCapability of [{ ...query, provider: "anybody" }, { ...query, providerHexereiRequired: false }]) {
+      expect(Value.Check(CombatActionPreparedParameterSchema, { ...prepared, cases: [{ value: 1, triggerCapability }] })).toBe(false)
+    }
+    const { providerHexereiRequired: _identity, ...legacy } = query
+    expect(Value.Check(CombatActionPreparedParameterSchema, { ...prepared,
+      cases: [{ value: 1, triggerCapability: { ...legacy, provider: "party" } }] })).toBe(true)
+  })
+
+  it("accepts the authored Geo-construct capability without accepting arbitrary new capability names", () => {
+    const prepared = { id: "construct-ready", label: "岩创造物准备", kind: "gated", defaultValue: 0,
+      cases: [{ value: 1, triggerCapability: { kind: "geo_construct", provider: "party", recipient: "source" } }] }
+    expect(Value.Check(CombatActionPreparedParameterSchema, prepared)).toBe(true)
+    expect(Value.Check(CombatActionPreparedParameterSchema, { ...prepared,
+      cases: [{ value: 1, triggerCapability: { kind: "any_geo_character", provider: "party", recipient: "source" } }] }
+    )).toBe(false)
+  })
+
   it("preserves optional per-value constellation metadata without changing legacy parameters", () => {
     const legacy = { id: "hit-count", label: "命中数量", defaultValue: 3, minimumValue: 2, maximumValue: 5 }
     expect(Value.Check(CombatActionIntegerScenarioParameterSchema, legacy)).toBe(true)
@@ -339,6 +373,18 @@ describe("CombatActionMetadataSchema", () => {
 })
 
 describe("CombatElementOverrideEffectSchema", () => {
+  it("accepts a prepared self infusion with one positive fixed duration, never a fabricated talent parameter", () => {
+    const effect = { activation: "automatic", durationSeconds: 6, recipientSourceRelation: "source",
+      eligibleWeaponTypes: ["sword"], element: "anemo", id: "test.self-infusion", label: "自身附魔",
+      sourceCharacterId: "Lynette", minimumSourceConstellation: 6, target: "normal_attack" }
+    expect(Value.Check(CombatElementOverrideEffectSchema, effect)).toBe(true)
+    for (const durationSeconds of [0, -1, Infinity]) {
+      expect(Value.Check(CombatElementOverrideEffectSchema, { ...effect, durationSeconds })).toBe(false)
+    }
+    expect(Value.Check(CombatElementOverrideEffectSchema, { ...effect, durationParameter: {
+      groupId: "skill", id: "invalid", parameterIndex: 0, source: "talent", talentSlot: "skill"
+    }, durationChecks: [{ expectedCoefficient: 6, talentLevel: 1 }] })).toBe(false)
+  })
   it("serializes a source-locked Cryo normal-attack override effect", () => {
     expect(
       Value.Check(CombatElementOverrideEffectSchema, {

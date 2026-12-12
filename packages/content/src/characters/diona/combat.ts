@@ -1,9 +1,14 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { dionaConstellations } from "./constellations.js"
 import { dionaDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(dionaConstellations)
+
 export const dionaCombatCoverage: CharacterCombatCoverage = {
+  constellations: dionaConstellations,
   capabilities: [
     { id: "diona.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "diona.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
@@ -125,62 +130,7 @@ export const dionaCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-    id: "diona.constellation.6.cat_tail_closing_time.high_hp.elemental_mastery",
-    requiresRecipientOnField: true,
-      label: "猫尾酒馆打烊之时 · C6 最烈特调领域内生命值高于50%（元素精通提高200）",
-      source: { characterId: "Diona", kind: "character", minimumSourceConstellation: 6 },
-      target: "elementalMastery",
-      value: { kind: "fixed", value: 200 }
-    },
-    {
-      activation: "active",
-      id: "diona.constellation.6.cat_tail_closing_time.superconduct_damage_bonus",
-      label: "猫尾酒馆打烊之时 · C6 最烈特调领域内·辉映：星超导（超导反应伤害提高40%）",
-      source: { characterId: "Diona", kind: "character", minimumSourceConstellation: 6 },
-      target: "reactionDamageBonus",
-      targetFilter: { reactionKinds: ["superconduct"] },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "active",
-      id: "diona.constellation.6.cat_tail_closing_time.cryo_swirl_damage_bonus",
-      label: "猫尾酒馆打烊之时 · C6 最烈特调领域内·辉映：星扩散（冰元素扩散反应伤害提高40%）",
-      source: { characterId: "Diona", kind: "character", minimumSourceConstellation: 6 },
-      target: "reactionDamageBonus",
-      targetFilter: { elements: ["cryo"], reactionKinds: ["swirl"] },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "active",
-      id: "diona.constellation.6.cat_tail_closing_time.stellar_superconduct_damage_bonus",
-      label: "猫尾酒馆打烊之时 · C6 最烈特调领域内·辉映：星超导（星超导反应伤害提高40%）",
-      source: { characterId: "Diona", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionDamageBonus",
-      targetFilter: { specialReactionKinds: ["stellar_superconduct"] },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "active",
-      id: "diona.constellation.6.cat_tail_closing_time.stellar_swirl_damage_bonus",
-      label: "猫尾酒馆打烊之时 · C6 最烈特调领域内·辉映：星扩散（星扩散反应伤害提高40%）",
-      source: { characterId: "Diona", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionDamageBonus",
-      targetFilter: { specialReactionKinds: ["stellar_swirl"] },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "automatic",
-      id: "diona.constellation.6.cat_tail_closing_time.self_hp_percent",
-      label: "猫尾酒馆打烊之时 · C6 迪奥娜生命值上限提高25%",
-      source: { characterId: "Diona", kind: "character", minimumSourceConstellation: 6 },
-      target: "hpPercent",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.25 }
-    }
-  ],
+  actionEffects: constellationExecution.actionEffects,
   characterId: "Diona",
   metrics: [
     {
@@ -218,6 +168,7 @@ export const dionaCombatCoverage: CharacterCombatCoverage = {
         ]
       },
       scalingStat: "hp",
+      sourceShieldCapabilityId: "diona.kit.retained-shield",
       semantic: "shield",
       sourceActionId: "diona.skill.icy_paws.press_shield",
       status: "verified",
@@ -257,32 +208,17 @@ export const dionaCombatCoverage: CharacterCombatCoverage = {
           { expectedValue: 0.096048, talentLevel: 10 }
         ]
       },
-      recipientRequirements: [{ kind: "recipient_in_source_area", label: "受治疗角色位于最烈特调领域内" }],
-      recipientIncomingHealingBonuses: [
-        {
-          label: "猫尾酒馆打烊之时 · C6 生命值不高于50%时受治疗加成",
-          minimumSourceConstellation: 6,
-          recipientRequirement: {
-            comparison: "at_most",
-            kind: "recipient_hp_fraction",
-            label: "受治疗角色当前生命值不高于50%",
-            threshold: 0.5
-          },
-          value: 0.3
-        }
-      ],
+      recipientRequirements: [],
       scalingStat: "hp",
       sourceActionId: "diona.burst.signature_mix.heal_tick",
+      sourceHealingCapabilityId: "diona.kit.healing",
       status: "verified",
       target: "friendly_recipient"
     }
   ],
   detail:
-    "The selected support metrics calculate one point-press Icy Paws shield and one Signature Mix field healing tick. The non-Cryo shield starts from max HP × skill[1] plus skill[2]; C2 multiplies that entire base absorption by 1.15 before recipient Shield Strength, and C5 adds three Skill levels. Healing uses max HP × burst[2] plus burst[3], followed by source Healing Bonus and recipient Incoming Healing Bonus; C3 adds three Burst levels. At C6, a field recipient at or below 50% HP gains 30% Incoming Healing Bonus, while the above-50% branch exposes 200 Elemental Mastery. C6's automatic 25% Max-HP increase participates in both support source panels. Its Radiance states expose 40% Superconduct/Stellar-Superconduct or Cryo-Swirl/Stellar-Swirl reaction bonuses. The selected shield excludes hold-only 75% absorption, the separate co-op shield, and the 250% Cryo-absorption branch. Lower-level attack-scaling Icy Paws and Burst damage remain separate from these support metrics. Tick counts, duration, movement, enemy attack reduction, and full rotations are not inferred.",
+    "The selected support metrics calculate one point-press Icy Paws shield and one Signature Mix field healing tick. The non-Cryo shield starts from max HP × skill[1] plus skill[2]; C2 multiplies that entire base absorption by 1.15 before recipient Shield Strength, and C5 adds three Skill levels. Healing uses max HP × burst[2] plus burst[3], followed by source Healing Bonus and recipient Incoming Healing Bonus; C3 adds three Burst levels. The field is treated as prepared for the selected healing tick, while the healing capability still requires its recipient to be the real foreground character. At C6, that foreground character gains 30% Incoming Healing Bonus at or below 50% HP, or 200 Elemental Mastery above 50% HP; the shared foreground HP state defaults to full HP. C6's automatic 25% Max-HP increase participates in both support source panels. Its Radiance states expose 40% Superconduct/Stellar-Superconduct or Cryo-Swirl/Stellar-Swirl reaction bonuses. The selected shield excludes hold-only 75% absorption, the separate co-op shield, and the 250% Cryo-absorption branch. Lower-level attack-scaling Icy Paws and Burst damage remain separate from these support metrics. Tick counts, duration, movement, enemy attack reduction, and full rotations are not inferred.",
   label: dionaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

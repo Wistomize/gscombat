@@ -2,12 +2,22 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { freminetDefinition } from "./definition.js"
+import { freminetConstellationProjection, freminetConstellations } from "./constellations.js"
 
 export const freminetCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     declareSkillCastCapability("freminet", 11),
     ...declareWeaponHitCapabilities(freminetDefinition),
     declareHitCapability("freminet.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["cryo"]),
+    {
+      id: "freminet.burst.shadowhunters_ambush.skill-cast", label: "猎影潜袭 · 前台潜猎期间战技冷却缩短70%",
+      kind: "skill_cast", recipient: "self", sourceFieldPresence: "on_field", sustained: false,
+      skillCast: { cooldownParameterIndex: 11, cooldownMultiplier: 0.3 }
+    },
+    {
+      id: "freminet.burst.shadowhunters_ambush.skill_reset", label: "猎影潜袭 · 本人前台已准备一次Q重置E",
+      kind: "skill_reset", recipient: "self", sourceFieldPresence: "on_field", sustained: false
+    }
   ],
   actions: [
     {
@@ -102,28 +112,29 @@ export const freminetCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
+    ...freminetConstellationProjection.actionEffects,
     {
       activation: "automatic",
-      id: "freminet.constellation.1.dream_of_the_sea_and_foam.pressurized_floe.level_4.crit_rate",
-      label: "深水与泡沫之梦 · C1 四阶高压粉碎暴击率提高15%",
-      source: { characterId: "Freminet", kind: "character", minimumSourceConstellation: 1 },
-      target: "critRate",
-      targetFilter: {
-        actionIds: ["freminet.skill.pressurized_floe.level_4.physical_damage"],
-        recipientSourceRelation: "source"
+      id: "freminet.passive.parallel_condensers.shatter.pressurized_floe.damage_bonus",
+      label: "并流式冷凝机关 · 此前已碎冰（高压粉碎伤害提高40%）",
+      source: { characterId: "Freminet", kind: "character", minimumSourceAscension: 4 },
+      lifecycle: {
+        kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "capability", sourceFieldPresence: "on_field", capability: {
+          kind: "reaction_trigger", reactionFamily: "any", provider: "source", recipient: "source",
+          elements: ["cryo"], counterpartElements: ["hydro"]
+        } },
+        explanation: "按用户批准，具备水队友配合时默认此前已碎冰并处于5秒增益窗口；不判断敌人可冻结性、不读取当前冻结开关。只提高本人高压粉碎，不提高上挑或普攻，退场保留。"
       },
-      value: { kind: "fixed", value: 0.15 }
-    },
-    {
-      activation: "active",
-      id: "freminet.constellation.6.moment_of_waking_and_resolve.reaction.full_stacks.crit_damage",
-      label: "梦晓与决意之刻 · C6 触发冻结、碎冰、超导或星超导后满3层（暴击伤害提升36%）",
-      source: { characterId: "Freminet", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.36 }
+      target: "damageBonus",
+      targetFilter: { actionIds: ["freminet.skill.pressurized_floe.level_4.physical_damage"], recipientSourceRelation: "source" },
+      value: { kind: "talent_parameter", parameter: {
+        groupId: "passive2", id: "parallel-condensers-pressure-damage-bonus", parameterIndex: 0,
+        source: "talent", talentSlot: "passive"
+      } }
     }
   ],
+  constellations: freminetConstellations,
   characterId: "Freminet",
   metrics: [
     {
@@ -138,11 +149,8 @@ export const freminetCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit and one Pressurized Floe upward attack remain verified baseline hits. The selected metric is one Pressurized Floe Pressure Level 4 Physical hit against one target: skill[10]. C1 automatically adds 15% Crit Rate only to this Pressure Level 4 hit. At C6, the explicit full three-stack snapshot after prior Frozen, Shatter, Superconduct, or Superconduct: Stellar reaction triggers adds 36% Crit DMG. It does not apply the stack gained by this same hit retroactively. The metric assumes the pressure has already reached Level 4; it does not infer normal-attack buildup, lower-level payloads, reaction timing, or rotation state.",
+    "四阶高压粉碎为单次物理战技伤害，读取有效E的skill[10]；C1仅此命中增加15%暴击，不进入可分享面板。本人冰附着与水/雷队友有条件触发列明反应时，默认此前已叠满，C4本人18%攻击、C6本人36%暴伤自动准备并退场保留；只有火队友融化或队友独立反应不满足。突破四且有水队友时按用户口径默认此前已碎冰，高压粉碎获得40%普通增伤，不依赖当前冻结开关，不加上挑/N1。Q潜猎仅本人真实前台默认已准备，skill[11]10秒冷却乘0.3并计一次Q重置，仅用于装备机会；后台/未知前台回基础10秒、无Q重置。Q对霜寒的两倍倍率不加四阶，A1低于四阶的减冷却不叠入。C3加普攻、C5加E；C2回能不折算伤害。不新增低阶或霜寒指标，不推算叠压、反应时序及完整循环。",
   label: freminetDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "normal", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: freminetConstellationProjection.talentLevelConstellationBonuses
 }

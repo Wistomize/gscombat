@@ -33,7 +33,7 @@ function createKiraraBuild(constellation: number): CharacterBuild {
   }
 }
 
-describe("Kirara C6 current-action snapshot", () => {
+describe("Kirara C6 automatically prepared party effect", () => {
   it("adds 12% elemental damage to a teammate while excluding physical damage", () => {
     const kirara = createKiraraBuild(6)
     const pyroAction = requireAction("xiangling.skill.guoba.single_flame_breath")
@@ -44,11 +44,10 @@ describe("Kirara C6 current-action snapshot", () => {
       buffs: [],
       enemy,
       gameData,
-      teammates: [kirara]
+      teammates: [createKiraraBuild(5)]
     })
     const elementalSnapshot = evaluateDeclaredDirectScenarioAction({
       action: pyroAction,
-      activeEffectIds: [effectId],
       build: xianglingNationalBuiltinBuild,
       buffs: [],
       enemy,
@@ -87,7 +86,9 @@ describe("Kirara C6 current-action snapshot", () => {
   it("also benefits Kirara herself and requires C6", () => {
     const kirara = createKiraraBuild(6)
     const kiraraAction = requireAction("kirara.skill.meow_teorite_kick.tail_swipe")
-    const baseline = evaluateDeclaredDirectScenarioAction({ action: kiraraAction, build: kirara, buffs: [], enemy, gameData })
+    const baseline = evaluateDeclaredDirectScenarioAction({
+      action: kiraraAction, build: createKiraraBuild(5), buffs: [], enemy, gameData
+    })
     const snapshot = evaluateDeclaredDirectScenarioAction({
       action: kiraraAction,
       activeEffectIds: [effectId],
@@ -103,16 +104,15 @@ describe("Kirara C6 current-action snapshot", () => {
     expect(snapshot.appliedEffects).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: kirara.buildId, value: 0.12 })])
     )
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
-        action: teammateAction,
-        activeEffectIds: [effectId],
-        build: xianglingNationalBuiltinBuild,
-        buffs: [],
-        enemy,
-        gameData,
-        teammates: [createKiraraBuild(5)]
-      })
-    ).toThrow("requires Kirara constellation 6")
+    const belowGate = evaluateDeclaredDirectScenarioAction({
+      action: teammateAction,
+      activeEffectIds: [effectId],
+      build: xianglingNationalBuiltinBuild,
+      buffs: [],
+      enemy,
+      gameData,
+      teammates: [createKiraraBuild(5)]
+    })
+    expect(belowGate.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
   })
 })

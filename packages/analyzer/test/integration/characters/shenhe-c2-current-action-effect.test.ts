@@ -122,28 +122,43 @@ describe("Shenhe C2 current-action effect", () => {
       teammates: [shenheC2]
     })
 
-    expect(selfSnapshot.stats.damageBonus - selfBaseline.stats.damageBonus).toBeCloseTo(0.15)
+    expect(selfSnapshot.stats.damageBonus).toBeCloseTo(selfBaseline.stats.damageBonus)
+    expect(selfSnapshot.stats.critDamage - selfBaseline.stats.critDamage).toBeCloseTo(0.15)
+    const selfCritRate = Math.min(1, Math.max(0, selfBaseline.stats.critRate))
     expect(selfSnapshot.result.expectedDamage).toBeCloseTo(
-      selfBaseline.result.expectedDamage * (1 + selfSnapshot.stats.damageBonus) / (1 + selfBaseline.stats.damageBonus)
+      selfBaseline.result.expectedDamage * (1 + selfCritRate * selfSnapshot.stats.critDamage) /
+        (1 + selfCritRate * selfBaseline.stats.critDamage)
     )
     expect(selfSnapshot.appliedEffects).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: effectId, sourceId: shenheC2.buildId, target: "damageBonus", value: 0.15 })
+        expect.objectContaining({ id: effectId, sourceId: shenheC2.buildId, target: "critDamage", value: 0.15 })
       ])
     )
-    expect(teammateSnapshot.stats.damageBonus - teammateBaseline.stats.damageBonus).toBeCloseTo(0.15)
+    expect(teammateSnapshot.stats.damageBonus).toBeCloseTo(teammateBaseline.stats.damageBonus)
+    expect(teammateSnapshot.stats.critDamage - teammateBaseline.stats.critDamage).toBeCloseTo(0.15)
+    const teammateCritRate = Math.min(1, Math.max(0, teammateBaseline.stats.critRate))
     expect(teammateSnapshot.result.expectedDamage).toBeCloseTo(
-      teammateBaseline.result.expectedDamage * (1 + teammateSnapshot.stats.damageBonus) /
-        (1 + teammateBaseline.stats.damageBonus)
+      teammateBaseline.result.expectedDamage * (1 + teammateCritRate * teammateSnapshot.stats.critDamage) /
+        (1 + teammateCritRate * teammateBaseline.stats.critDamage)
     )
     expect(teammateSnapshot.appliedEffects).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: shenheC2.buildId, value: 0.15 })])
     )
-    expect(c6Snapshot.stats.damageBonus - teammateBaseline.stats.damageBonus).toBeCloseTo(0.15)
+    expect(c6Snapshot.stats.damageBonus).toBeCloseTo(teammateBaseline.stats.damageBonus)
+    expect(c6Snapshot.stats.critDamage - teammateBaseline.stats.critDamage).toBeCloseTo(0.15)
     expect(c6Snapshot.appliedEffects).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: shenheC6.buildId, value: 0.15 })])
     )
     expect(nonCryoSnapshot.stats.damageBonus).toBeCloseTo(nonCryoBaseline.stats.damageBonus)
+    expect(nonCryoSnapshot.stats.critDamage).toBeCloseTo(nonCryoBaseline.stats.critDamage)
     expect(nonCryoSnapshot.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
+
+    const backgroundRecipient = evaluateDeclaredDirectScenarioAction({
+      action: kaeyaCryoAction, build: kaeya, buffs: [], enemy, gameData, teammates: [shenheC6],
+      activeEffectIds: [effectId], activeEffectSourceBuildIds: { [effectId]: shenheC6.buildId },
+      fieldContext: { actionOwnerBuildId: kaeya.buildId, onFieldBuildId: shenheC6.buildId }
+    })
+    expect(backgroundRecipient.stats.critDamage).toBeCloseTo(teammateBaseline.stats.critDamage)
+    expect(backgroundRecipient.appliedEffects.some((effect) => effect.id === effectId)).toBe(false)
   })
 })

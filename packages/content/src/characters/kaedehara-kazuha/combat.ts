@@ -2,9 +2,12 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { kaedeharaKazuhaDefinition } from "./definition.js"
+import { kaedeharaKazuhaConstellations, kaedeharaKazuhaConstellationProjection } from "./constellations.js"
 
 export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
+  constellations: kaedeharaKazuhaConstellations,
   capabilities: [
+    ...kaedeharaKazuhaConstellationProjection.capabilities,
     { id: "kaedehara-kazuha.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("kaedehara-kazuha", 1),
     { id: "kaedehara-kazuha.kit.plunge-access", label: "千早振振腾空后进行乱岚拨止", kind: "plunge_access", recipient: "self", sourceFieldPresence: "on_field", sustained: true },
@@ -129,6 +132,7 @@ export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-crimson-momiji-normal-attack-first-hit",
             id: "c6-crimson-momiji-normal-attack-first-hit",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           }
         ],
@@ -207,6 +211,7 @@ export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-crimson-momiji-charged-attack-first-hit",
             id: "c6-crimson-momiji-charged-attack-first-hit",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           },
           {
@@ -221,6 +226,7 @@ export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-crimson-momiji-charged-attack-second-hit",
             id: "c6-crimson-momiji-charged-attack-second-hit",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           }
         ],
@@ -229,6 +235,7 @@ export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
     },
     {
       attackKind: "plunge",
+      plungeImpactDamagePartIds: ["c6-crimson-momiji-high-plunge"],
       characterId: "KaedeharaKazuha",
       damageKind: "direct",
       damageParts: [
@@ -284,6 +291,7 @@ export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-crimson-momiji-high-plunge",
             id: "c6-crimson-momiji-high-plunge",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           }
         ],
@@ -301,31 +309,7 @@ export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
       targetFilter: { elements: ["pyro", "hydro", "electro", "cryo"] },
       value: { kind: "final_elemental_mastery", multiplier: { kind: "fixed", value: 0.0004 } }
     },
-    {
-      activation: "active",
-      id: "kaedehara_kazuha.constellation.2.yamaarashi_tailwind.field.elemental_mastery",
-      label: "山岚残芯 · C2 流风秋野持续期间且角色位于其中（元素精通提高200点）",
-      source: { characterId: "KaedeharaKazuha", kind: "character", minimumSourceConstellation: 2 },
-      target: "elementalMastery",
-      value: { kind: "fixed", value: 200 }
-    },
-    {
-      activation: "automatic",
-      id: "kaedehara_kazuha.constellation.6.crimson_momiji.normal_charged_plunge.damage_bonus",
-      label: "血赤叶红 · C6 每点元素精通使普通攻击、重击与下落攻击伤害提高0.2%",
-      source: { characterId: "KaedeharaKazuha", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: {
-        actionIds: [
-          "kaedehara_kazuha.constellation.6.crimson_momiji.anemo_normal_attack.first_hit",
-          "kaedehara_kazuha.constellation.6.crimson_momiji.anemo_charged_attack",
-          "kaedehara_kazuha.constellation.6.crimson_momiji.anemo_high_plunge"
-        ],
-        attackKinds: ["normal", "charged", "plunge"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "final_elemental_mastery", multiplier: { kind: "fixed", value: 0.002 } }
-    }
+    ...kaedeharaKazuhaConstellationProjection.actionEffects
   ],
   characterId: "KaedeharaKazuha",
   metrics: [
@@ -335,6 +319,7 @@ export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
       kind: "scalar",
       label: "风物之诗咏 / 对应元素伤害加成",
       recipientRequirements: [],
+      minimumSourceAscension: 4,
       ratio: 0.0004,
       scalingStat: "elementalMastery",
       semantic: "damage_bonus",
@@ -378,11 +363,8 @@ export const kaedeharaKazuhaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Chihayaburu's press damage and Kazuha Slash's initial Anemo slash are verified as baseline attack-scaling Anemo hits. The selected support profile exposes Poetics of Fuubutsu's 0.04% corresponding-element damage bonus per point of Kazuha's Elemental Mastery after he triggers Swirl, without converting it into recipient damage. The swirled element and its eight-second active window remain explicit effect-state choices. C2 is an explicit current-action snapshot after the user confirms Kazuha's field remains active and the evaluated on-field character is inside it; it adds 200 Elemental Mastery to Kazuha or that on-field recipient without inferring field location or duration. C6's dedicated Normal, two-hit Charged, and high Plunging Attack actions are zero through C5. At C6, each is Anemo-infused during Crimson Momiji's five-second post-Skill-or-Burst window and receives an automatic Damage Bonus equal to 0.2% per point of Kazuha's final Elemental Mastery; an active C2 field therefore contributes to that conversion when explicitly selected. The burst excludes its damage-over-time ticks, conversion bonus damage, Swirl damage, duration, energy availability, and other character states. Hold damage, Midare Ranzan, and absorption remain unmodeled.",
+    "Chihayaburu's press hit and Kazuha Slash's initial slash use cumulative C3/C5 talent levels. C1 prepares reduced skill cooldown and one E-to-Q-to-E reset only for equipment opportunities. Poetics of Fuubutsu exposes 0.04% corresponding-element damage bonus per final Elemental Mastery. The explicitly selected C2 field grants 200 mastery once to Kazuha himself or the actual foreground teammate, including support-source evaluation. The three C6 metrics retain their prepared Anemo infusion and 0.2% mastery-scaled Normal/Charged/Plunging damage bonus; both metric and event gates require C6. Competing external infusions are explicitly recorded as an unresolved boundary. Hold damage, Midare Ranzan, absorption, subsequent burst ticks and rotation totals are not added to these metrics.",
   label: kaedeharaKazuhaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kaedeharaKazuhaConstellationProjection.talentLevelConstellationBonuses
 }

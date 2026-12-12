@@ -5,7 +5,7 @@ export const tighnariDefinition: CharacterDefinition = {
     characterId: "Tighnari",
     label: "提纳里",
     primaryActionLabels: {
-      "tighnari.normal.wreath_arrow.single_hit.spread": "藏蕴破障 / 藏蕴花矢单次命中 · 蔓激化"
+      "tighnari.normal.wreath_arrow.single_hit.spread": "藏蕴破障 / 花筥箭单次命中 · 蔓激化"
     },
     weaponType: "bow"
   },

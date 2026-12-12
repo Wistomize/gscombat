@@ -1,4 +1,5 @@
 import type { AnalysisPreparation } from "../core/analysis-preparation.js"
+import type { ConstellationObserver } from "../core/constellation-observation.js"
 import type {
   CriticalStatsTransform,
   ExpectedDamageResult,
@@ -12,7 +13,7 @@ import type {
   StellarSwirlReactionEvent,
   SustainedAuraWindow
 } from "@gscombat/calculator"
-import type { CombatActionMetadata, CombatDirectSpecialReactionConfig, MoonsignLevel } from "@gscombat/content"
+import type { CombatActionMetadata, CombatDirectSpecialReactionConfig, CombatEventCoefficientMultiplier, MoonsignLevel } from "@gscombat/content"
 import type { ArtifactStat, CharacterBuild, EnemyConfig, ExternalBuff } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
 
@@ -42,8 +43,11 @@ interface DeclaredDamageTimelineEventBase {
 
 /** A resolved content event that connects one damage part to its relative timing and snapshot policy. */
 export interface DeclaredDamagePartTimelineEvent extends DeclaredDamageTimelineEventBase {
+  readonly damageCategory?: "independent"
   readonly expectedTriggerProbability?: number
   readonly coefficientMultiplier: number
+  /** Resolved only after this event's final source stats, before adding external base damage. */
+  readonly finalAttackCoefficientBonus?: Extract<CombatEventCoefficientMultiplier, { kind: "source_final_attack_bonus" }>
   readonly elementalApplication?: RotationElementalApplication
   readonly elementOverrideTarget?: RotationElementOverrideTarget
   readonly part: DeclaredDirectActionPartEvaluation
@@ -159,6 +163,7 @@ export interface DeclaredSpecialReactionScenarioEvaluation {
 
 /** Package-private input extension, excluded from the public evaluator facade. */
 export interface PreparedDeclaredDirectScenarioInput extends DeclaredDirectScenarioInput {
+  readonly constellationObserver?: ConstellationObserver | undefined
   readonly preparation?: AnalysisPreparation
   readonly transformCriticalStats?: CriticalStatsTransform
 }

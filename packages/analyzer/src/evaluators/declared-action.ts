@@ -4,7 +4,6 @@ import {
   type RotationResult
 } from "@gscombat/calculator"
 import {
-  listCharacterTalentLevelConstellationBonuses,
   type CombatActionIntrinsicEffect,
   type CombatActionMetadata,
   type CombatActionTalentLevelConstellationBonus,
@@ -16,6 +15,7 @@ import type { GameDataRepository } from "@gscombat/game-data"
 
 import { resolveBaseCombatStats, type ResolvedBaseCombatStats } from "../core/base-stats.js"
 import { resolveTalentParameterOwnerId } from "../core/build-variant.js"
+import { resolveEffectiveTalentLevel, resolveOwnTalentLevelBonuses, type TalentLevelTeamContext } from "../core/talent-levels.js"
 
 /** Input for a baseline calculation of one explicitly declared direct talent coefficient. */
 export interface DeclaredDirectTalentActionInput {
@@ -32,6 +32,7 @@ export interface DeclaredTalentCoefficientInput {
   readonly build: CharacterBuild
   readonly coefficientParameterId: string
   readonly gameData: GameDataRepository
+  readonly team?: TalentLevelTeamContext
 }
 
 /** A reviewed coefficient paired with the scaling stat declared by content. */
@@ -144,7 +145,8 @@ export function resolveDeclaredTalentCoefficientValue(input: DeclaredTalentCoeff
   const { action, build, coefficientParameterId, gameData } = input
   validateActionForCoefficientResolution(action, build)
   const reference = getTalentCoefficientReference(action, coefficientParameterId)
-  const talentLevel = getConfiguredTalentLevel(action, build, reference)
+  const talentLevel = resolveEffectiveTalentLevel({ action, build, talentSlot: reference.talentSlot,
+    ...(input.team ? { team: input.team } : {}) }).talentLevel
   const talentParameterOwnerId = resolveTalentParameterOwnerId(action, build)
   const coefficient = gameData.getCharacterSkillParameter(
     talentParameterOwnerId,
@@ -166,63 +168,14 @@ export function resolveDeclaredActionTalentLevelConstellationBonuses(
   build: CharacterBuild
 ): readonly CombatActionTalentLevelConstellationBonus[] {
   const declaredBonuses = action.talentLevelConstellationBonuses ?? []
-  const declaredBonusKeys = new Set(
-    declaredBonuses.map((bonus) => getActionTalentLevelConstellationBonusKey(action, bonus))
-  )
   const referencedTalentSlots = new Set(
     (action.parameterReferences ?? [])
       .filter((reference) => reference.source === "talent")
       .map((reference) => reference.talentSlot)
       .filter(isLevelledTalentParameterSlot)
   )
-  const travelerElement = build.variant?.kind === "traveler" ? build.variant.element : undefined
-  const characterBonuses = listCharacterTalentLevelConstellationBonuses(action.characterId, travelerElement)
-    .filter((bonus) => referencedTalentSlots.has(bonus.talentSlot))
-    .filter(
-      (bonus) =>
-        !declaredBonusKeys.has(
-          getActionTalentLevelConstellationBonusKey(action, {
-            minimumSourceConstellation: bonus.minimumSourceConstellation,
-            talentSlot: bonus.talentSlot
-          })
-        )
-    )
-    .map((bonus) => ({
-      id: getCharacterTalentLevelConstellationBonusId(action, bonus),
-      label: `C${bonus.minimumSourceConstellation} · ${getTalentSlotLabel(bonus.talentSlot)}天赋等级 +${bonus.value}`,
-      minimumSourceConstellation: bonus.minimumSourceConstellation,
-      talentSlot: bonus.talentSlot,
-      value: bonus.value
-    }))
-  return [...declaredBonuses, ...characterBonuses]
-    .filter((bonus) => build.constellation >= bonus.minimumSourceConstellation)
-    .sort(
-      (left, right) =>
-        left.minimumSourceConstellation - right.minimumSourceConstellation || left.id.localeCompare(right.id)
-    )
-}
-
-function getCharacterTalentLevelConstellationBonusId(
-  action: CombatActionMetadata,
-  bonus: Pick<CombatActionTalentLevelConstellationBonus, "minimumSourceConstellation" | "talentSlot">
-): string {
-  const characterActionPrefix = action.id.split(".")[0] ?? action.characterId
-  return `${characterActionPrefix}.constellation.${bonus.minimumSourceConstellation}.${bonus.talentSlot}-talent-level`
-}
-
-function getActionTalentLevelConstellationBonusKey(
-  action: CombatActionMetadata,
-  bonus: Pick<CombatActionTalentLevelConstellationBonus, "minimumSourceConstellation" | "talentSlot">
-): string {
-  return `${bonus.minimumSourceConstellation}:${getActionTalentLevelConstellationBonusSlot(action, bonus) ?? "none"}`
-}
-
-function getActionTalentLevelConstellationBonusSlot(
-  action: CombatActionMetadata,
-  bonus: Pick<CombatActionTalentLevelConstellationBonus, "talentSlot">
-): CombatTalentParameterSlot | undefined {
-  if (bonus.talentSlot) return bonus.talentSlot
-  return isLevelledTalentParameterSlot(action.talentSlot) ? action.talentSlot : undefined
+  return resolveOwnTalentLevelBonuses(build, action).filter((bonus) => declaredBonuses.includes(bonus) ||
+    (bonus.talentSlot !== undefined && isLevelledTalentParameterSlot(bonus.talentSlot) && referencedTalentSlots.has(bonus.talentSlot)))
 }
 
 function getTalentSlotLabel(talentSlot: CombatTalentParameterSlot): string {
@@ -244,7 +197,8 @@ export function resolveDeclaredActionIntrinsicEffects(
   build: CharacterBuild,
   gameData: GameDataRepository,
   stats: DeclaredActionIntrinsicEffectStats,
-  actionParameters?: ReadonlyMap<string, number>
+  actionParameters?: ReadonlyMap<string, number>,
+  team?: TalentLevelTeamContext
 ): ResolvedDeclaredActionIntrinsicEffects {
   const effects = action.intrinsicEffects ?? []
   const masteryContributions = resolveIntrinsicEffectContributions(
@@ -253,7 +207,8 @@ export function resolveDeclaredActionIntrinsicEffects(
     build,
     gameData,
     stats,
-    actionParameters
+    actionParameters,
+    team
   )
   const elementalMastery = stats.elementalMastery + sumContributionValues(masteryContributions)
   const effectiveStats = { ...stats, elementalMastery }
@@ -263,7 +218,8 @@ export function resolveDeclaredActionIntrinsicEffects(
     build,
     gameData,
     effectiveStats,
-    actionParameters
+    actionParameters,
+    team
   )
   const contributions = [...masteryContributions, ...remainingContributions]
   return {
@@ -279,7 +235,8 @@ export function resolveDeclaredActionCappedStatToAttackConversion(
   action: CombatActionMetadata,
   build: CharacterBuild,
   gameData: GameDataRepository,
-  stats: DeclaredActionCappedStatToAttackConversionStats
+  stats: DeclaredActionCappedStatToAttackConversionStats,
+  team?: TalentLevelTeamContext
 ): number {
   const conversion = action.cappedStatToAttackConversion
   if (!conversion) return 0
@@ -287,13 +244,15 @@ export function resolveDeclaredActionCappedStatToAttackConversion(
     action,
     build,
     coefficientParameterId: conversion.ratioParameterId,
-    gameData
+    gameData,
+    ...(team ? { team } : {})
   })
   const capRatio = resolveDeclaredTalentCoefficientValue({
     action,
     build,
     coefficientParameterId: conversion.capRatioParameterId,
-    gameData
+    gameData,
+    ...(team ? { team } : {})
   })
   return Math.min(stats[conversion.scalingStat] * ratio, stats.baseAttack * capRatio)
 }
@@ -304,12 +263,13 @@ function resolveIntrinsicEffectContributions(
   build: CharacterBuild,
   gameData: GameDataRepository,
   stats: DeclaredActionIntrinsicEffectStats,
-  actionParameters: ReadonlyMap<string, number> | undefined
+  actionParameters: ReadonlyMap<string, number> | undefined,
+  team: TalentLevelTeamContext | undefined
 ): readonly ResolvedDeclaredActionIntrinsicEffectContribution[] {
   return effects.map((effect) => ({
     label: getIntrinsicEffectLabel(effect, action),
     target: effect.target,
-    value: resolveIntrinsicEffectValue(effect, action, build, gameData, stats, actionParameters)
+    value: resolveIntrinsicEffectValue(effect, action, build, gameData, stats, actionParameters, team)
   }))
 }
 
@@ -333,7 +293,8 @@ function resolveIntrinsicEffectValue(
   build: CharacterBuild,
   gameData: GameDataRepository,
   stats: DeclaredActionIntrinsicEffectStats,
-  actionParameters: ReadonlyMap<string, number> | undefined
+  actionParameters: ReadonlyMap<string, number> | undefined,
+  team: TalentLevelTeamContext | undefined
 ): number {
   if (
     effect.minimumSourceAscension !== undefined &&
@@ -349,7 +310,8 @@ function resolveIntrinsicEffectValue(
         action,
         build,
         coefficientParameterId: requireIntrinsicEffectCoefficientParameterId(effect, action.id),
-        gameData
+        gameData,
+        ...(team ? { team } : {})
       })
     return value * (effect.valueMultiplier ?? 1) * scenarioMultiplier
   }
@@ -358,25 +320,29 @@ function resolveIntrinsicEffectValue(
     action,
     build,
     coefficientParameterId: effect.coefficientParameterId,
-    gameData
+    gameData,
+    ...(team ? { team } : {})
   })
   const sourceStatOffset = resolveOptionalIntrinsicEffectCoefficient(
     action,
     build,
     effect.sourceStatOffsetParameterId,
-    gameData
+    gameData,
+    team
   )
   const sourceStatMaximum = resolveOptionalIntrinsicEffectCoefficient(
     action,
     build,
     effect.sourceStatMaximumParameterId,
-    gameData
+    gameData,
+    team
   )
   const maximumValueParameter = resolveOptionalIntrinsicEffectCoefficient(
     action,
     build,
     effect.maximumValueParameterId,
-    gameData
+    gameData,
+    team
   )
   const maximumValue = effect.maximumValue ?? maximumValueParameter
   const eligibleSourceStat = Math.max(stats[effect.sourceStat] - (sourceStatOffset ?? 0), 0)
@@ -417,10 +383,11 @@ function resolveOptionalIntrinsicEffectCoefficient(
   action: CombatActionMetadata,
   build: CharacterBuild,
   coefficientParameterId: string | undefined,
-  gameData: GameDataRepository
+  gameData: GameDataRepository,
+  team?: TalentLevelTeamContext
 ): number | undefined {
   if (!coefficientParameterId) return undefined
-  return resolveDeclaredTalentCoefficientValue({ action, build, coefficientParameterId, gameData })
+  return resolveDeclaredTalentCoefficientValue({ action, build, coefficientParameterId, gameData, ...(team ? { team } : {}) })
 }
 
 function validateActionForBaselineEvaluation(
@@ -457,22 +424,4 @@ function getTalentCoefficientReference(
     throw new Error(`Declared coefficient parameter ${coefficientParameterId} must reference a talent value`)
   }
   return reference
-}
-
-function getConfiguredTalentLevel(
-  action: CombatActionMetadata,
-  build: CharacterBuild,
-  reference: Extract<CombatParameterReference, { readonly source: "talent" }>
-): number {
-  if (reference.talentSlot === "passive") return 1
-  const configuredLevel =
-    reference.talentSlot === "normal"
-        ? build.talents.normal
-        : reference.talentSlot === "skill"
-          ? build.talents.skill
-          : build.talents.burst
-  const constellationBonus = resolveDeclaredActionTalentLevelConstellationBonuses(action, build)
-    .filter((bonus) => getActionTalentLevelConstellationBonusSlot(action, bonus) === reference.talentSlot)
-    .reduce((total, bonus) => total + bonus.value, 0)
-  return Math.min(configuredLevel + constellationBonus, 15)
 }

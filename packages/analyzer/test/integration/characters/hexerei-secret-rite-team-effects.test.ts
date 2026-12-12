@@ -52,9 +52,10 @@ describe("Hexerei Secret Rite team effects", () => {
 
     expect(inactive.teamState.hexereiSecretRite).toBe(false)
     expect(active.teamState.hexereiSecretRite).toBe(true)
+    expect(inactive.stats.actionParameters?.["boom-badge-count"]).toBe(0)
+    expect(active.stats.actionParameters?.["boom-badge-count"]).toBe(3)
     expect(effectIds).toEqual(
       expect.arrayContaining([
-        "klee.locked_passive.spark_magic.three_boom_badges.original_damage_multiplier",
         "sucrose.locked_passive.seven_cycle_theory.small_spirit.party_damage_bonus",
         "sucrose.locked_passive.seven_cycle_theory.large_spirit.hexerei_damage_bonus"
       ])
@@ -63,7 +64,7 @@ describe("Hexerei Secret Rite team effects", () => {
     expect(active.actionExpectedDamage).toBeGreaterThan(inactive.actionExpectedDamage * 1.5)
   })
 
-  it("gates Klee C1 behind Hexerei and composes her C6 party and Hexerei self bonuses", () => {
+  it("keeps Klee upgraded C1 and C6 independent of the double-Hexerei party condition", () => {
     const actionId = "klee.normal.charged_attack.single_hit"
     const c1EffectId = "klee.constellation.1.chained_reactions.spark_triggered.attack_percent"
     const kleeC0 = makeBuild("Klee", "test.hexerei.klee.c0")
@@ -100,10 +101,11 @@ describe("Hexerei Secret Rite team effects", () => {
       gameData
     )
 
-    expect(c1WithoutHexerei.appliedEffects.map((effect) => effect.id)).not.toContain(c1EffectId)
+    expect(c1WithoutHexerei.appliedEffects.map((effect) => effect.id)).toContain(c1EffectId)
     expect(c1WithHexerei.appliedEffects.map((effect) => effect.id)).toContain(c1EffectId)
-    expect(c1WithHexerei.stats.attackPercent - c1WithoutHexerei.stats.attackPercent).toBeCloseTo(0.6)
-    expect(soloC6.stats.damageBonus - soloC0.stats.damageBonus).toBeCloseTo(0.1)
+    expect(c1WithoutHexerei.stats.attackPercent - soloC0.stats.attackPercent).toBeCloseTo(0.6)
+    expect(c1WithHexerei.stats.attackPercent - hexereiC0.stats.attackPercent).toBeCloseTo(0.6)
+    expect(soloC6.stats.damageBonus - soloC0.stats.damageBonus).toBeCloseTo(0.5)
     expect(hexereiC6.stats.damageBonus - hexereiC0.stats.damageBonus).toBeCloseTo(0.5)
     expect(teammateC6.stats.damageBonus - teammateC0.stats.damageBonus).toBeCloseTo(0.1)
   })
@@ -120,7 +122,8 @@ describe("Hexerei Secret Rite team effects", () => {
 
     expect(evaluation.teamState.hexereiSecretRite).toBe(true)
     expect(effectIds).toContain("sucrose.locked_passive.seven_cycle_theory.small_spirit.party_damage_bonus")
-    expect(effectIds).toContain("venti.locked_passive.ode_to_time_winds.after_swirl.current_character_damage_bonus")
+    // Xiangling cannot personally trigger Swirl; a capable Sucrose teammate does not substitute for her.
+    expect(effectIds).not.toContain("venti.locked_passive.ode_to_time_winds.after_swirl.current_character_damage_bonus")
     expect(effectIds).not.toContain(
       "sucrose.locked_passive.seven_cycle_theory.large_spirit.hexerei_damage_bonus"
     )
@@ -176,8 +179,10 @@ describe("Hexerei Secret Rite team effects", () => {
   it("models Venti's original-damage multiplier and Razor's optional independent overflow hit", () => {
     const venti = makeBuild("Venti", "test.hexerei.venti.stormeye")
     const sucrose = makeBuild("Sucrose", "test.hexerei.sucrose.stormeye")
+    const kaeya = makeBuild("Kaeya", "test.hexerei.kaeya.stormeye")
+    const ventiScenario = makeScenario(venti, "venti.burst.winds_grand_ode.stormeye.single_tick", [sucrose, kaeya])
     const ventiEvaluation = evaluateScenario(
-      makeScenario(venti, "venti.burst.winds_grand_ode.stormeye.single_tick", [sucrose]),
+      { ...ventiScenario, conditions: { ...ventiScenario.conditions, onFieldBuildId: sucrose.buildId } },
       gameData
     )
     const razor = makeBuild("Razor", "test.hexerei.razor.overflow")
@@ -191,15 +196,6 @@ describe("Hexerei Secret Rite team effects", () => {
       gameData
     )
 
-    expect(ventiEvaluation.appliedEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: "venti.locked_passive.ode_to_time_winds.stormeye.original_damage_multiplier",
-          target: "actionParameter",
-          value: 1
-        })
-      ])
-    )
     expect(ventiEvaluation.rotation.events[0]?.trace.find((entry) => entry.kind === "scaling")).toEqual(
       expect.objectContaining({ coefficient: expect.closeTo(0.6768 * 1.35) })
     )

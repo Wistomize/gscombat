@@ -1,19 +1,25 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { fischlC6CoordinatedActionId, fischlConstellations } from "./constellations.js"
 import { fischlDefinition } from "./definition.js"
+import { fischlSelfOrOnFieldRecipient } from "./effects.js"
+
+const constellationExecution = projectCombatConstellations(fischlConstellations)
 
 export const fischlCombatCoverage: CharacterCombatCoverage = {
+  constellations: fischlConstellations,
   capabilities: [
     { id: "fischl.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "fischl.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 1 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
-    { id: "fischl.kit.weapon-healing-qualification", label: "四命爆发结束自疗", kind: "healing", recipient: "self", sourceFieldPresence: "on_field", sustained: false, minimumSourceConstellation: 4 },
     declareSkillCastCapability("fischl", 3),
     ...declareWeaponHitCapabilities(fischlDefinition),
     declareHitCapability("fischl.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["electro"]),
     // Oz fires once per second: https://keqingmains.com/fischl/ (Talent Overview).
     { ...declareHitCapability("fischl.kit.sustained_skill_hits", "奥兹每秒一次战技命中", ["skill"], ["electro"], true), skillHitOpportunities: { withinSeconds: 4, count: 4, minimumSeparationSeconds: 1 } },
+    ...constellationExecution.capabilities
   ],
   actions: [
     {
@@ -63,6 +69,7 @@ export const fischlCombatCoverage: CharacterCombatCoverage = {
       evaluator: "declared_direct",
       id: "fischl.skill.nightrider.oz.level_one_bolt",
       statCaptureFieldPresence: "on_field",
+      snapshotStats: ["attack", "elementalDamageBonus"],
       kind: "damage",
       fieldPresence: "off_field",
       parameterReferences: [
@@ -77,6 +84,29 @@ export const fischlCombatCoverage: CharacterCombatCoverage = {
       scalingStat: "attack",
       status: "verified",
       talentSlot: "skill"
+    },
+    {
+      characterId: "Fischl",
+      id: fischlC6CoordinatedActionId,
+      kind: "damage",
+      damageKind: "direct",
+      evaluator: "declared_direct",
+      element: fischlDefinition.element,
+      talentSlot: "skill",
+      fieldPresence: "any",
+      statCaptureFieldPresence: "on_field",
+      snapshotStats: ["attack", "elementalDamageBonus"],
+      damageParts: [{ id: "c6-evernight-raven-coordinated-shot",
+        scalingTerms: [{ stat: "attack", fixedCoefficient: 0.3 }] }],
+      timeline: { duration: 1, damageEvents: [{
+        at: 0,
+        id: "c6-evernight-raven-coordinated-shot",
+        damagePartId: "c6-evernight-raven-coordinated-shot",
+        minimumSourceConstellation: 6,
+        snapshot: "cast",
+        triggerCapability: { kind: "damage_hit", provider: "on_field", recipient: "source", hitKinds: ["normal"] }
+      }] },
+      status: "verified"
     },
     {
       characterId: "Fischl",
@@ -116,6 +146,7 @@ export const fischlCombatCoverage: CharacterCombatCoverage = {
       condition: { kind: "hexerei_secret_rite" },
       id: "fischl.locked_passive.nocturnal_world_fantasia.after_overload.attack_percent",
       label: "魔女的前夜礼·宵世幻奏 · 奥兹在场且触发超载后攻击力提升",
+      lifecycle: fischlSelfOrOnFieldRecipient,
       source: { characterId: "Fischl", kind: "character" },
       target: "attackPercent",
       value: { kind: "fixed", value: 0.225 }
@@ -125,28 +156,12 @@ export const fischlCombatCoverage: CharacterCombatCoverage = {
       condition: { kind: "hexerei_secret_rite" },
       id: "fischl.locked_passive.nocturnal_world_fantasia.after_electro_charged.elemental_mastery",
       label: "魔女的前夜礼·宵世幻奏 · 奥兹在场且触发感电或月感电后元素精通提升",
+      lifecycle: fischlSelfOrOnFieldRecipient,
       source: { characterId: "Fischl", kind: "character" },
       target: "elementalMastery",
       value: { kind: "fixed", value: 90 }
     },
-    {
-      activation: "active",
-      condition: { kind: "hexerei_secret_rite" },
-      id: "fischl.locked_passive.nocturnal_world_fantasia.c6.after_overload.extra_attack_percent",
-      label: "魔女的前夜礼·宵世幻奏 · C6奥兹协同攻击后超载攻击力额外提升",
-      source: { characterId: "Fischl", kind: "character", minimumSourceConstellation: 6 },
-      target: "attackPercent",
-      value: { kind: "fixed", value: 0.225 }
-    },
-    {
-      activation: "active",
-      condition: { kind: "hexerei_secret_rite" },
-      id: "fischl.locked_passive.nocturnal_world_fantasia.c6.after_electro_charged.extra_elemental_mastery",
-      label: "魔女的前夜礼·宵世幻奏 · C6奥兹协同攻击后感电元素精通额外提升",
-      source: { characterId: "Fischl", kind: "character", minimumSourceConstellation: 6 },
-      target: "elementalMastery",
-      value: { kind: "fixed", value: 90 }
-    }
+    ...constellationExecution.actionEffects
   ],
   metrics: [
     {
@@ -158,14 +173,22 @@ export const fischlCombatCoverage: CharacterCombatCoverage = {
       sourceActionId: "fischl.skill.nightrider.oz.level_one_bolt",
       status: "verified",
       target: "enemy"
+    },
+    {
+      actionId: fischlC6CoordinatedActionId,
+      characterId: "Fischl",
+      id: fischlC6CoordinatedActionId,
+      kind: "damage",
+      label: "永夜之禽 / 协同射击单次伤害（无反应）",
+      minimumSourceConstellation: 6,
+      sourceActionId: fischlC6CoordinatedActionId,
+      status: "verified",
+      target: "enemy"
     }
   ],
   detail:
-    "The selected metric is one ordinary post-deployment Oz attack. Nocturnal World Fantasia exposes explicit Overloaded Attack and Electro-Charged/Lunar-Charged Elemental Mastery snapshots under Hexerei: Secret Rite, including the C6 doubled values. These effects must be selected only after Oz is present and the corresponding reaction has occurred; the single-hit metric does not infer that history. Summoning damage, recurrence, target selection, timing, and other constellations remain unmodeled.",
+    "Metrics keep an ordinary off-field Oz bolt separate from one C6 coordinated shot. The latter deals fixed 30% ATK skill damage using Oz's reviewed cast-stat capture and requires the actual foreground actor's normal-attack capability; talent levels do not increase its coefficient. Nocturnal World Fantasia retains its explicit reaction preparation, with base and C6 buffs affecting Fischl herself at either field position and only the actual on-field teammate. Other independent constellation hits remain inventoried separately; recurrence, target selection, and rotation timing remain unmodeled.",
   label: fischlDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

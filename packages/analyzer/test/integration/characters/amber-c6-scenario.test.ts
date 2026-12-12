@@ -33,7 +33,7 @@ function createAmberBuild(constellation: number): CharacterBuild {
   }
 }
 
-describe("Amber C6 current-action snapshot", () => {
+describe("Amber C6 automatically prepared window", () => {
   it("binds to a configured C6 Amber and raises a teammate's Attack-scaling damage", () => {
     const action = requireAction("xiangling.skill.guoba.single_flame_breath")
     const amber = createAmberBuild(6)
@@ -43,11 +43,10 @@ describe("Amber C6 current-action snapshot", () => {
       buffs: [],
       enemy,
       gameData,
-      teammates: [amber]
+      teammates: [createAmberBuild(5)]
     })
     const wildfire = evaluateDeclaredDirectScenarioAction({
       action,
-      activeEffectIds: [effectId],
       build: xianglingNationalBuiltinBuild,
       buffs: [],
       enemy,
@@ -64,10 +63,10 @@ describe("Amber C6 current-action snapshot", () => {
     )
   })
 
-  it("also benefits Amber herself without inferring the cast state", () => {
+  it("also benefits Amber herself automatically and never doubles a legacy explicit selection", () => {
     const action = requireAction("amber.normal.sharpshooter.fully_charged.hydro_aura_vaporize")
     const amber = createAmberBuild(6)
-    const baseline = evaluateDeclaredDirectScenarioAction({ action, build: amber, buffs: [], enemy, gameData })
+    const baseline = evaluateDeclaredDirectScenarioAction({ action, build: createAmberBuild(5), buffs: [], enemy, gameData })
     const wildfire = evaluateDeclaredDirectScenarioAction({
       action,
       activeEffectIds: [effectId],
@@ -82,31 +81,24 @@ describe("Amber C6 current-action snapshot", () => {
     expect(wildfire.appliedEffects).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: amber.buildId, value: 0.15 })])
     )
+    const automatic = evaluateDeclaredDirectScenarioAction({ action, build: amber, buffs: [], enemy, gameData })
+    expect(automatic.result.expectedDamage).toBeCloseTo(wildfire.result.expectedDamage)
+    expect(wildfire.appliedEffects.filter(effect => effect.id === effectId)).toHaveLength(1)
   })
 
-  it("rejects an absent source and an Amber C5 source", () => {
+  it("does not apply an automatic effect without its unlocked source, even with a legacy selection", () => {
     const action = requireAction("xiangling.skill.guoba.single_flame_breath")
-
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
-        action,
-        activeEffectIds: [effectId],
-        build: xianglingNationalBuiltinBuild,
-        buffs: [],
-        enemy,
-        gameData
-      })
-    ).toThrow(`Active effect ${effectId} requires its source build in the configured team`)
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
+    for (const teammates of [[], [createAmberBuild(5)]]) {
+      const result = evaluateDeclaredDirectScenarioAction({
         action,
         activeEffectIds: [effectId],
         build: xianglingNationalBuiltinBuild,
         buffs: [],
         enemy,
         gameData,
-        teammates: [createAmberBuild(5)]
+        teammates
       })
-    ).toThrow("requires Amber constellation 6")
+      expect(result.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
+    }
   })
 })

@@ -7,7 +7,8 @@ describe("Sucrose combat content", () => {
     const constellationEffects = sucroseCombatCoverage.actionEffects?.filter(
       (effect) => effect.source.kind === "character" && effect.source.minimumSourceConstellation === 6
     )
-    expect(constellationEffects).toEqual([
+    expect(constellationEffects).toHaveLength(8)
+    expect(constellationEffects?.filter((effect) => !effect.targetFilter?.recipientHexereiRequired)).toEqual([
       {
         activation: "active",
         exclusivity: { group: "sucrose-chaotic-entropy-c6-absorbed-element", variant: "pyro" },
@@ -49,5 +50,31 @@ describe("Sucrose combat content", () => {
         value: { kind: "fixed", value: 0.2 }
       }
     ])
+  })
+
+  it("links each additional Hexerei recipient bonus to the same base absorbed-element choice", () => {
+    const effects = sucroseCombatCoverage.actionEffects ?? []
+    const upgradedEffects = effects.filter((effect) => effect.source.kind === "character" &&
+      effect.source.minimumSourceConstellation === 6 && effect.targetFilter?.recipientHexereiRequired)
+    expect(upgradedEffects).toHaveLength(4)
+    for (const element of ["pyro", "hydro", "electro", "cryo"] as const) {
+      const baseId = `sucrose.constellation.6.chaotic_entropy.${element}_damage_bonus`
+      const upgraded = upgradedEffects.find((effect) =>
+        effect.id === `sucrose.constellation.6.chaotic_entropy.hexerei_${element}_damage_bonus`)
+      expect(upgraded).toMatchObject({
+        activation: "active",
+        requiredActiveEffectIds: [baseId],
+        source: { characterId: "Sucrose", kind: "character", minimumSourceConstellation: 6 },
+        target: "damageBonus",
+        targetFilter: { elements: [element], recipientHexereiRequired: true },
+        value: { kind: "fixed", value: 0.0857142 }
+      })
+      expect(upgraded?.condition).toBeUndefined()
+      expect(upgraded?.exclusivity).toBeUndefined()
+      expect(effects.find((effect) => effect.id === baseId)).toMatchObject({
+        exclusivity: { group: "sucrose-chaotic-entropy-c6-absorbed-element", variant: element },
+        value: { kind: "fixed", value: 0.2 }
+      })
+    }
   })
 })

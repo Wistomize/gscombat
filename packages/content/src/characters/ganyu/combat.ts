@@ -1,15 +1,17 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { ganyuConstellationProjection, ganyuConstellations } from "./constellations.js"
 import { ganyuDefinition } from "./definition.js"
 
 export const ganyuCombatCoverage: CharacterCombatCoverage = {
+  constellations: ganyuConstellations,
   capabilities: [
     { id: "ganyu.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "ganyu.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 2 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
     declareSkillCastCapability("ganyu", 3),
-    { ...declareSkillCastCapability("ganyu", 3, {"initialUses":2}), id: "ganyu.kit.extra-skill-charge", minimumSourceConstellation: 2 },
+    ...ganyuConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(ganyuDefinition),
     declareHitCapability("ganyu.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["cryo"]),
   ],
@@ -78,14 +80,6 @@ export const ganyuCombatCoverage: CharacterCombatCoverage = {
           minimumSourceAscension: 1,
           snapshotChecks: [{ expectedCoefficient: 0.2, talentLevel: 1 }],
           target: "critRate"
-        },
-        {
-          coefficientParameterId: "a4-harmony-between-heaven-and-earth-cryo-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 天地交泰",
-          minimumSourceAscension: 4,
-          snapshotChecks: [{ expectedCoefficient: 0.2, talentLevel: 1 }],
-          target: "damageBonus"
         }
       ],
       kind: "damage",
@@ -110,13 +104,6 @@ export const ganyuCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 1,
           source: "talent",
           talentSlot: "passive"
-        },
-        {
-          groupId: "passive2",
-          id: "a4-harmony-between-heaven-and-earth-cryo-damage-bonus",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scalingStat: "attack",
@@ -133,14 +120,22 @@ export const ganyuCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "active",
-      id: "ganyu.frostflake_arrow.c1.cryo_resistance_shred",
-      label: "霜华矢及霜华绽发命中后 · C1 冰元素抗性降低（6秒）",
-      source: { characterId: "Ganyu", kind: "character", minimumSourceConstellation: 1 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["cryo"] },
-      value: { kind: "fixed", value: 0.15 }
-    }
+      activation: "automatic",
+      id: "ganyu.passive.harmony_between_heaven_and_earth.cryo_damage_bonus",
+      label: "天地交泰 · 降众天华领域内前台角色冰元素伤害提高20%（可保留已核验动作的施放快照）",
+      recipientSnapshotStat: "elementalDamageBonus",
+      requiresRecipientOnField: true,
+      lifecycle: {
+        kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "burst_cast", sourceFieldPresence: "on_field" },
+        applicability: { recipientFieldPresence: "on_field" },
+        explanation: "突破四后默认降众天华领域已准备；给领域内真实前台角色20%冰伤，甘雨可退场提供。后台仅保留已核验动作在前台施放时取得的元素增伤快照；未声明该属性快照的后台或身份未知受益者不获得。"
+      },
+      source: { characterId: "Ganyu", kind: "character", minimumSourceAscension: 4 },
+      target: "damageBonus", targetFilter: { elements: ["cryo"] },
+      value: { kind: "fixed", value: 0.2 }
+    },
+    ...ganyuConstellationProjection.actionEffects
   ],
   characterId: "Ganyu",
   metrics: [
@@ -156,11 +151,8 @@ export const ganyuCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Trail of the Qilin's listed skill damage and the selected metric are locked to the pinned 6.7 game-data snapshot from Genshin Optimizer commit 21c98eb60355160274a8c4cecfc5671e2151a073. One C0 Level-two Frostflake Arrow action is verified as one target receiving its direct Arrow hit plus Frostflake Bloom: Normal Attack auto[8] + auto[9], or 128.0% + 217.6% Attack at Talent Level 1 and 230.4% + 391.68% at Level 10. Both parts use the Normal Attack talent table and a shared cast snapshot. As a conventional repeated Frostflake Arrow metric, it includes Undivided Heart's 20% Critical Rate bonus from Ascension 1 and the self Burst-field 20% Cryo Damage Bonus from Ascension 4. C1 Cryo resistance reduction after a Frostflake Arrow hit is an explicit current-action snapshot. The selected metric assumes no target aura or reaction. It excludes normal attacks, first-level or uncharged aimed shots, target count, charge and travel timing, the Ice Lotus, external infusions, remaining passives, other constellations, and state changes.",
+    "二段霜华矢指标合计命中同一目标的箭矢与绽发，读取普通攻击auto[8]/auto[9]：一级128%/217.6%，十级230.4%/391.68%；两段共用施放快照。默认后续箭，突破一后A1提供20%命中暴击，不作可分享面板暴击。突破四后默认Q领域已准备，A4给真实前台20%冰伤；退场伤害仅在动作明确支持前台元素增伤快照时保留这份施放值，不向其他后台/未知角色普遍开放。C1默认此前箭矢已命中，敌人减冰抗15%；C4默认敌人叠满，提供25%普通增伤，两项均供前后台伤害使用且甘雨退场后保留，不是独立或特殊反应乘区。C2提供两次初始E机会，C3/C5累计有效Q/E等级；C6只免蓄力、不增加单箭倍率或段数。保持无反应单动作，不模拟蓄力/飞行/敌人数量/回能/完整循环；列出的E仍为独立底层动作。",
   label: ganyuDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: ganyuConstellationProjection.talentLevelConstellationBonuses
 }

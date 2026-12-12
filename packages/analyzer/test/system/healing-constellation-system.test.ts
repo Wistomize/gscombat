@@ -110,6 +110,12 @@ describe("constellation-aware healing composition", () => {
         c6.formula,
         (candidate) => candidate.kind === "add" && candidate.label === "受益角色受疗加成"
       )
+    ).toEqual(expect.objectContaining({ value: 0.3 }))
+    expect(
+      findFormula(
+        c6.formula,
+        (candidate) => candidate.kind === "add" && candidate.label === "来源与受益角色治疗加成"
+      )
     ).toEqual(expect.objectContaining({ value: 1.3 }))
   })
 })

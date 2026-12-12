@@ -53,6 +53,7 @@ function SupportMetricFormulaExpression({ formula }: { readonly formula: Support
     return <SupportFormulaValue>{formatNumber(formula.value)}</SupportFormulaValue>
   }
   if (formula.kind === "condition") {
+    if (!formula.satisfied) return <SupportFormulaValue>{formatNumber(formula.value)}</SupportFormulaValue>
     return <SupportMetricFormulaExpression formula={formula.operand} />
   }
   const operator = formula.kind === "add" ? " + " : formula.kind === "multiply" ? " × " : ", "

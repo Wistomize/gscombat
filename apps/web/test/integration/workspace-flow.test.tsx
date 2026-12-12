@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { evaluateExpectedDamage } from "@gscombat/calculator"
+import { evaluateExpectedDamage, evaluateRotation } from "@gscombat/calculator"
 import { raidenNationalBuiltinScenario } from "@gscombat/content"
 import type { ActiveScenarioEffectOption, AnalysisResponse, CatalogResponse, WorkspaceDocument } from "@gscombat/contracts"
 import { act, createElement } from "react"
@@ -244,6 +244,27 @@ function findButton(label: string): HTMLButtonElement | undefined {
 }
 
 describe("build editor artifact display", () => {
+  it("shows a fixed base addition only on events that actually retain its charge", async () => {
+    const id = "test.fixed-base-quota", label = "冰翎额度测试来源"
+    const rotation = evaluateRotation({ duration: 1, enemy: { level: 100, resistance: 0.1, defenseReduction: 0 },
+      events: [100, 0].map((flatDamage, index) => ({ id: `quota-event-${index}`, ownerId: "primary",
+        time: 0, element: "cryo" as const, canCrit: true, hitCount: 1, appliedEffectIds: index === 0 ? [id] : [],
+        scaling: { stat: "attack" as const, coefficient: 1, flatDamage },
+        stats: { attack: 100, defense: 100, hp: 1000, elementalMastery: 0, critRate: 0, critDamage: 0.5,
+          damageBonus: 0, level: 90 } })) })
+    const report: AnalysisResponse = { ...analysisResponse, evaluation: { ...analysisResponse.evaluation,
+      appliedEffects: [{ id, label, sourceId: "source", target: "baseDamageFlat", value: 100 }],
+      // Exercise the mutable HTTP wire shape rather than passing readonly calculator arrays to the view.
+      rotation: JSON.parse(JSON.stringify(rotation)) } }
+    await render(createElement(OrderedDamageReport, { analysis: report, build: raidenNationalBuiltinScenario.primary,
+      catalog: webCatalog, targetAction: undefined, onWeaponRefinementChange: vi.fn() }))
+    const events = document.querySelectorAll(".traceEvent")
+    expect(events).toHaveLength(2)
+    expect(events[0]!.textContent).toContain(label)
+    expect(events[1]!.textContent).not.toContain(label)
+    expect(events[1]!.textContent).toContain("基础伤害")
+  })
+
   it("places compact choices before refinement and highlights only the updated weapon after reordering", async () => {
     vi.useFakeTimers()
     try {
@@ -292,6 +313,91 @@ describe("build editor artifact display", () => {
     expect(loadBuildLibrary(window.localStorage, []).builds.find((entry) => entry.buildId === build.buildId)?.weapon)
       .toEqual({ weaponId: "ExaiphanesBlade", level: 90, ascension: 6, refinement: 3 })
   })
+  it("follows Mizuki's snack picker and only offers other teammates for the C4 heal", async () => {
+    const primary = { ...raidenNationalBuiltinScenario.primary, characterId: "YumemizukiMizuki", constellation: 4,
+      buildId: "web.snack.mizuki", weapon: { weaponId: "ApprenticesNotes", level: 90, ascension: 6, refinement: 1 } }
+    const jean = { ...primary, buildId: "web.snack.jean", characterId: "Jean", weapon: { ...primary.weapon, weaponId: "DullBlade" } }
+    const third = raidenNationalBuiltinScenario.teammates[0]!
+    const party = [primary, jean, third]
+    const sent: unknown[] = []
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).includes("support-metrics/evaluate")) {
+        sent.push(JSON.parse(String(init?.body)))
+        return Response.json({ message: "request captured" }, { status: 400 })
+      }
+      return Response.json({ options: [] })
+    })
+    saveBuildLibrary(window.localStorage, party)
+    saveParty(window.localStorage, { memberBuildIds: party.map(build => build.buildId) })
+    await render(createElement(TeamCalculationWorkspace, {
+      catalog: webCatalog, initialScenario: { ...raidenNationalBuiltinScenario, primary, teammates: [jean, third] }
+    }))
+    await click(document.querySelector<HTMLButtonElement>(".calculationParty button"))
+    await click(findButton("貉灵小食单次治疗"))
+    const selector = (label: string) => document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)
+    expect(selector("受益角色")).toBeNull()
+    for (const active of [jean, primary]) {
+      await changeSelect(selector("本次计算的前台角色"), active.buildId)
+      await flushAsyncWork()
+      await click(findButton("开始计算"))
+      expect(sent.at(-1)).toMatchObject({ context: { onFieldBuildId: active.buildId, recipient: { buildId: active.buildId } } })
+    }
+    await click(findButton("C4额外低生命队友治疗"))
+    await changeSelect(selector("本次计算的前台角色"), jean.buildId)
+    expect([...selector("受益角色")!.options].map(option => option.value)).toEqual(["", primary.buildId, third.buildId])
+    await changeSelect(selector("受益角色"), primary.buildId)
+    await click(document.querySelector('input[aria-label="受益角色位于来源区域"]'))
+    await flushAsyncWork()
+    await click(findButton("开始计算"))
+    expect(sent.at(-1)).toMatchObject({ context: { onFieldBuildId: jean.buildId, recipient: { buildId: primary.buildId, isWithinSourceArea: true } } })
+    await changeSelect(selector("本次计算的前台角色"), primary.buildId)
+    expect(selector("受益角色")?.value).toBe("")
+    expect([...selector("受益角色")!.options].map(option => option.value)).toEqual(["", jean.buildId, third.buildId])
+    await changeSelect(selector("本次计算的前台角色"), "")
+    expect(selector("受益角色")?.disabled).toBe(true)
+  })
+
+  it("requires a support metric's exclusive choice without defaulting or duplicating checkboxes, and submits it", async () => {
+    const primary = { ...raidenNationalBuiltinScenario.primary, characterId: "Columbina", buildId: "web-support.Columbina", constellation: 1,
+      weapon: { weaponId: "ApprenticesNotes", level: 90, ascension: 6, refinement: 1 } }
+    const metric = webCatalog.characters.find(character => character.characterId === "Columbina")!.supportMetrics
+      .find(entry => entry.id === "columbina.constellation.1.rain_sea_shield")!
+    expect(metric).toBeDefined()
+    const optionIds = ["lunar_charged", "lunar_crystallize"].map(kind => `columbina.constellation.1.gravity_branch.${kind}`)
+    const options = optionIds.map((id, index) => ({ id,
+      label: `引力干涉主要月反应 · ${index ? "月结晶" : "月感电"}`, selectionMode: "required",
+      exclusiveGroup: "columbina.gravity_interference.primary_lunar_reaction", exclusiveVariant: String(index),
+      source: { kind: "character", characterId: "Columbina", minimumSourceConstellation: 1 }
+    }))
+    const fetchMock = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify(
+      String(input).includes("action-effect-options") ? { options } : { message: "test submitted" }
+    ), { status: String(input).includes("action-effect-options") ? 200 : 400, headers: { "Content-Type": "application/json" } }))
+    vi.stubGlobal("fetch", fetchMock)
+    saveBuildLibrary(window.localStorage, [primary])
+    saveParty(window.localStorage, { memberBuildIds: [primary.buildId] })
+    await render(createElement(TeamCalculationWorkspace, {
+      catalog: webCatalog, initialScenario: { ...raidenNationalBuiltinScenario, primary, teammates: [] }
+    }))
+    await click(document.querySelector<HTMLButtonElement>(".calculationParty button"))
+    await click(findButton(metric.label))
+    await flushAsyncWork()
+    const selector = document.querySelector<HTMLSelectElement>('select[aria-label="引力干涉主要月反应"]')
+    expect(selector?.value).toBe("")
+    expect(document.querySelector<HTMLButtonElement>(".calculateButton")?.disabled).toBe(true)
+    expect([...document.querySelectorAll(".toggleRow")].filter(entry => entry.textContent?.includes("引力干涉主要月反应"))).toHaveLength(0)
+    await changeSelect(selector, optionIds[1]!)
+    await changeSelect(document.querySelector('select[aria-label="本次计算的前台角色"]'), primary.buildId)
+    expect(document.querySelector('select[aria-label="受益角色"]')).toBeNull()
+    await flushAsyncWork()
+    expect(document.querySelector<HTMLButtonElement>(".calculateButton")?.disabled).toBe(false)
+    await click(findButton("开始计算"))
+    await flushAsyncWork()
+    const request = fetchMock.mock.calls.find(([input]) => String(input).includes("support-metrics/evaluate"))
+    expect(request).toBeDefined()
+    expect(JSON.parse(String(request?.[1]?.body)))
+      .toMatchObject({ metricId: metric.id, context: { activeEffectIds: [optionIds[1]], onFieldBuildId: primary.buildId,
+        recipient: { buildId: primary.buildId } } })
+  })
   it("fetches and submits equipped weapon choices for a support metric without opening weapon comparison", async () => {
     const primary = { ...raidenNationalBuiltinScenario.primary, characterId: "Jean", buildId: "web-support.Jean",
       weapon: { weaponId: "BlackcliffLongsword", level: 90, ascension: 6, refinement: 1 } }
@@ -307,7 +413,16 @@ describe("build editor artifact display", () => {
         id: request.metricId, sourceActionId: metric.sourceActionId, kind: "healing", label: metric.label,
         conditions: [], value: 100, potentialValue: 100, sourceValue: 100, unit: "hp",
         flatAmount: 0, healingBonus: 0, incomingHealingBonus: 0, percentage: 1, scalingStat: "attack", scalingValue: 100,
-        formula: { kind: "term", label: "治疗量", value: 100 },
+        formula: { kind: "multiply", label: "条件治疗量", value: 100, operands: [
+          { kind: "term", role: "constant", label: "治疗量", value: 100 },
+          { kind: "add", label: "独立倍率", value: 1, operands: [
+            { kind: "term", role: "constant", label: "基础倍率", value: 1 },
+            { kind: "condition", satisfied: false, value: 0,
+              condition: { kind: "source_constellation", label: "未解锁的倍率", satisfied: false,
+                actualConstellation: 0, minimumConstellation: 6 },
+              operand: { kind: "term", role: "source_modifier", label: "条件增量", value: 0.2 } }
+          ] }
+        ] },
         recipient: { kind: "friendly_recipient", buildId: primary.buildId, characterId: primary.characterId }
       } }
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } })
@@ -336,6 +451,8 @@ describe("build editor artifact display", () => {
       onFieldBuildId: primary.buildId, weaponEffectChoices: { [primary.buildId]: { [group]: "three-stack" } }
     } })
     expect(document.body.textContent).toContain("辅助指标计算完成")
+    expect(document.querySelector(".supportFormulaBranch")?.firstElementChild?.textContent).toContain(" + 0.0")
+    expect(document.querySelector(".supportFormulaBranch")?.firstElementChild?.textContent).not.toContain(" + 0.2")
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes("weapon-comparison"))).toBe(false)
     const persisted = window.localStorage.getItem(BUILD_LIBRARY_STORAGE_KEY)
     for (const [body, message] of [
@@ -1280,7 +1397,7 @@ describe("team-first workspace integration", () => {
     }))
 
     await click(document.querySelector<HTMLButtonElement>(".calculationParty button"))
-    await click(findButton("藏蕴破障 / 藏蕴花矢单次命中 · 蔓激化"))
+    await click(findButton("藏蕴破障 / 花筥箭单次命中 · 蔓激化"))
     await flushAsyncWork()
     const flightTimeSelect = document.querySelector<HTMLSelectElement>(
       'select[aria-label="弹弓"]'

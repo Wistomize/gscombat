@@ -1,3 +1,4 @@
+import { kinichConstellations, kinichConstellationProjection } from "./constellations.js"
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
@@ -28,6 +29,7 @@ export const kinichCombatCoverage: CharacterCombatCoverage = {
       element: kinichDefinition.element,
       evaluator: "declared_direct",
       id: "kinich.skill.scalespiker_cannon.single_hit",
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -118,6 +120,7 @@ export const kinichCombatCoverage: CharacterCombatCoverage = {
       element: kinichDefinition.element,
       evaluator: "declared_direct",
       id: "kinich.burst.hail_to_the_almighty_dragonlord.dragonlord_breath.single_tick",
+      fieldPresence: "off_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -170,54 +173,9 @@ export const kinichCombatCoverage: CharacterCombatCoverage = {
         scalingStat: "attack"
       }
     },
-    {
-      activation: "automatic",
-      id: "kinich.constellation.1.parrots_beak.scalespiker_cannon.crit_damage",
-      label: "七鹦之喙 · C1 迴猎贯鳞炮暴击伤害提高100%",
-      source: { characterId: "Kinich", kind: "character", minimumSourceConstellation: 1 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["kinich.skill.scalespiker_cannon.single_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 1 }
-    },
-    {
-      activation: "active",
-      id: "kinich.scalespiker_cannon.c2.dendro_resistance_shred",
-      label: "迴猎贯鳞炮命中后 · C2 草元素抗性降低（6秒）",
-      source: { characterId: "Kinich", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["dendro"] },
-      value: { kind: "fixed", value: 0.3 }
-    },
-    {
-      activation: "automatic",
-      id: "kinich.constellation.6.auspicious_beast_shape.scalespiker_cannon.bounce",
-      label: "瑞兽之形 · C6 迴猎贯鳞炮命中后弹跳（700%攻击力草元素伤害）",
-      source: { characterId: "Kinich", kind: "character", minimumSourceConstellation: 6 },
-      target: "additionalDamageEvent",
-      targetFilter: {
-        actionIds: ["kinich.skill.scalespiker_cannon.single_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        canCrit: true,
-        coefficient: { kind: "fixed", value: 7 },
-        inheritedActionEffectIds: [
-          "kinich.constellation.1.parrots_beak.scalespiker_cannon.crit_damage",
-          "kinich.passive.flame_spirit_pact.hunters_experience.one_stack.attack_additive_damage",
-          "kinich.passive.flame_spirit_pact.hunters_experience.two_stacks.attack_additive_damage"
-        ],
-        element: "dendro",
-        expectedTriggerProbability: 1,
-        kind: "additional_damage_event",
-        reactionPolicy: "none",
-        scalingStat: "attack",
-        talentSlot: "skill"
-      }
-    }
+    ...kinichConstellationProjection.actionEffects
   ],
+  constellations: kinichConstellations,
   characterId: "Kinich",
   metrics: [
     {
@@ -225,7 +183,7 @@ export const kinichCombatCoverage: CharacterCombatCoverage = {
       characterId: "Kinich",
       id: "kinich.skill.scalespiker_cannon.single_hit",
       kind: "damage",
-      label: "悬猎·游骋高狩 / 迴猎贯鳞炮单次命中（满夜魂值，无反应）",
+      label: "悬猎·游骋高狩 / 本轮首发迴猎贯鳞炮（C6含一次弹跳，无反应）",
       sourceActionId: "kinich.skill.scalespiker_cannon.single_hit",
       status: "verified",
       target: "enemy"
@@ -235,18 +193,15 @@ export const kinichCombatCoverage: CharacterCombatCoverage = {
       characterId: "Kinich",
       id: "kinich.burst.hail_to_the_almighty_dragonlord.dragonlord_breath.single_tick",
       kind: "damage",
-      label: "向伟大圣龙致意 / 龙息单次命中（无反应）",
+      label: "向伟大圣龙致意 / 龙息单次命中（后台，无反应）",
       sourceActionId: "kinich.burst.hail_to_the_almighty_dragonlord.dragonlord_breath.single_tick",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "One full-Nightsoul Scalespiker Cannon hit and one Dragonlord Breath tick are selected metrics. Flame Spirit Pact adds 320% Attack per reachable Hunter's Experience stack, up to two stacks. C1 adds 100% Crit DMG to the Cannon and C2 resistance reduction remains an explicit post-hit snapshot. At C6, the Cannon automatically appends its 700% Attack Dendro bounce. Both real hits receive the qualified one- or two-stack Hunter's Experience coefficient as same-hit scaling terms, and the bounce explicitly inherits C1 Crit DMG. The trace lists these terms inside each hit, not as extra hits. Neither metric presets Burning, Spread, or another reaction; Nightsoul generation, firing sequences, timing, and rotation remain unmodeled.",
+    "本轮首发贯鳞炮为本人前台战技伤害，龙息为后台单跳爆发伤害。A4按队伍可达夜魂迸发准备一或两层猎人心得，每层加入320%最终攻击的同段基础项；C1炮击暴伤100%，C2首炮普通增伤100%并默认此前环绕射击已命中、敌人草抗降低30%。减抗窗口退场保留，全队前后台可用；C4爆发增伤70%。C6在本次炮击后合计一次700%攻击弹跳，继承适用C1/C2/A4，分别计算每段而非按最终伤害比例相乘。C3/C5累计提高E/Q等级；不将回能、移速、范围或射击频率转成单次伤害，不模拟循环。",
   label: kinichDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kinichConstellationProjection.talentLevelConstellationBonuses
 }

@@ -3,7 +3,7 @@ import {
   calculateDirectSpecialReactionDamage,
   evaluateExpectedDamage,
   evaluateRotation, type DamageAction, type ExpectedDamageResult,
-  type Modifier, type RotationResult
+  type Modifier, type RotationDamageEvent, type RotationInput, type RotationResult
 } from "@gscombat/calculator"
 import type {
   CombatActionMetadata
@@ -11,19 +11,23 @@ import type {
 import { listCombatActionEffects } from "@gscombat/content"
 
 import {
-  resolveAdditionalDamageEventEffects, resolveCombatActionEffects, type AppliedCombatActionEffect, type ResolvedCombatActionEffects
+  resolveAdditionalDamageEventEffects, resolveCombatActionEffects, type AppliedCombatActionEffect,
+  type ResolvedAdditionalDamageEvent, type ResolvedCombatActionEffects
 } from "../effects/action-effects.js"
+import {
+  resolveAdditionalDamageEventTriggerProbability,
+  resolveExpectedAdditionalDamageEventCoefficient
+} from "../effects/value-resolution.js"
 import { getBuffTotal, resolvePartyElements } from "./context.js"
 import { resolveBuildElement } from "../core/build-variant.js"
-import {
-  resolveDeclaredActionTalentLevelConstellationBonuses
-} from "./declared-action.js"
+import { resolveActionTalentLevelBonuses } from "../core/talent-levels.js"
 import { resolveActionScenarioParameters } from "./scenario-parameters.js"
 
 export { getScenarioParameterMinimumSourceConstellation, resolveActionScenarioParameters } from "./scenario-parameters.js"
 
 import type {
   DeclaredDirectScenarioEvaluation,
+  DeclaredDamageTimeline,
   PreparedDeclaredDirectScenarioInput as DeclaredDirectScenarioInput, ResolvedDeclaredScenarioStats
 } from "./types.js"
 
@@ -40,10 +44,12 @@ export type {
 } from "./types.js"
 
 import { resolveFieldContext } from "../core/field-presence.js"
-import type { ResolveCombatActionEffectsInput } from "../effects/types.js"
+import type { ConstellationObserver } from "../core/constellation-observation.js"
+import type { ResolveCombatActionEffectsInput, ResolvedBaseDamageFlatHitQuota } from "../effects/types.js"
 import * as shared from "./shared.js"
 import { transformSpecialCriticalStats } from "./critical-stats.js"
 import { consumeSpecialReactionFlatAdditions } from "./special-reaction-charges.js"
+import { applyBaseDamageFlatHitQuotas, originalBaseDamageQuotaEventId } from "./base-damage-charges.js"
 const consumingEffectIds = new Set(listCombatActionEffects().filter((effect) => effect.hitConsumption).map((effect) => effect.id))
 
 /** A grouped hit count has no spacing evidence: consume once, without inventing cooldown resets. */
@@ -80,16 +86,19 @@ export function evaluateDeclaredDirectScenarioAction(
     moonsignLevel = "none"
   } = input
   const fieldContext = input.fieldContext ?? resolveFieldContext(action, build, teammates)
+  const talentTeam = { builds: [build, ...teammates], gameData, constellationObserver: input.constellationObserver }
   shared.assertDeclaredDirectAction(action)
   if (shared.hasDeclaredMixedSpecialReactionEvents(action)) return evaluateDeclaredMixedSpecialReactionScenarioAction(input)
   const talent = shared.getDamageTalentSlot(action)
   const resolvedActionParameters = new Map(
-    resolveActionScenarioParameters(action, actionParameters, build.constellation)
+    resolveActionScenarioParameters(action, actionParameters, build.constellation,
+      { build, teammates, fieldContext, activeEffectIds, gameData, enemyCount }, input.constellationObserver)
   )
   let parts = action.damageParts.map((part) =>
-    shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters)
+    shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters, talentTeam)
   )
-  let timeline = shared.resolveDeclaredTimeline(action, build, gameData, parts, resolvedActionParameters)
+  let timeline = shared.resolveDeclaredTimeline(action, build, gameData, parts, resolvedActionParameters,
+    { fieldContext, teammates, activeEffectIds, enemyCount })
   const effectiveElements = shared.resolveDeclaredActionEffectElements(
     action,
     build.buildId,
@@ -102,13 +111,16 @@ export function evaluateDeclaredDirectScenarioAction(
     primaryElement,
     primarySameElementTeammateCount,
     resolvedActiveEffectIds,
+    sourceAttackAfterShareByBuildId,
     sourceFinalAttackByBuildId,
     sourceFinalDefenseByBuildId,
     sourceFinalElementalMasteryByBuildId,
     sourceElementalMasteryBeforeShareByBuildId,
     sourceFinalHpByBuildId,
+    sourcePanelCritRateByBuildId,
     teamUniqueElementCount
   } = shared.resolveScenarioActionEffectContext({
+    constellationObserver: input.constellationObserver,
     ...(input.preparation ? { preparation: input.preparation } : {}),
     action,
     fieldContext,
@@ -136,6 +148,8 @@ export function evaluateDeclaredDirectScenarioAction(
     rotationElementOverrides
   )
   const actionEffectInput = {
+    constellationObserver: input.constellationObserver,
+    resolvedActionParameters,
     targetFrozen: input.targetFrozen ?? false,
     action,
     fieldContext,
@@ -150,8 +164,10 @@ export function evaluateDeclaredDirectScenarioAction(
     primary: build,
     ...(primaryElement === null ? {} : { primaryElement }),
     sourceFinalDefenseByBuildId,
+    sourceAttackAfterShareByBuildId,
     sourceFinalAttackByBuildId,
     sourceFinalHpByBuildId,
+    sourcePanelCritRateByBuildId,
     sourceFinalElementalMasteryByBuildId,
     sourceElementalMasteryBeforeShareByBuildId,
     ...(primaryDifferentElementTeammateCount === null ? {} : { primaryDifferentElementTeammateCount }),
@@ -163,9 +179,12 @@ export function evaluateDeclaredDirectScenarioAction(
   const actionEffects = resolveCombatActionEffects(actionEffectInput)
   shared.applyActionParameterEffects(action, resolvedActionParameters, actionEffects.appliedEffects)
   parts = action.damageParts.map((part) =>
-    shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters)
+    shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters, talentTeam, input.constellationObserver)
   )
-  timeline = shared.resolveDeclaredTimeline(action, build, gameData, parts, resolvedActionParameters)
+  timeline = shared.resolveDeclaredTimeline(action, build, gameData, parts, resolvedActionParameters,
+    { fieldContext, teammates, activeEffectIds: resolvedActiveEffectIds, enemyCount,
+      constellationObserver: input.constellationObserver,
+      qualifiedSourceEffectIds: new Set(actionEffects.appliedEffects.filter(effect => effect.sourceId === build.buildId).map(effect => effect.id)) })
   const effectiveDefenseReduction = enemy.defenseReduction + actionEffects.enemyDefenseReduction
   const stats = shared.resolveStats(
     build,
@@ -174,7 +193,9 @@ export function evaluateDeclaredDirectScenarioAction(
     buffs,
     artifactStatDeltas,
     resolvedActionParameters,
-    actionEffects
+    actionEffects,
+    input.preparation,
+    talentTeam
   )
   const multiScalingPart = parts.find(shared.hasResolvedMultipleScalingTerms)
   const additiveReaction = shared.resolveAdditiveReactionWithActionEffects(
@@ -201,8 +222,8 @@ export function evaluateDeclaredDirectScenarioAction(
     ...(multiScalingPart ? { scalingTerms: multiScalingPart.terms } : {}),
     talentMultiplier
   }
-  const constellationTalentBonuses = resolveDeclaredActionTalentLevelConstellationBonuses(action, build)
-  const appliedEffects: readonly AppliedCombatActionEffect[] = [
+  const constellationTalentBonuses = resolveActionTalentLevelBonuses(action, build, talentTeam)
+  const appliedEffects: readonly AppliedCombatActionEffect[] = shared.deduplicateAppliedEffects([
     ...shared.materializeDeferredStatEffects(
       actionEffects.appliedEffects,
       stats.rotation.hp,
@@ -211,11 +232,11 @@ export function evaluateDeclaredDirectScenarioAction(
     ...constellationTalentBonuses.map((bonus) => ({
       id: bonus.id,
       label: bonus.label,
-      sourceId: build.buildId,
+      sourceId: bonus.sourceBuildId,
       target: "talentLevel" as const,
       value: bonus.value
     }))
-  ]
+  ])
   const actionModifiers: Modifier[] = [
     ...actionEffects.appliedEffects
       .filter((effect) => effect.target === "baseDamageFlat")
@@ -242,11 +263,19 @@ export function evaluateDeclaredDirectScenarioAction(
         value: effect.value
       }))
   ]
+  const summaryCoefficientMultiplier = timeline.events.length === 1
+    ? shared.resolveEventCoefficientMultiplierForStats(timeline.events[0]!, stats.rotation) : 1
+  const summaryTalentMultiplier = talentMultiplier === null ? null : talentMultiplier * summaryCoefficientMultiplier
+  const summaryScalingPart: typeof multiScalingPart = !multiScalingPart || summaryCoefficientMultiplier === 1
+    ? multiScalingPart : { ...multiScalingPart, terms: [
+      { ...multiScalingPart.terms[0], coefficient: multiScalingPart.terms[0].coefficient * summaryCoefficientMultiplier },
+      ...multiScalingPart.terms.slice(1).map(term => ({ ...term, coefficient: term.coefficient * summaryCoefficientMultiplier }))
+    ] }
   const directDamageScalingTerms = shared.createDirectDamageScalingTerms(
     action.id,
     legacyScalingStat,
-    talentMultiplier,
-    multiScalingPart,
+    summaryTalentMultiplier,
+    summaryScalingPart,
     matchedActionDamageScalingTerms
   )
   const damageAction: DamageAction = directDamageScalingTerms
@@ -266,7 +295,7 @@ export function evaluateDeclaredDirectScenarioAction(
         ...(additiveReaction ? { additiveReaction } : {}),
         ...(amplifyingReaction ? { amplifyingReaction } : {}),
         canCrit: true,
-        multiplier: talentMultiplier ?? 0,
+        multiplier: summaryTalentMultiplier ?? 0,
         scalingStat: shared.requireLegacyScalingStat(action.id, legacyScalingStat),
         tags: {
           actionId: action.id,
@@ -299,16 +328,18 @@ export function evaluateDeclaredDirectScenarioAction(
   const hasConsumingEffects = actionEffects.appliedEffects.some((effect) => consumingEffectIds.has(effect.id)) ||
     actionEffects.matchedActionAdditiveDamageTerms.some((effect) => consumingEffectIds.has(effect.id))
   const eventStatContributions: Record<string, typeof stats.scenario.statContributions> = {}
+  const hitQuotasByEventId = new Map<string, readonly ResolvedBaseDamageFlatHitQuota[]>()
   const declaredEventAppliedEffects: AppliedCombatActionEffect[] = []
   const candidateTimelineEventIds = timeline.events.map((event) => event.id)
   const declaredRotationEvents = expandConsumableHitGroups(timeline.events, hasConsumingEffects).map(({ event, originalId, hitIndex, eventIndex }) => {
     const hasArrowParts = (action.aimedArrowDamagePartIds?.length ?? 0) > 0
     const isArrow = event.part !== undefined && action.aimedArrowDamagePartIds?.includes(event.part.id)
-    const eventEffects = (hasArrowParts || hasConsumingEffects) && event.part ? resolveCombatActionEffects({ ...actionEffectInput,
+    const eventEffects = (hasArrowParts || action.plungeImpactDamagePartIds?.length || hasConsumingEffects) && event.part ? resolveCombatActionEffects({ ...actionEffectInput,
       candidateEventId: originalId, candidateDamagePartId: event.part.id,
       candidateEventIndex: eventIndex, candidateHitIndex: hitIndex, candidateTimelineEventIds }) : actionEffects
     const eventStats = eventEffects === actionEffects ? stats : shared.resolveStats(build, action, gameData,
-      buffs, artifactStatDeltas, resolvedActionParameters, eventEffects)
+      buffs, artifactStatDeltas, resolvedActionParameters, eventEffects, input.preparation, talentTeam)
+    const eventFinalCritRate = isArrow && fieldContext.arrowHitsWeakPoint ? 1 : eventStats.rotation.critRate
     const materialized = shared.materializeDeferredStatEffects(eventEffects.appliedEffects,
       eventStats.rotation.hp, eventStats.elementalMasteryForAttackConversion)
     declaredEventAppliedEffects.push(...materialized)
@@ -319,26 +350,51 @@ export function evaluateDeclaredDirectScenarioAction(
       legacyScalingStat,
       shared.resolveMatchedActionDamageScalingTerms(eventEffects, resolvedActionParameters),
       eventEffects.baseDamageFlat,
-      { ...eventStats.rotation, ...(isArrow && fieldContext.arrowHitsWeakPoint ? { critRate: 1 } : {}) },
+      { ...eventStats.rotation, critRate: eventFinalCritRate },
       event,
       eventEffects.enemyResistanceReduction + getBuffTotal(buffs, "enemy_resistance_reduction"),
       eventEffects.enemyDefenseIgnore,
       eventEffects.amplifyingReactionBonus
     )
     eventStatContributions[resolvedEvent.id] = eventStats.scenario.statContributions
+    if (eventEffects.baseDamageFlatHitQuotas?.length) {
+      hitQuotasByEventId.set(resolvedEvent.id, eventEffects.baseDamageFlatHitQuotas)
+    }
     return { ...resolvedEvent, appliedEffectIds: materialized.map((effect) => effect.id) }
   })
-  const additionalDamageEventTime = timeline.events[0]?.time ?? 0
-  const additionalDamageEventSnapshotTime = timeline.events[0]?.statSnapshotTime ?? 0
+  const rotationInput = {
+    ...(input.transformCriticalStats ? { transformCriticalStats: input.transformCriticalStats } : {}),
+    duration: timeline.duration,
+    enemy: { defenseReduction: effectiveDefenseReduction, level: enemy.level, resistance: enemy.resistance },
+    ...(rotationEffects ? { effects: rotationEffects } : {}),
+    ...(rotationElementOverrides ? { elementOverrides: rotationElementOverrides } : {}),
+    ...(rotationAuras ? { sustainedAuras: rotationAuras } : {})
+  }
+  const parentContext = prepareAdditionalDamageEventParents(
+    action.id, actionEffects.additionalDamageEvents, timeline, declaredRotationEvents, rotationInput
+  )
   const additionalDamageEventAppliedEffects: AppliedCombatActionEffect[] = []
-  const additionalDamageRotationEvents = actionEffects.additionalDamageEvents.map((event) => {
+  const resolvedAdditionalDamageEventsById = new Map<string, ResolvedAdditionalDamageEvent>()
+  const triggerWasRejected = timeline.events.length === 0 &&
+    action.timeline?.damageEvents.some((event) => event.triggerCapability !== undefined || event.sourceOnFieldHpRequirement !== undefined ||
+      event.minimumSourceAscension !== undefined || event.maximumSourceAscension !== undefined || event.minimumMoonsignLevel !== undefined ||
+      event.requiredActiveEffectIds !== undefined)
+  const additionalDamageRotationEvents = (triggerWasRejected ? [] : actionEffects.additionalDamageEvents)
+    .filter((event) => !event.expectedTriggerProbabilitySource ||
+      parentContext.finalCritRates.has(event.expectedTriggerProbabilitySource.triggeringEventId)).map((event) => {
+    const parent = event.expectedTriggerProbabilitySource
+      ? timeline.events.find((candidate) => candidate.id === event.expectedTriggerProbabilitySource?.triggeringEventId)
+      : timeline.events[0]
+    const resolvedEvent = resolveAdditionalDamageEventTriggerProbability(event, parentContext.finalCritRates)
+    resolvedAdditionalDamageEventsById.set(resolvedEvent.id, resolvedEvent)
     const additionalDamageEventEffects = resolveAdditionalDamageEventEffects({
+      resolvedActionParameters,
     targetFrozen: input.targetFrozen ?? false,
       action,
       fieldContext,
       activeEffectIds: resolvedActiveEffectIds,
       ...(activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds }),
-      additionalDamageEvent: event,
+      additionalDamageEvent: resolvedEvent,
       baseEnergyRecharge: baseStats.scenario.energyRecharge,
     enemyCount,
     gameData,
@@ -346,8 +402,10 @@ export function evaluateDeclaredDirectScenarioAction(
     primary: build,
       ...(primaryElement === null ? {} : { primaryElement }),
       sourceFinalDefenseByBuildId,
+      sourceAttackAfterShareByBuildId,
       sourceFinalAttackByBuildId,
       sourceFinalHpByBuildId,
+      sourcePanelCritRateByBuildId,
       sourceFinalElementalMasteryByBuildId,
       sourceElementalMasteryBeforeShareByBuildId,
       ...(primaryDifferentElementTeammateCount === null ? {} : { primaryDifferentElementTeammateCount }),
@@ -363,7 +421,9 @@ export function evaluateDeclaredDirectScenarioAction(
       buffs,
       artifactStatDeltas,
       resolvedActionParameters,
-      additionalDamageEventEffects
+      additionalDamageEventEffects,
+      input.preparation,
+      talentTeam
     )
     const eventAppliedEffects = shared.materializeDeferredStatEffects(
       additionalDamageEventEffects.appliedEffects,
@@ -371,46 +431,139 @@ export function evaluateDeclaredDirectScenarioAction(
       additionalDamageEventStats.elementalMasteryForAttackConversion
     )
     additionalDamageEventAppliedEffects.push(...eventAppliedEffects)
-    return shared.createAdditionalDamageRotationEvent(
+    const additionalRotationEvent = shared.createAdditionalDamageRotationEvent(
       action.id,
       build.buildId,
       additionalDamageEventStats.additionalDamageEventRotation,
-      event,
+      resolvedEvent,
       eventAppliedEffects,
-      additionalDamageEventTime,
-      additionalDamageEventSnapshotTime,
+      parent?.time ?? 0,
+      (event.expectedTriggerProbabilitySource ? parent?.time : parent?.statSnapshotTime) ?? 0,
       additionalDamageEventEffects.enemyResistanceReduction + getBuffTotal(buffs, "enemy_resistance_reduction"),
       additionalDamageEventEffects.enemyDefenseIgnore,
       additionalDamageEventEffects.baseDamageFlat,
       shared.resolveMatchedActionDamageScalingTerms(additionalDamageEventEffects, resolvedActionParameters)
     )
+    if (additionalDamageEventEffects.baseDamageFlatHitQuotas?.length) {
+      hitQuotasByEventId.set(additionalRotationEvent.id, additionalDamageEventEffects.baseDamageFlatHitQuotas)
+    }
+    eventStatContributions[additionalRotationEvent.id] = additionalDamageEventStats.scenario.statContributions
+    return additionalRotationEvent
   })
-  const rotation = evaluateRotation({
-    ...(input.transformCriticalStats ? { transformCriticalStats: input.transformCriticalStats } : {}),
-    duration: timeline.duration,
-    enemy: {
-      defenseReduction: effectiveDefenseReduction,
-      level: enemy.level,
-      resistance: enemy.resistance
-    },
-    ...(rotationEffects ? { effects: rotationEffects } : {}),
-    ...(rotationElementOverrides ? { elementOverrides: rotationElementOverrides } : {}),
-    ...(rotationAuras ? { sustainedAuras: rotationAuras } : {}),
-    events: [...declaredRotationEvents, ...additionalDamageRotationEvents].sort((left, right) => left.time - right.time)
-  })
+  const rotation = evaluateRotationWithPreparedParents(
+    rotationInput, declaredRotationEvents, additionalDamageRotationEvents, parentContext.rotation,
+    hitQuotasByEventId, eventStatContributions, input.constellationObserver
+  )
+  if (input.constellationObserver) for (const event of timeline.events) {
+    input.constellationObserver.event(build.buildId, action.id, event.id, "applied",
+      "本段已进入正式主结果结算；包含其适用的命中数与触发概率，不代表伤害必然大于0。")
+    if (event.part) input.constellationObserver.damagePart(build.buildId, action.id, event.part.id)
+    if (event.hitCount > 0 && !("expectedTriggerProbability" in event && event.expectedTriggerProbability === 0)) {
+      input.constellationObserver.damageConsumption?.(build.buildId, action.id, event.id, event.part?.id)
+    }
+  }
+  const hasTriggerQualification = action.timeline?.damageEvents.some((event) =>
+    event.triggerCapability !== undefined || event.sourceOnFieldHpRequirement !== undefined ||
+    event.minimumSourceAscension !== undefined || event.maximumSourceAscension !== undefined || event.minimumMoonsignLevel !== undefined ||
+    event.requiredActiveEffectIds !== undefined)
+  const usesEventSummary = hasTriggerQualification || (multiScalingPart !== undefined && parts.length > 1) || action.timeline?.damageEvents.some(event =>
+    event.minimumSourceConstellation !== undefined || event.maximumSourceConstellation !== undefined)
   return {
-    appliedEffects: shared.deduplicateAppliedEffects([...appliedEffects, ...declaredEventAppliedEffects, ...additionalDamageEventAppliedEffects]),
+    appliedEffects: shared.deduplicateAppliedEffects([
+      ...materializeAdditionalDamageEventAppliedEffects(appliedEffects, resolvedAdditionalDamageEventsById),
+      ...materializeAdditionalDamageEventAppliedEffects(
+        declaredEventAppliedEffects,
+        resolvedAdditionalDamageEventsById
+      ),
+      ...additionalDamageEventAppliedEffects
+    ]),
     eventStatContributions,
     parts,
-    result: action.aimedArrowDamagePartIds?.length || hasConsumingEffects ? {
+    result: usesEventSummary || action.aimedArrowDamagePartIds?.length || hasConsumingEffects || hitQuotasByEventId.size > 0 || timeline.events.length === 0 ? {
       ...result,
+      // Gates and multiple scaling parts invalidate the static first-part formula.
+      ...(usesEventSummary || hitQuotasByEventId.size > 0 || timeline.events.length === 0 ? { trace: [] } : {}),
       expectedDamage: rotation.dpr,
       nonCritDamage: rotation.events.reduce((total, event) => total + event.nonCritDamage, 0),
       critDamage: rotation.events.reduce((total, event) => total + event.critDamage, 0)
     } : result,
     rotation,
-    stats: scenarioStats
+    stats: hasTriggerQualification ? { ...scenarioStats,
+      talentMultiplier: multiScalingPart ? null : timeline.events.reduce((total, event) =>
+        total + (event.part?.coefficient ?? 0) * shared.resolveEventCoefficientMultiplierForStats(event, stats.rotation) * event.hitCount, 0)
+    } : scenarioStats
   }
+}
+
+/** Reads actual parent CR after all window effects/transforms; a filtered parent cannot trigger an extra hit. */
+function prepareAdditionalDamageEventParents(
+  actionId: string,
+  additionalEvents: readonly ResolvedAdditionalDamageEvent[],
+  timeline: DeclaredDamageTimeline,
+  declaredEvents: readonly RotationDamageEvent[],
+  input: Omit<RotationInput, "events">
+): { rotation?: RotationResult; finalCritRates: ReadonlyMap<string, number> } {
+  const parentIds = new Set(additionalEvents.flatMap((event) =>
+    event.expectedTriggerProbabilitySource ? [event.expectedTriggerProbabilitySource.triggeringEventId] : []))
+  const finalCritRates = new Map<string, number>()
+  if (parentIds.size === 0) return { finalCritRates }
+  const rotation = evaluateRotation({ ...input, events: declaredEvents })
+  const resultsById = new Map(rotation.events.map((event) => [event.id, event]))
+  for (const parent of timeline.events.filter((event) => parentIds.has(event.id))) {
+    if (!shared.isDeclaredDamagePartTimelineEvent(parent) || parent.specialReaction !== undefined ||
+        parent.hitCount !== 1 || (parent.expectedTriggerProbability ?? 1) !== 1) {
+      throw new Error(`Final-Crit trigger ${parent.id} requires an ordinary deterministic single-hit parent`)
+    }
+    const result = resultsById.get(`${actionId}.${parent.id}`)
+    const crit = result?.trace.find((entry) => entry.kind === "expected_crit")
+    if (crit?.kind !== "expected_crit" || !Number.isFinite(crit.critRate)) {
+      throw new Error(`Final-Crit trigger ${parent.id} requires the evaluated parent's Crit Rate`)
+    }
+    finalCritRates.set(parent.id, crit.critRate)
+  }
+  return { rotation, finalCritRates }
+}
+
+/** Reuses evaluated parents; reaction-free additions cannot change their aura or ICD state. */
+function evaluateRotationWithPreparedParents(
+  input: Omit<RotationInput, "events">,
+  declaredEvents: readonly RotationDamageEvent[],
+  additionalEvents: readonly RotationDamageEvent[],
+  prepared?: RotationResult,
+  hitQuotasByEventId?: ReadonlyMap<string, readonly ResolvedBaseDamageFlatHitQuota[]>,
+  eventStatContributions?: Record<string, ResolvedDeclaredScenarioStats["statContributions"]>,
+  constellationObserver?: Pick<ConstellationObserver, "hitQuotaExemption">
+): RotationResult {
+  const byTime = (left: { time: number }, right: { time: number }) => left.time - right.time
+  if (hitQuotasByEventId?.size) {
+    const events = applyBaseDamageFlatHitQuotas([...declaredEvents, ...additionalEvents], hitQuotasByEventId, constellationObserver)
+    if (eventStatContributions) for (const event of events) {
+      const originalId = originalBaseDamageQuotaEventId(event.id)
+      const contributions = eventStatContributions[originalId]
+      if (originalId !== event.id && contributions) eventStatContributions[event.id] = contributions
+    }
+    // Parent preflight only supplies trigger CR; final ordinary hits must share one merged quota allocation.
+    return evaluateRotation({ ...input, events })
+  }
+  if (!prepared) return evaluateRotation({ ...input, events: [...declaredEvents, ...additionalEvents].sort(byTime) })
+  if (additionalEvents.length === 0) return prepared
+  const additional = evaluateRotation({ ...input, events: [...additionalEvents].sort(byTime) })
+  const events = [...prepared.events, ...additional.events].sort(byTime)
+  const dpr = events.reduce((total, event) => total + event.expectedDamage, 0)
+  return { duration: input.duration, dpr, dps: dpr / input.duration, events }
+}
+
+function materializeAdditionalDamageEventAppliedEffects(
+  effects: readonly AppliedCombatActionEffect[],
+  eventsById: ReadonlyMap<string, ResolvedAdditionalDamageEvent>
+): readonly AppliedCombatActionEffect[] {
+  return effects.flatMap((effect) => {
+    if (effect.target !== "additionalDamageEvent") return effect
+    const event = eventsById.get(effect.id)
+    return event === undefined
+      ? []
+      : { ...effect, value: resolveExpectedAdditionalDamageEventCoefficient(event, effect.id) }
+  })
 }
 
 /**
@@ -438,15 +591,18 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
     moonsignLevel = "none"
   } = input
   const fieldContext = input.fieldContext ?? resolveFieldContext(action, build, teammates)
+  const talentTeam = { builds: [build, ...teammates], gameData, constellationObserver: input.constellationObserver }
   shared.assertDeclaredDirectAction(action)
   shared.getDamageTalentSlot(action)
   const resolvedActionParameters = new Map(
-    resolveActionScenarioParameters(action, actionParameters, build.constellation)
+    resolveActionScenarioParameters(action, actionParameters, build.constellation,
+      { build, teammates, fieldContext, activeEffectIds, gameData, enemyCount }, input.constellationObserver)
   )
   let parts = action.damageParts.map((part) =>
-    shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters)
+    shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters, talentTeam)
   )
-  let timeline = shared.resolveDeclaredTimeline(action, build, gameData, parts, resolvedActionParameters)
+  let timeline = shared.resolveDeclaredTimeline(action, build, gameData, parts, resolvedActionParameters,
+    { fieldContext, teammates, activeEffectIds, enemyCount })
   let damagePartEvents = timeline.events.filter(shared.isDeclaredDamagePartTimelineEvent)
   let ordinaryEvents = damagePartEvents.filter((event) => event.specialReaction === undefined)
   let specialEvents = timeline.events.filter(shared.isDeclaredSpecialReactionTimelineEvent)
@@ -464,13 +620,16 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
     primaryElement,
     primarySameElementTeammateCount,
     resolvedActiveEffectIds,
+    sourceAttackAfterShareByBuildId,
     sourceFinalAttackByBuildId,
     sourceFinalDefenseByBuildId,
     sourceFinalElementalMasteryByBuildId,
     sourceElementalMasteryBeforeShareByBuildId,
     sourceFinalHpByBuildId,
+    sourcePanelCritRateByBuildId,
     teamUniqueElementCount
   } = shared.resolveScenarioActionEffectContext({
+    constellationObserver: input.constellationObserver,
     ...(input.preparation ? { preparation: input.preparation } : {}),
     action,
     fieldContext,
@@ -498,6 +657,8 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
     rotationElementOverrides
   )
   const actionEffectContext = {
+    constellationObserver: input.constellationObserver,
+    resolvedActionParameters,
     action,
     fieldContext,
     activeEffectIds: resolvedActiveEffectIds,
@@ -511,8 +672,10 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
     primary: build,
     ...(primaryElement === null ? {} : { primaryElement }),
     sourceFinalDefenseByBuildId,
+    sourceAttackAfterShareByBuildId,
     sourceFinalAttackByBuildId,
     sourceFinalHpByBuildId,
+    sourcePanelCritRateByBuildId,
     sourceFinalElementalMasteryByBuildId,
     sourceElementalMasteryBeforeShareByBuildId,
     ...(primaryDifferentElementTeammateCount === null ? {} : { primaryDifferentElementTeammateCount }),
@@ -530,11 +693,16 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
   const parameterEffects = resolveCombatActionEffects({
     targetFrozen: input.targetFrozen ?? false,
     ...actionEffectContext,
+    constellationObserver: undefined,
     candidateSpecialReactionKinds: specialReactionKinds
   })
   shared.applyActionParameterEffects(action, resolvedActionParameters, parameterEffects.appliedEffects)
-  parts = action.damageParts.map((part) => shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters))
-  timeline = shared.resolveDeclaredTimeline(action, build, gameData, parts, resolvedActionParameters)
+  parts = action.damageParts.map((part) => shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters,
+    talentTeam, input.constellationObserver))
+  timeline = shared.resolveDeclaredTimeline(action, build, gameData, parts, resolvedActionParameters,
+    { fieldContext, teammates, activeEffectIds: resolvedActiveEffectIds, enemyCount,
+      constellationObserver: input.constellationObserver,
+      qualifiedSourceEffectIds: new Set(parameterEffects.appliedEffects.filter(effect => effect.sourceId === build.buildId).map(effect => effect.id)) })
   damagePartEvents = timeline.events.filter(shared.isDeclaredDamagePartTimelineEvent)
   ordinaryEvents = damagePartEvents.filter((event) => event.specialReaction === undefined)
   specialEvents = timeline.events.filter(shared.isDeclaredSpecialReactionTimelineEvent)
@@ -543,6 +711,7 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
   const ordinaryActionEffects = resolveCombatActionEffects({
     targetFrozen: input.targetFrozen ?? false,
     ...actionEffectContext,
+    constellationObserver: ordinaryEvents.length ? input.constellationObserver : undefined,
     candidateSpecialReactionKinds: [],
     effectiveElements: shared.resolveDeclaredActionEffectElements(
       action,
@@ -558,7 +727,9 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
     buffs,
     artifactStatDeltas,
     resolvedActionParameters,
-    ordinaryActionEffects
+    ordinaryActionEffects,
+    input.preparation,
+    talentTeam
   )
   const ordinaryPartIds = new Set(ordinaryEvents.map((event) => event.part.id))
   const ordinaryParts = parts.filter((part) => ordinaryPartIds.has(part.id))
@@ -591,16 +762,18 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
   const hasConsumingEffects = ordinaryActionEffects.appliedEffects.some((effect) => consumingEffectIds.has(effect.id)) ||
     ordinaryActionEffects.matchedActionAdditiveDamageTerms.some((effect) => consumingEffectIds.has(effect.id))
   const eventStatContributions: Record<string, typeof ordinaryStats.scenario.statContributions> = {}
+  const hitQuotasByEventId = new Map<string, readonly ResolvedBaseDamageFlatHitQuota[]>()
   const ordinaryEventAppliedEffects: AppliedCombatActionEffect[] = []
   const candidateTimelineEventIds = ordinaryEvents.map((event) => event.id)
   const declaredRotationEvents = expandConsumableHitGroups(ordinaryEvents, hasConsumingEffects).map(({ event, originalId, hitIndex, eventIndex }) => {
     const isArrow = action.aimedArrowDamagePartIds?.includes(event.part.id)
-    const eventEffects = hasConsumingEffects || action.aimedArrowDamagePartIds?.length
+    const eventEffects = hasConsumingEffects || action.aimedArrowDamagePartIds?.length || action.plungeImpactDamagePartIds?.length
       ? resolveCombatActionEffects({ ...actionEffectContext, candidateSpecialReactionKinds: [],
           candidateEventId: originalId, candidateDamagePartId: event.part.id,
           candidateEventIndex: eventIndex, candidateHitIndex: hitIndex, candidateTimelineEventIds }) : ordinaryActionEffects
     const eventStats = eventEffects === ordinaryActionEffects ? ordinaryStats : shared.resolveStats(
-      build, action, gameData, buffs, artifactStatDeltas, resolvedActionParameters, eventEffects)
+      build, action, gameData, buffs, artifactStatDeltas, resolvedActionParameters, eventEffects, input.preparation, talentTeam)
+    const eventFinalCritRate = isArrow && fieldContext.arrowHitsWeakPoint ? 1 : eventStats.rotation.critRate
     const materialized = shared.materializeDeferredStatEffects(eventEffects.appliedEffects,
       eventStats.rotation.hp, eventStats.elementalMasteryForAttackConversion)
     ordinaryEventAppliedEffects.push(...materialized)
@@ -611,25 +784,49 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       legacyScalingStat,
       shared.resolveMatchedActionDamageScalingTerms(eventEffects, resolvedActionParameters),
       eventEffects.baseDamageFlat,
-      { ...eventStats.rotation, ...(isArrow && fieldContext.arrowHitsWeakPoint ? { critRate: 1 } : {}) },
+      { ...eventStats.rotation, critRate: eventFinalCritRate },
       event,
       eventEffects.enemyResistanceReduction + getBuffTotal(buffs, "enemy_resistance_reduction"),
       eventEffects.enemyDefenseIgnore,
       eventEffects.amplifyingReactionBonus
     )
     eventStatContributions[resolvedEvent.id] = eventStats.scenario.statContributions
+    if (eventEffects.baseDamageFlatHitQuotas?.length) {
+      hitQuotasByEventId.set(resolvedEvent.id, eventEffects.baseDamageFlatHitQuotas)
+    }
     return { ...resolvedEvent, appliedEffectIds: materialized.map((effect) => effect.id) }
   })
-  const additionalDamageEventTime = ordinaryEvents[0]?.time ?? 0
-  const additionalDamageEventSnapshotTime = ordinaryEvents[0]?.statSnapshotTime ?? 0
+  const rotationInput = {
+    ...(input.transformCriticalStats ? { transformCriticalStats: input.transformCriticalStats } : {}),
+    duration: timeline.duration,
+    enemy: { defenseReduction: effectiveDefenseReduction, level: enemy.level, resistance: enemy.resistance },
+    ...(rotationEffects ? { effects: rotationEffects } : {}),
+    ...(rotationElementOverrides ? { elementOverrides: rotationElementOverrides } : {}),
+    ...(rotationAuras ? { sustainedAuras: rotationAuras } : {})
+  }
+  const parentContext = prepareAdditionalDamageEventParents(
+    action.id, ordinaryActionEffects.additionalDamageEvents, timeline, declaredRotationEvents, rotationInput
+  )
   const additionalDamageEventAppliedEffects: AppliedCombatActionEffect[] = []
-  const additionalDamageRotationEvents = ordinaryActionEffects.additionalDamageEvents.map((event) => {
+  const resolvedAdditionalDamageEventsById = new Map<string, ResolvedAdditionalDamageEvent>()
+  const triggerWasRejected = timeline.events.length === 0 &&
+    action.timeline?.damageEvents.some((event) => event.triggerCapability !== undefined || event.sourceOnFieldHpRequirement !== undefined ||
+      event.minimumSourceAscension !== undefined || event.maximumSourceAscension !== undefined || event.minimumMoonsignLevel !== undefined ||
+      event.requiredActiveEffectIds !== undefined)
+  const additionalDamageRotationEvents = (triggerWasRejected ? [] : ordinaryActionEffects.additionalDamageEvents)
+    .filter((event) => !event.expectedTriggerProbabilitySource ||
+      parentContext.finalCritRates.has(event.expectedTriggerProbabilitySource.triggeringEventId)).map((event) => {
+    const parent = event.expectedTriggerProbabilitySource
+      ? timeline.events.find((candidate) => candidate.id === event.expectedTriggerProbabilitySource?.triggeringEventId)
+      : ordinaryEvents[0]
+    const resolvedEvent = resolveAdditionalDamageEventTriggerProbability(event, parentContext.finalCritRates)
+    resolvedAdditionalDamageEventsById.set(resolvedEvent.id, resolvedEvent)
     const additionalDamageEventEffects = resolveAdditionalDamageEventEffects({
     targetFrozen: input.targetFrozen ?? false,
       ...actionEffectContext,
-      additionalDamageEvent: event,
+      additionalDamageEvent: resolvedEvent,
       candidateSpecialReactionKinds: [],
-      effectiveElements: [event.element]
+      effectiveElements: [resolvedEvent.element]
     })
     const additionalDamageEventStats = shared.resolveStats(
       build,
@@ -638,7 +835,9 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       buffs,
       artifactStatDeltas,
       resolvedActionParameters,
-      additionalDamageEventEffects
+      additionalDamageEventEffects,
+      input.preparation,
+      talentTeam
     )
     const eventAppliedEffects = shared.materializeDeferredStatEffects(
       additionalDamageEventEffects.appliedEffects,
@@ -646,35 +845,34 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       additionalDamageEventStats.elementalMasteryForAttackConversion
     )
     additionalDamageEventAppliedEffects.push(...eventAppliedEffects)
-    return shared.createAdditionalDamageRotationEvent(
+    const additionalRotationEvent = shared.createAdditionalDamageRotationEvent(
       action.id,
       build.buildId,
       additionalDamageEventStats.additionalDamageEventRotation,
-      event,
+      resolvedEvent,
       eventAppliedEffects,
-      additionalDamageEventTime,
-      additionalDamageEventSnapshotTime,
+      parent?.time ?? 0,
+      (event.expectedTriggerProbabilitySource ? parent?.time : parent?.statSnapshotTime) ?? 0,
       additionalDamageEventEffects.enemyResistanceReduction + getBuffTotal(buffs, "enemy_resistance_reduction"),
       additionalDamageEventEffects.enemyDefenseIgnore,
       additionalDamageEventEffects.baseDamageFlat,
       shared.resolveMatchedActionDamageScalingTerms(additionalDamageEventEffects, resolvedActionParameters)
     )
+    if (additionalDamageEventEffects.baseDamageFlatHitQuotas?.length) {
+      hitQuotasByEventId.set(additionalRotationEvent.id, additionalDamageEventEffects.baseDamageFlatHitQuotas)
+    }
+    eventStatContributions[additionalRotationEvent.id] = additionalDamageEventStats.scenario.statContributions
+    return additionalRotationEvent
   })
-  const ordinaryRotation = evaluateRotation({
-    ...(input.transformCriticalStats ? { transformCriticalStats: input.transformCriticalStats } : {}),
-    duration: timeline.duration,
-    enemy: {
-      defenseReduction: effectiveDefenseReduction,
-      level: enemy.level,
-      resistance: enemy.resistance
-    },
-    ...(rotationEffects ? { effects: rotationEffects } : {}),
-    ...(rotationElementOverrides ? { elementOverrides: rotationElementOverrides } : {}),
-    ...(rotationAuras ? { sustainedAuras: rotationAuras } : {}),
-    events: [...declaredRotationEvents, ...additionalDamageRotationEvents].sort((left, right) => left.time - right.time)
-  })
+  const ordinaryRotation = evaluateRotationWithPreparedParents(
+    rotationInput, declaredRotationEvents, additionalDamageRotationEvents, parentContext.rotation,
+    hitQuotasByEventId, eventStatContributions, input.constellationObserver
+  )
   const specialEffectsByEventId = new Map<string, ResolvedCombatActionEffects>()
   const specialStatsByEventId = new Map<string, ReturnType<typeof shared.resolveStats>>()
+  // Damage identity is separate from the already resolved talent parameters and real field context.
+  const { attackKind: _parentAttackKind, ...independentActionBase } = action
+  const independentAction: CombatActionMetadata = { ...independentActionBase, talentSlot: "passive" }
   const resolveSpecialEffects = (
     event: (typeof specialEvents)[number]
   ) => {
@@ -685,6 +883,7 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       ...actionEffectContext,
       candidateEventId: event.id,
       candidateSpecialReactionKinds: [event.specialReaction.kind],
+      action: event.damageCategory === "independent" ? independentAction : action,
       effectiveElements: [action.element]
     })
     specialEffectsByEventId.set(event.id, effects)
@@ -700,7 +899,9 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       buffs,
       artifactStatDeltas,
       resolvedActionParameters,
-      resolveSpecialEffects(event)
+      resolveSpecialEffects(event),
+      input.preparation,
+      talentTeam
     )
     specialStatsByEventId.set(event.id, stats)
     return stats
@@ -723,7 +924,7 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       action,
       event.part,
       stats.rotation,
-      event.coefficientMultiplier
+      shared.resolveEventCoefficientMultiplierForStats(event, stats.rotation)
     )
     const baseDamage = baseDamageTerms.reduce((total, term) => total + term.coefficient * term.value, 0)
     const result = calculateDirectSpecialReactionDamage(
@@ -744,7 +945,7 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       effects.appliedEffects,
       stats.rotation.hp,
       stats.elementalMasteryForAttackConversion
-    ).filter(shared.isSpecialReactionStatEffect)
+    ).filter(effect => shared.isSpecialReactionStatEffect(effect, build.buildId, input.constellationObserver))
     return { appliedEffects, event, result, scenarioStats }
   }))
   const party = [build, ...teammates]
@@ -771,6 +972,7 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
       })
       const effects = resolveCombatActionEffects({
     targetFrozen: input.targetFrozen ?? false,
+        constellationObserver: input.constellationObserver,
         action: participantAction,
         fieldContext,
         actionOwnerBuildId: build.buildId,
@@ -785,11 +987,13 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
         moonsignLevel,
         primary: participant,
         ...(participantContext.primaryElement === null ? {} : { primaryElement: participantContext.primaryElement }),
+        sourceAttackAfterShareByBuildId,
         sourceFinalAttackByBuildId,
         sourceFinalDefenseByBuildId,
         sourceFinalElementalMasteryByBuildId,
         sourceElementalMasteryBeforeShareByBuildId,
         sourceFinalHpByBuildId,
+        sourcePanelCritRateByBuildId,
         ...(participantContext.primaryDifferentElementTeammateCount === null
           ? {}
           : { primaryDifferentElementTeammateCount: participantContext.primaryDifferentElementTeammateCount }),
@@ -809,13 +1013,15 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
         buffs,
         participantDeltas,
         resolvedActionParameters,
-        effects
+        effects,
+        input.preparation,
+        talentTeam
       )
       const appliedEffects = shared.materializeDeferredStatEffects(
         effects.appliedEffects,
         stats.rotation.hp,
         stats.elementalMasteryForAttackConversion
-      ).filter(shared.isSpecialReactionStatEffect)
+      ).filter(effect => shared.isSpecialReactionStatEffect(effect, participant.buildId, input.constellationObserver))
       return {
         appliedEffects,
         input: {
@@ -871,17 +1077,25 @@ function evaluateDeclaredMixedSpecialReactionScenarioAction(
   ].sort((left, right) => left.time - right.time)
   const dpr = rotationEvents.reduce((total, event) => total + event.expectedDamage, 0)
   const rotation: RotationResult = { dpr, dps: dpr / timeline.duration, duration: timeline.duration, events: rotationEvents }
-  const constellationTalentBonuses = resolveDeclaredActionTalentLevelConstellationBonuses(action, build)
+  if (input.constellationObserver) for (const event of timeline.events) {
+    input.constellationObserver.event(build.buildId, action.id, event.id, "applied",
+      "本段已按自身伤害类型进入正式主结果结算；分段额度不重复计作额外命座触发。")
+    if (event.part) input.constellationObserver.damagePart(build.buildId, action.id, event.part.id)
+    if (event.hitCount > 0 && !("expectedTriggerProbability" in event && event.expectedTriggerProbability === 0)) {
+      input.constellationObserver.damageConsumption?.(build.buildId, action.id, event.id, event.part?.id)
+    }
+  }
+  const constellationTalentBonuses = resolveActionTalentLevelBonuses(action, build, talentTeam)
   const appliedEffects = shared.deduplicateAppliedEffects([
-    ...ordinaryAppliedEffects,
-    ...ordinaryEventAppliedEffects,
+    ...materializeAdditionalDamageEventAppliedEffects(ordinaryAppliedEffects, resolvedAdditionalDamageEventsById),
+    ...materializeAdditionalDamageEventAppliedEffects(ordinaryEventAppliedEffects, resolvedAdditionalDamageEventsById),
     ...additionalDamageEventAppliedEffects,
     ...specialEventResults.flatMap((entry) => entry.appliedEffects),
     ...stellarSwirlReactionEventResults.flatMap((entry) => entry.appliedEffects),
     ...constellationTalentBonuses.map((bonus) => ({
       id: bonus.id,
       label: bonus.label,
-      sourceId: build.buildId,
+      sourceId: bonus.sourceBuildId,
       target: "talentLevel" as const,
       value: bonus.value
     }))

@@ -2,6 +2,8 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { wandererDefinition } from "./definition.js"
+import { wandererConstellations, wandererConstellationProjection } from "./constellations.js"
+import { declareWandererAbsorption, wandererAbsorptionPriority, wandererWindfavoredBurst } from "./absorption.js"
 
 export const wandererCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
@@ -97,6 +99,7 @@ export const wandererCombatCoverage: CharacterCombatCoverage = {
       element: wandererDefinition.element,
       evaluator: "declared_direct",
       id: "wanderer.skill.hanega_song_of_the_wind.windfavored.normal.first_hit",
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -155,27 +158,46 @@ export const wandererCombatCoverage: CharacterCombatCoverage = {
         ],
         duration: 1
       }
+    },
+    {
+      id: wandererWindfavoredBurst, characterId: "Wanderer", kind: "damage", status: "verified",
+      damageKind: "direct", evaluator: "declared_direct", element: "anemo", scalingStat: "attack",
+      talentSlot: "burst", fieldPresence: "on_field",
+      parameterReferences: [{ id: "kyougen-per-hit", groupId: "burst", parameterIndex: 0,
+        source: "talent", talentSlot: "burst" }],
+      damageParts: [{ id: "kyougen-five-hits", coefficientParameterId: "kyougen-per-hit", snapshotChecks: [
+        { talentLevel: 1, expectedCoefficient: 1.472 }, { talentLevel: 10, expectedCoefficient: 2.6496 }
+      ] }],
+      timeline: { duration: 1, damageEvents: [{ id: "kyougen-five-hits", damagePartId: "kyougen-five-hits",
+        at: 0, hitCount: 5, snapshot: "cast" }] }
     }
   ],
+  actionEffects: [
+    ...wandererAbsorptionPriority.map(element => declareWandererAbsorption(element)),
+    ...wandererConstellationProjection.actionEffects
+  ],
   characterId: "Wanderer",
+  constellations: wandererConstellations,
   metrics: [
     {
       actionId: "wanderer.skill.hanega_song_of_the_wind.windfavored.normal.first_hit",
       characterId: "Wanderer",
       id: "wanderer.skill.hanega_song_of_the_wind.windfavored.normal.first_hit",
       kind: "damage",
-      label: "羽画·风姿华歌 / 风行状态普攻一段（无反应；C6自动追加风弹）",
+      label: "羽画·风姿华歌 / 优风倾姿普攻一段（无反应；C6自动追加风弹）",
       sourceActionId: "wanderer.skill.hanega_song_of_the_wind.windfavored.normal.first_hit",
       status: "verified",
       target: "enemy"
+    },
+    {
+      actionId: wandererWindfavoredBurst, sourceActionId: wandererWindfavoredBurst, id: wandererWindfavoredBurst,
+      characterId: "Wanderer", kind: "damage", status: "verified", target: "enemy",
+      label: "狂言·式乐五番 / 优风倾姿内五段合计（已消耗至少50点空居力）"
     }
   ],
   detail:
-    "One first normal-attack hit and one Hanega: Song of the Wind initial AoE remain verified raw C0 attack-scaling Anemo hits. The selected metric is one Normal Attack first hit during Windfavored: auto[0] times skill[1] times Attack, where auto[0] is 68.714% at Normal Talent Level 1 and 135.83% at Level 10, while skill[1] is the Windfavored Normal Attack multiplier of 132.9825% at Skill Level 1 and 153.72% at Level 10. C6 automatically adds one Kuugo: Fushoudan instance at 40% of that same attack's original damage. It does not preset a target aura or reaction. Kuugoryoku point consumption, absorption-related passives, external infusion, reactions, timing, external effects, and other character states remain unmodeled.",
+    "优风倾姿普攻以最终攻击×auto[0]×skill[1]结算，C6追加段仅自身倍率为40%，外部固定加值逐段计算。Q五次命中按有效Q等级、施放快照分别结算后合计，默认已消耗至少50点空居力，C2增加200%普通爆发增伤。A1按队伍火→水→雷→冰能力取最多两种；C4额外未吸收元素可选、默认不计。吸收效果仅本人前台优风倾姿和该状态下Q使用，水/雷续航、A4/C1冲刺风矢不计入本次指标。",
   label: wandererDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: wandererConstellationProjection.talentLevelConstellationBonuses
 }

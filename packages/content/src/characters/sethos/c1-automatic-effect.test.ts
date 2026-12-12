@@ -22,6 +22,7 @@ describe("Sethos C1 automatic effect", () => {
       label: "C1 · 封龛谒灵歌：贯影箭暴击率 +15%",
       source: { characterId: "Sethos", kind: "character", minimumSourceConstellation: 1 },
       target: "critRate",
+      critRateScope: "hit",
       targetFilter: {
         actionIds: ["sethos.normal.royal_reed_archery.shadowpiercing_shot"],
         recipientSourceRelation: "source"

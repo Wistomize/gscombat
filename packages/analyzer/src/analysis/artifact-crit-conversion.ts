@@ -1,5 +1,6 @@
 import type { CriticalStatsSample, CriticalStatsTransform } from "@gscombat/calculator"
 import { getCombatActionEffectDefinition } from "@gscombat/content"
+import { originalBaseDamageQuotaEventId } from "../evaluators/base-damage-charges.js"
 
 export interface ArtifactCritConversion {
   readonly eventId: string
@@ -12,7 +13,7 @@ export type CriticalSamples = ReadonlyMap<string, CriticalStatsSample>
 
 /** Stable identity retains the owner, including for all-member reaction contributions. */
 export function criticalSampleKey(sample: Pick<CriticalStatsSample, "eventId" | "ownerId">): string {
-  return JSON.stringify([sample.ownerId, sample.eventId])
+  return JSON.stringify([sample.ownerId, originalBaseDamageQuotaEventId(sample.eventId)])
 }
 
 /** Builds a candidate-local theoretical policy; ordinary evaluations never install it. */

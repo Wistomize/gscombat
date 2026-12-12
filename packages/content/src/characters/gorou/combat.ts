@@ -1,15 +1,18 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { gorouConstellations } from "./constellations.js"
 import { gorouDefinition } from "./definition.js"
+
+const constellationExecution = projectCombatConstellations(gorouConstellations)
 
 export const gorouCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "gorou.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "gorou.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 3 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
-    { id: "gorou.c4.healing", label: "四命大将威仪两岩状态治疗前台", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: true, minimumSourceConstellation: 4,
-      minimumPartyElementCount: { elements: ["geo"], count: 2 } },
+    ...constellationExecution.capabilities,
     declareSkillCastCapability("gorou", 4),
     ...declareWeaponHitCapabilities(gorouDefinition),
     declareHitCapability("gorou.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["geo"]),
@@ -155,42 +158,26 @@ export const gorouCombatCoverage: CharacterCombatCoverage = {
       target: "defensePercent",
       value: { kind: "fixed", value: 0.25 }
     },
-    {
-      activation: "active",
-      condition: { kind: "primary_same_element_teammate_count", maximum: 0, minimum: 0 },
-      exclusivity: { group: "gorou-c6-field-level", variant: "one-geo" },
-      id: "gorou.constellation.6.valorous_hound.one_geo.crit_damage",
-      label: "犬勇·忠如山 · C6 坚牢（1名岩元素角色，岩元素伤害暴击伤害提高10%，12秒）",
-      source: { characterId: "Gorou", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { elements: ["geo"] },
-      value: { kind: "fixed", value: 0.1 }
-    },
-    {
-      activation: "active",
-      condition: { kind: "primary_same_element_teammate_count", maximum: 1, minimum: 1 },
-      exclusivity: { group: "gorou-c6-field-level", variant: "two-geo" },
-      id: "gorou.constellation.6.valorous_hound.two_geo.crit_damage",
-      label: "犬勇·忠如山 · C6 难破（2名岩元素角色，岩元素伤害暴击伤害提高20%，12秒）",
-      source: { characterId: "Gorou", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { elements: ["geo"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "active",
-      condition: { kind: "primary_same_element_teammate_count", minimum: 2 },
-      exclusivity: { group: "gorou-c6-field-level", variant: "three-or-more-geo" },
-      id: "gorou.constellation.6.valorous_hound.three_or_more_geo.crit_damage",
-      label: "犬勇·忠如山 · C6 摧碎（3名及以上岩元素角色，岩元素伤害暴击伤害提高40%，12秒）",
-      source: { characterId: "Gorou", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { elements: ["geo"] },
-      value: { kind: "fixed", value: 0.4 }
-    }
+    ...constellationExecution.actionEffects
   ],
   characterId: "Gorou",
+  constellations: gorouConstellations,
   metrics: [
+    {
+      characterId: "Gorou",
+      id: "gorou.constellation.4.general_glory.single_healing",
+      includeHealingBonus: true,
+      kind: "healing",
+      label: "兽牙逐突形胜战法 / 大将威仪单跳治疗（两岩及以上，当前前台）",
+      minimumSourceConstellation: 4,
+      ratio: 0.5,
+      recipientRequirements: [{ kind: "recipient_in_source_area", label: "受益角色位于大将威仪领域内" }],
+      scalingStat: "defense",
+      sourceActionId: "gorou.burst.general_glory.field",
+      sourceHealingCapabilityId: "gorou.c4.healing",
+      status: "verified",
+      target: "friendly_recipient"
+    },
     {
       characterId: "Gorou",
       flatParameter: {
@@ -209,7 +196,8 @@ export const gorouCombatCoverage: CharacterCombatCoverage = {
       id: "gorou.skill.field.defense_buff",
       kind: "scalar",
       label: "犬坂吠吠方圆阵 / 防御力提升",
-      recipientRequirements: [{ kind: "recipient_in_source_area", label: "受益角色位于大将旗指物领域内" }],
+      recipientRequirements: [{ kind: "recipient_in_source_area", label: "受益角色位于大将旗指物领域内" },
+        { kind: "recipient_on_field", label: "受益角色为当前场上角色" }],
       semantic: "defense_buff",
       sourceActionId: "gorou.skill.inuzaka_all_round_defense.field",
       status: "verified",
@@ -234,7 +222,9 @@ export const gorouCombatCoverage: CharacterCombatCoverage = {
       id: "gorou.skill.field.geo_damage_bonus",
       kind: "scalar",
       label: "犬坂吠吠方圆阵 / 岩元素伤害加成",
-      recipientRequirements: [{ kind: "recipient_in_source_area", label: "受益角色位于摧碎领域内" }],
+      recipientRequirements: [{ kind: "recipient_in_source_area", label: "受益角色位于摧碎领域内" },
+        { kind: "recipient_on_field", label: "受益角色为当前场上角色" }],
+      sourceEffectRequirement: { effectIds: ["gorou.skill.field.geo_damage_bonus"], label: "队伍至少有三名岩元素角色" },
       semantic: "damage_bonus",
       sourceActionId: "gorou.skill.inuzaka_all_round_defense.field",
       status: "verified",
@@ -256,11 +246,8 @@ export const gorouCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected support profile verifies the field's flat DEF and Geo damage bonuses plus the burst passive's 25% DEF bonus without converting them into another character's damage. One skill hit and one burst initial AoE remain available as baseline direct actions. C6 supplies three mutually exclusive manually selected snapshots after Skill or Burst: its current one-, two-, or three-or-more-Geo field level adds 10%, 20%, or 40% Geo Crit DMG to eligible party damage for 12 seconds. The derived party composition is checked against the target recipient; the effect does not infer casting, field range, or duration. Crystal Collapse, C4 healing, reactions, timing, and additional hit behavior remain unmodeled.",
+    "The support profile reports the field's flat DEF and Geo damage bonuses plus the burst passive's 25% DEF bonus. Field flat DEF and Geo Damage Bonus require the recipient on field; C6's selected 12-second snapshot applies to eligible Geo damage from the whole party. Its mutually exclusive 10%, 20%, and 40% Crit DMG tiers count Geo characters in the configured party, independent of the recipient's native element. C3/C5 raise talents cumulatively. C4 independently reports one heal at 50% final source DEF, requiring at least two Geo party members and a recipient actually on field inside General's Glory; cooldown, duration and rotation timing are not simulated.",
   label: gorouDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

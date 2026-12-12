@@ -42,7 +42,8 @@ describe("reviewed weapon audit fixes", () => {
   it.each(["stellar_superconduct", "stellar_swirl"])(
     "prepares all Whitelake stacks for Odette's %s Coda in equipment and comparisons", (reaction) => {
       const input = scenario(build("Odette", "PrimordialJadeCutter"),
-        `odette.skill.adagio_coda_at_dawn.final_hit.${reaction}`)
+        `odette.skill.adagio_coda_at_dawn.final_hit.${reaction}`,
+        reaction === "stellar_swirl" ? [build("Jean", "DullBlade")] : [])
       for (const [refinement, attackPercent, critDamage] of [[1, 0.24, 0.5], [5, 0.48, 1.1]] as const) {
         const equipped = { ...input, primary: { ...input.primary,
           weapon: { ...input.primary.weapon, weaponId: "WhitelakeFrostfeather", refinement } } }

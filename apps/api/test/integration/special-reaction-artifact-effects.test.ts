@@ -52,7 +52,8 @@ async function evaluateSpecialAction(
         actionParameters,
         activeEffectIds: [],
         enemyCount: 1,
-        equipmentEffectMode: "maximum_reachable"
+        equipmentEffectMode: "maximum_reachable",
+        ...(primary.characterId === "Sandrone" ? { onFieldBuildId: primary.buildId } : {})
       },
       externalBuffs: [],
       primary,
@@ -69,7 +70,14 @@ async function evaluateSpecialAction(
 function evaluateSandrone(build: CharacterBuild): Promise<SpecialArtifactEvaluation> {
   return evaluateSpecialAction(
     build,
-    [],
+    [{
+      ...createBuild("Lisa", "FavoniusCodex", "artifact.stellar.radiance-enabler"),
+      artifacts: [],
+      ascension: 0,
+      constellation: 0,
+      level: 20,
+      talents: { burst: 1, normal: 1, skill: 1 }
+    }],
     "sandrone.normal.charged_attack.condensation_ray.stellar_superconduct",
     { "stored-elemental-applications": 12 }
   )

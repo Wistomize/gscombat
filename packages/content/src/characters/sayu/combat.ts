@@ -1,9 +1,14 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { sayuConstellations } from "./constellations.js"
 import { sayuDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(sayuConstellations)
+
 export const sayuCombatCoverage: CharacterCombatCoverage = {
+  constellations: sayuConstellations,
   capabilities: [
     { id: "sayu.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "sayu.kit.healing", label: "元素爆发初段治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "any", sustained: false },
@@ -105,6 +110,36 @@ export const sayuCombatCoverage: CharacterCombatCoverage = {
     },
     {
       characterId: "Sayu",
+      damageKind: "direct",
+      damageParts: [
+        {
+          coefficientParameterId: "muji-muji-daruma-attack-damage",
+          id: "muji-muji-daruma-attack",
+          snapshotChecks: [
+            { expectedCoefficient: 0.52, talentLevel: 1 },
+            { expectedCoefficient: 0.936, talentLevel: 10 }
+          ]
+        }
+      ],
+      element: sayuDefinition.element,
+      evaluator: "declared_direct",
+      id: "sayu.burst.yoohoo_art_mujina_flurry.muji_muji_daruma.attack",
+      kind: "damage",
+      parameterReferences: [
+        {
+          groupId: "burst",
+          id: "muji-muji-daruma-attack-damage",
+          parameterIndex: 3,
+          source: "talent",
+          talentSlot: "burst"
+        }
+      ],
+      scalingStat: "attack",
+      status: "verified",
+      talentSlot: "burst"
+    },
+    {
+      characterId: "Sayu",
       element: sayuDefinition.element,
       id: "sayu.burst.yoohoo_art_mujina_flurry.cast_healing",
       kind: "support",
@@ -154,6 +189,16 @@ export const sayuCombatCoverage: CharacterCombatCoverage = {
   ],
   characterId: "Sayu",
   metrics: [
+    {
+      actionId: "sayu.burst.yoohoo_art_mujina_flurry.muji_muji_daruma.attack",
+      characterId: "Sayu",
+      id: "sayu.burst.yoohoo_art_mujina_flurry.muji_muji_daruma.attack",
+      kind: "damage",
+      label: "呜呼流·影貉缭乱 / 不倒貉貉单次攻击",
+      sourceActionId: "sayu.burst.yoohoo_art_mujina_flurry.muji_muji_daruma.attack",
+      status: "verified",
+      target: "enemy"
+    },
     {
       characterId: "Sayu",
       flatParameter: {
@@ -252,12 +297,10 @@ export const sayuCombatCoverage: CharacterCombatCoverage = {
       target: "friendly_recipient"
     }
   ],
+  actionEffects: [...constellationExecution.actionEffects],
   detail:
-    "Sayu's selected healing outputs use the pinned talent tables: Burst cast healing is Attack × burst[2] plus burst[1], and one Muji-Muji Daruma healing tick is Attack × burst[5] plus burst[4]. C3 adds three Burst levels. C6 adds min(3 × Elemental Mastery, 6000) only to the Daruma tick's base healing, before source Healing Bonus and recipient Incoming Healing Bonus; the constellation threshold and per-term cap are shown in its formula. At C0 the active recipient must have at most 70% HP, while C1 removes that gate. Lower-level normal, press-kick and Burst activation damage remain separate. Rolling and infused damage, hold stacks, separate healing passives, repeated Daruma ticks, full rotations and external timing are not inferred.",
+    "Sayu's selected outputs use the pinned talent tables. C2 adds 3.3% only to the Damage Bonus pool of the selected press Fuufuu Whirlwind Kick; it does not change the Skill multiplier, healing, or infer hold duration. One Muji-Muji Daruma attack is Attack × burst[3]; at C6 the same base-damage hit adds min(0.002 × Sayu's final Elemental Mastery, 4) × Attack, rather than a damage-bonus multiplier or a separate hit. Burst cast healing is Attack × burst[2] plus burst[1], and one Daruma healing tick is Attack × burst[5] plus burst[4]. C6 also adds min(3 × Elemental Mastery, 6000) to that tick before source Healing Bonus and recipient Incoming Healing Bonus. At C0 the active recipient must have at most 70% HP, while C1 removes that healing gate. Rolling and infused damage, hold stacks, repeated Daruma ticks, full rotations and external timing are not inferred.",
   label: sayuDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: [...constellationExecution.talentLevelConstellationBonuses]
 }

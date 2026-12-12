@@ -1,14 +1,20 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { faruzanConstellations } from "./constellations.js"
 import { faruzanDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(faruzanConstellations)
+
 export const faruzanCombatCoverage: CharacterCombatCoverage = {
+  constellations: faruzanConstellations,
   capabilities: [
     { id: "faruzan.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "faruzan.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 6 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
     declareSkillCastCapability("faruzan", 3),
+    ...constellationExecution.capabilities,
     ...declareWeaponHitCapabilities(faruzanDefinition),
     declareHitCapability("faruzan.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["anemo"]),
   ],
@@ -145,15 +151,7 @@ export const faruzanCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "active",
-      id: "faruzan.constellation.6.prayerful_wind.anemo_crit_damage",
-      label: "C6 · 当前动作受祈风之赐影响：风元素暴击伤害 +40%",
-      source: { characterId: "Faruzan", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { elements: ["anemo"] },
-      value: { kind: "fixed", value: 0.4 }
-    }
+    ...constellationExecution.actionEffects
   ],
   characterId: "Faruzan",
   metrics: [
@@ -210,11 +208,8 @@ export const faruzanCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Faruzan's selected indicators are her own support outputs, not filler personal damage. Prayerful Wind's Benefit grants one nearby recipient Anemo Damage Bonus from burst[1] (18% at talent level 1, 32.4% at level 10); C5 adds three burst levels. Perfidious Wind's Bale separately exposes 30% Anemo resistance reduction on one enemy hit by a Whirlwind Pulse. Neither scalar is converted into another character's damage or simulates the four-second effect duration. When explicitly selected, C6 adds 40% Anemo Crit DMG to a current action confirmed to be receiving Prayerful Wind's Benefit. Wind Realm of Nasamjnin's skill damage and The Wind's Secret Ways' initial hit remain verified baseline Anemo actions only. The selected support outputs exclude polyhedron pulse damage, A4, elemental aura and reactions, external buffs, timing, passives, other constellations, and rotation behavior. Hurricane Arrows and Pressurized Collapses remain unmodeled.",
+    "Faruzan's selected indicators are her own support outputs, not filler personal damage. Prayerful Wind's Benefit grants one nearby recipient Anemo Damage Bonus from burst[1], and Perfidious Wind's Bale separately exposes 30% Anemo resistance reduction. C3 and C5 cumulatively raise Skill and Burst levels. When explicitly selected, C6 adds 40% Anemo Crit DMG to any affected character's Anemo damage; the on-field restriction belongs only to the Pressurized Collapse trigger. For C6 equipment qualification, Prayerful Wind is assumed prepared, but the actual foreground must have its own damage-hit capability; only then does Faruzan supply sustained Skill hits on or off field. Unknown foreground cannot borrow another background teammate's trigger. The shared three-second trigger interval is not converted into a rotation hit count, and the user explicitly excluded an independent Pressurized Collapse damage indicator. Hurricane Arrows, duration, energy restoration and rotation behavior remain explicitly unmodeled.",
   label: faruzanDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

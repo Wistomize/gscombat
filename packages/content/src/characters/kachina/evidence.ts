@@ -3,6 +3,19 @@ import type { ReviewedMultiScalingEvidenceRecord } from "../evidence.js"
 /** Human-reviewed mappings for this character's multi-scaling damage parts. */
 export const reviewedMultiScalingEvidence = [
   {
+    actionId: "kachina.constellation.6.this_time_ive_gotta_win.shield_destroyed.geo_damage",
+    damagePartId: "c6-shield-destroyed-geo-damage-proxy",
+    source: {
+      sourcePath: "src/data/ChineseSimplified/constellations/kachina.json",
+      upstreamCommit: "49a6544a6c6ae36089cb42fa591fc46f01de8bcf",
+      upstreamRepository: "https://github.com/theBowja/genshin-db"
+    },
+    terms: [{
+      fixedCoefficient: 0, stat: "defense", symbol: "Kachina.C6.nonDamagingActionShell",
+      explanation: "The zero-hit shell contributes no damage and reads no E coefficient. C6's actual 200% DEF is emitted once by its owned additionalDamageEvent only when the foreground shield capability qualifies; it is independent passive damage."
+    }]
+  },
+  {
     actionId: "kachina.skill.go_go_turbo_twirly.mounted_attack",
     damagePartId: "turbo-twirly-mounted",
     source: {

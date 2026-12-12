@@ -1,6 +1,7 @@
 import type {
   analyzeScenario,
   CombatMetricEvaluation,
+  CombatMetricConditionEvaluation,
   CombatMetricFormula,
   evaluateScenario
 } from "@gscombat/analyzer"
@@ -41,6 +42,13 @@ export function serializeRotationEvent(event: RotationEventResult) {
   }
 }
 
+/** Copies structured condition evidence without retaining analyzer-owned nested arrays. */
+function serializeSupportMetricCondition(condition: CombatMetricConditionEvaluation): SupportMetricResult["conditions"][number] {
+  return condition.kind === "party_element_rank"
+    ? { ...condition, rankedElements: condition.rankedElements.map(entry => ({ ...entry })) }
+    : { ...condition }
+}
+
 /** Copies one non-damage metric formula tree into a mutable, JSON-safe response value. */
 export function serializeSupportMetricFormula(formula: CombatMetricFormula): SupportMetricFormula {
   if (formula.kind === "rotation_events") {
@@ -50,7 +58,7 @@ export function serializeSupportMetricFormula(formula: CombatMetricFormula): Sup
   if (formula.kind === "condition") {
     return {
       ...formula,
-      condition: { ...formula.condition },
+      condition: serializeSupportMetricCondition(formula.condition),
       operand: serializeSupportMetricFormula(formula.operand)
     }
   }
@@ -67,7 +75,7 @@ export function serializeSupportMetricFormula(formula: CombatMetricFormula): Sup
 export function serializeSupportMetricResult(
   metric: Exclude<CombatMetricEvaluation, { readonly kind: "damage" }>
 ): SupportMetricResult {
-  const conditions = metric.conditions.map((condition) => ({ ...condition }))
+  const conditions = metric.conditions.map(serializeSupportMetricCondition)
   const formula = serializeSupportMetricFormula(metric.formula)
   if (metric.kind === "healing") {
     const {
@@ -126,6 +134,7 @@ export function serializeAnalysisResponse(
 ): AnalysisResponse {
   const { scalingTerms, statContributions, ...resolvedStats } = evaluation.stats
   return {
+    ...(evaluation.constellationExplanation ? { constellationExplanation: evaluation.constellationExplanation } : {}),
     analysis: {
       ...analysis,
       effectiveArtifacts: [...analysis.effectiveArtifacts],

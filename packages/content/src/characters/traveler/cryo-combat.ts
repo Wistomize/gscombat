@@ -1,4 +1,5 @@
-import type { CharacterCombatCoverage, CombatDamageMetricDefinition } from "../../combat/types.js"
+import type { CharacterCombatCoverage, CombatDamageEventTemplate, CombatDamageMetricDefinition } from "../../combat/types.js"
+import { travelerCryoConstellationProjection } from "./constellations/cryo.js"
 
 const stellarConductApplicationsParameter = {
   defaultValue: 12,
@@ -8,22 +9,40 @@ const stellarConductApplicationsParameter = {
   minimumValue: 0
 } as const
 
+// Full Cold Radiance adds two actual hits; lower stacks must not create zero-scaling hits that consume flat buffs.
+function iceSpearEvent(hit: number): CombatDamageEventTemplate {
+  return {
+    id: `ice-spear-${hit}`, damagePartId: "ice-spear", at: 0, snapshot: "hit",
+    ...(hit > 3 ? { hitCount: {
+      kind: "scenario_parameter_lookup" as const, parameterId: "cold-radiance-stacks",
+      values: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(parameterValue => ({ parameterValue, hitCount: parameterValue === 8 ? 1 : 0 }))
+    } } : {}),
+    specialReaction: { kind: "stellar_superconduct",
+      stellarStoredElementalApplicationsParameterId: stellarConductApplicationsParameter.id }
+  }
+}
+
+const iceSpearEvents = [iceSpearEvent(1), iceSpearEvent(2), iceSpearEvent(3), iceSpearEvent(4), iceSpearEvent(5)] as const
+
 const cryoTravelerDamageActions = [
   {
     attackKind: "charged",
     characterId: "Traveler",
-    damageKind: "special_reaction",
+    damageKind: "direct",
     damageParts: [
       {
-        id: "icebound-charged-attack",
-        scalingTerms: [
-          { coefficientParameterId: "charged-attack-first-slash", stat: "attack" },
-          { coefficientParameterId: "charged-attack-second-slash", stat: "attack" }
-        ]
+        id: "icebound-first-slash",
+        coefficientParameterId: "charged-attack-first-slash",
+        snapshotChecks: [{ talentLevel: 1, expectedCoefficient: 0.559 }, { talentLevel: 10, expectedCoefficient: 1.105 }]
+      },
+      {
+        id: "icebound-second-slash",
+        // The second slash differs between male and female tables; keep the build-owned talent binding.
+        coefficientParameterId: "charged-attack-second-slash"
       }
     ],
     element: "cryo",
-    evaluator: "declared_special_reaction",
+    evaluator: "declared_direct",
     id: "traveler.cryo.normal.icebound_charged_attack.stellar_superconduct",
     kind: "damage",
     parameterReferences: [
@@ -43,9 +62,17 @@ const cryoTravelerDamageActions = [
       }
     ],
     scenarioParameters: [stellarConductApplicationsParameter],
-    specialReaction: {
-      kind: "stellar_superconduct",
-      stellarStoredElementalApplicationsParameterId: stellarConductApplicationsParameter.id
+    scalingStat: "attack",
+    timeline: {
+      duration: 1,
+      damageEvents: [
+        { id: "icebound-first-slash", damagePartId: "icebound-first-slash", at: 0, snapshot: "hit",
+          specialReaction: { kind: "stellar_superconduct",
+            stellarStoredElementalApplicationsParameterId: stellarConductApplicationsParameter.id } },
+        { id: "icebound-second-slash", damagePartId: "icebound-second-slash", at: 0, snapshot: "hit",
+          specialReaction: { kind: "stellar_superconduct",
+            stellarStoredElementalApplicationsParameterId: stellarConductApplicationsParameter.id } }
+      ]
     },
     status: "verified",
     talentSlot: "normal",
@@ -53,38 +80,27 @@ const cryoTravelerDamageActions = [
   },
   {
     characterId: "Traveler",
-    damageKind: "special_reaction",
+    damageKind: "direct",
     damageParts: [
       {
-        id: "ice-spear-full-cold-radiance",
+        id: "ice-spear",
         scalingTerms: [
           {
-            coefficientMultiplierParameterId: "base-hit-count",
             coefficientParameterId: "stellar-superconduct-spear-hit-damage",
+            snapshotChecks: [{ talentLevel: 1, expectedCoefficient: 0.36754 }, { talentLevel: 10, expectedCoefficient: 0.661572 }],
             stat: "attack"
           },
           {
-            coefficientMultiplierParameterId: "full-cold-radiance-extra-hit-count",
-            coefficientParameterId: "stellar-superconduct-spear-hit-damage",
-            stat: "attack"
-          },
-          {
-            coefficientMultiplierParameterId: "base-hit-count",
             coefficientMultiplierScenarioParameterId: "cold-radiance-stacks",
             coefficientParameterId: "stellar-superconduct-cold-radiance-damage-increase",
-            stat: "attack"
-          },
-          {
-            coefficientMultiplierParameterId: "full-cold-radiance-extra-hit-count",
-            coefficientMultiplierScenarioParameterId: "cold-radiance-stacks",
-            coefficientParameterId: "stellar-superconduct-cold-radiance-damage-increase",
+            snapshotChecks: [{ talentLevel: 1, expectedCoefficient: 0.018377 }, { talentLevel: 10, expectedCoefficient: 0.033079 }],
             stat: "attack"
           }
         ]
       }
     ],
     element: "cryo",
-    evaluator: "declared_special_reaction",
+    evaluator: "declared_direct",
     id: "traveler.cryo.burst.ice_forged_edge.full_cold_radiance.stellar_superconduct",
     kind: "damage",
     // Raw 7.0 burst rows differ from UI order: hit counts 2/3, energy cost 6, stellar coefficients 7/8.
@@ -102,20 +118,6 @@ const cryoTravelerDamageActions = [
         parameterIndex: 8,
         source: "talent",
         talentSlot: "burst"
-      },
-      {
-        groupId: "burst",
-        id: "base-hit-count",
-        parameterIndex: 2,
-        source: "talent",
-        talentSlot: "burst"
-      },
-      {
-        groupId: "burst",
-        id: "full-cold-radiance-extra-hit-count",
-        parameterIndex: 3,
-        source: "talent",
-        talentSlot: "burst"
       }
     ],
     scenarioParameters: [
@@ -128,10 +130,7 @@ const cryoTravelerDamageActions = [
         minimumValue: 0
       }
     ],
-    specialReaction: {
-      kind: "stellar_superconduct",
-      stellarStoredElementalApplicationsParameterId: stellarConductApplicationsParameter.id
-    },
+    timeline: { duration: 1, damageEvents: iceSpearEvents },
     status: "verified",
     talentSlot: "burst",
     travelerElement: "cryo"
@@ -144,7 +143,7 @@ const cryoTravelerDamageMetrics: readonly CombatDamageMetricDefinition[] = [
     characterId: "Traveler",
     id: cryoTravelerDamageActions[0].id,
     kind: "damage",
-    label: "重击·冰凝 / 辉映·星超导特殊重击总伤害",
+    label: "重击·冰凝 / 辉映·星超导特殊重击总伤害（两段合计）",
     sourceActionId: cryoTravelerDamageActions[0].id,
     status: "verified",
     target: "enemy"
@@ -154,7 +153,7 @@ const cryoTravelerDamageMetrics: readonly CombatDamageMetricDefinition[] = [
     characterId: "Traveler",
     id: cryoTravelerDamageActions[1].id,
     kind: "damage",
-    label: "聚冰成锋 / 满8层寒辉·辉映·星超导五段总伤害",
+    label: "聚冰成锋 / 辉映·星超导总伤害（3段，满8层5段）",
     sourceActionId: cryoTravelerDamageActions[1].id,
     status: "verified",
     target: "enemy"
@@ -165,26 +164,25 @@ export const travelerCryoCombatCoverage: CharacterCombatCoverage = {
   actions: cryoTravelerDamageActions,
   actionEffects: [
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
       id: "traveler.cryo.special_charged_attack.icebound.fixed_attack_scaling",
-      label: "异邦的层冰 · 重击·冰凝额外造成旅行者140%攻击力的伤害",
-      source: { characterId: "Traveler", kind: "character" },
-      target: "matchedActionAdditiveDamageTerm",
+      label: "异邦的层冰 · 重击·冰凝每段额外造成旅行者140%攻击力的伤害",
+      source: { characterId: "Traveler", kind: "character", travelerElement: "cryo" },
+      target: "specialReactionBaseDamageFlat",
       targetFilter: {
         actionIds: [cryoTravelerDamageActions[0].id],
         recipientSourceRelation: "source"
       },
       value: {
-        coefficient: { kind: "fixed", value: 1.4 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "attack"
+        kind: "source_final_attack",
+        multiplier: { kind: "fixed", value: 1.4 }
       }
     },
     {
       activation: "maximum_reachable",
       id: "traveler.cryo.passive.stellar_benediction.base_damage_bonus",
       label: "星耀祝礼·幻变冰镜 · 基于旅行者攻击力提升全队星超导/星扩散基础伤害（最高7%）",
-      source: { characterId: "Traveler", kind: "character" },
+      source: { characterId: "Traveler", kind: "character", travelerElement: "cryo" },
       target: "specialReactionBaseDamageBonus",
       targetFilter: { specialReactionKinds: ["stellar_superconduct", "stellar_swirl"] },
       value: {
@@ -197,7 +195,7 @@ export const travelerCryoCombatCoverage: CharacterCombatCoverage = {
       activation: "maximum_reachable",
       id: "traveler.cryo.passive.clear_ice.elemental_mastery",
       label: "通明的冽冰 · 元素精通提升旅行者攻击力的8%（最高160点）",
-      source: { characterId: "Traveler", kind: "character", minimumSourceAscension: 4 },
+      source: { characterId: "Traveler", kind: "character", minimumSourceAscension: 4, travelerElement: "cryo" },
       target: "elementalMastery",
       targetFilter: { recipientSourceRelation: "source" },
       value: {
@@ -206,35 +204,13 @@ export const travelerCryoCombatCoverage: CharacterCombatCoverage = {
         multiplier: { kind: "fixed", value: 0.08 }
       }
     },
-    {
-      activation: "maximum_reachable",
-      id: "traveler.cryo.constellation.2.active_character.elemental_mastery",
-      label: "嗡鸣的陨冰 · C2触发星烁后使当前场上角色元素精通提升120点",
-      source: { characterId: "Traveler", kind: "character", minimumSourceConstellation: 2 },
-      target: "elementalMastery",
-      value: { kind: "fixed", value: 120 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "traveler.cryo.constellation.6.party_stellar_damage_bonus",
-      label: "肃杀的熙冰 · C6消耗8层寒辉使其他角色星烁反应伤害提升40%",
-      source: { characterId: "Traveler", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionDamageBonus",
-      targetFilter: {
-        recipientSourceRelation: "not_source",
-        specialReactionKinds: ["stellar_superconduct", "stellar_swirl"]
-      },
-      value: { kind: "fixed", value: 0.4 }
-    }
+    ...travelerCryoConstellationProjection.actionEffects
   ],
   characterId: "Traveler",
   detail:
-    "The two selected outputs are Icebound Charged Attack and Ice-Forged Edge in the reviewed Stellar-Superconduct Radiance state. Icebound combines both gender-specific normal charged-attack slashes with the fixed 140% Attack addition, while explicitly excluding Self-Sharpening Rime's 80% bonus. Ice-Forged Edge defaults to eight Cold Radiance stacks and therefore resolves five total spear hits. The blessing enters the stellar base-damage-bonus stage, C6 enters the later reaction-damage-bonus stage, and the Attack-derived mastery plus C2 active-character mastery enter the stat stage. Ordinary Cryo and Stellar-Swirl variants remain outside these two selected metrics until one scenario-owned Radiance selector is introduced.",
+    "The two selected outputs are Icebound Charged Attack and Ice-Forged Edge in the reviewed Stellar-Superconduct Radiance state. Icebound resolves both gender-specific charged slashes independently, adding 140% Attack to each slash and excluding Self-Sharpening Rime's 80% bonus. Ice-Forged Edge resolves three independent spear hits at 0–7 Cold Radiance stacks, or five at the default eight stacks; each hit consumes applicable external flat-addition charges separately before aggregation. The blessing enters the stellar base-damage-bonus stage, C6 enters the later reaction-damage-bonus stage, and the Attack-derived mastery plus C2 active-character mastery enter the stat stage. Ordinary Cryo and Stellar-Swirl variants remain outside these two selected metrics until one scenario-owned Radiance selector is introduced.",
   label: "旅行者·冰",
   metrics: cryoTravelerDamageMetrics,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", travelerElement: "cryo", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", travelerElement: "cryo", value: 3 }
-  ]
+  talentLevelConstellationBonuses: travelerCryoConstellationProjection.talentLevelConstellationBonuses
 }

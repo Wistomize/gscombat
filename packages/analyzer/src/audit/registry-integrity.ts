@@ -1,4 +1,7 @@
 import {
+  auditCombatConstellations,
+  isSupportedCapabilityTrigger,
+  combatConstellationSourceId,
   characterCombatCoverageRegistry,
   reviewedMultiScalingEvidenceRegistry,
   type CharacterCombatCoverage,
@@ -14,6 +17,8 @@ import {
 import { validateDeclaredDirectDamageParts, validateReactionDeclarations } from "./damage-declaration-integrity.js"
 import { validateActionEffect, validateElementOverrideEffect } from "./effect-integrity.js"
 import { validateMetricDeclaration } from "./metric-integrity.js"
+import { validateTeamTalentLevelBonuses } from "./team-talent-level-integrity.js"
+import { validateLegacyAutomaticEffectIds } from "./automatic-effect-alias-integrity.js"
 import {
   getActionTalentParameterOwnerIds
 } from "./talent-validation.js"
@@ -86,8 +91,24 @@ export function validateCombatRegistryIntegrity(
   const actionEffectIds = new Set<string>()
   const effectIds = new Set<string>()
   const metricIds = new Set<string>()
+  const teamTalentLevelBonusIds = new Set<string>()
+  validateLegacyAutomaticEffectIds(registry, issues)
 
   for (const coverage of registry) {
+    for (const capability of coverage.capabilities ?? []) {
+      if (!isSupportedCapabilityTrigger(capability)) issues.push({ characterId: coverage.characterId,
+        code: "invalid-capability-trigger", message: `Unsupported capability trigger: ${capability.id}` })
+      const reduction = capability.skillCast?.cooldownReductionSeconds
+      const reductionUses = capability.skillCast?.cooldownReductionUses
+      if ((reduction !== undefined && (capability.kind !== "skill_cast" || !Number.isFinite(reduction) || reduction < 0)) ||
+        (reductionUses !== undefined && (capability.kind !== "skill_cast" || !Number.isSafeInteger(reductionUses) ||
+          reductionUses <= 0 || reduction === undefined || reduction <= 0)) ||
+        (capability.onFieldSourceRelation !== undefined && capability.onFieldSourceRelation !== "not_source")) {
+        issues.push({ characterId: coverage.characterId, code: "invalid-capability-preparation",
+          message: `Invalid skill cooldown reduction, refund uses or foreground relation: ${capability.id}` })
+      }
+    }
+    validateTeamTalentLevelBonuses(coverage, teamTalentLevelBonusIds, issues)
     validateCoverageDeclaration(
       coverage,
       input.gameData,
@@ -144,8 +165,37 @@ function validateCoverageDeclaration(
   }
 
   validateCharacterTalentLevelConstellationBonuses(coverage, issues)
+  if (coverage.constellations) {
+    for (const issue of auditCombatConstellations(coverage, coverage.constellations).errors) {
+      issues.push({ characterId: coverage.characterId, code: "invalid-constellation-mechanism", message: issue.message })
+    }
+    for (const definition of coverage.constellations) {
+      const source = gameData.getCharacterConstellations(coverage.characterId, definition.source.travelerElement)
+        .find((item) => item.rank === definition.source.rank)
+      if (!source || (!source.unlockable && definition.clauses.some((clause) => clause.execution !== undefined))) {
+        issues.push({ characterId: coverage.characterId, code: "invalid-constellation-mechanism",
+          message: `Missing or unavailable pinned source ${combatConstellationSourceId(definition.source)}` })
+      }
+      for (const clause of definition.clauses) {
+        if (clause.sourceSection === "upgraded" && !source?.supplements.some((item) => item.section === "upgraded")) {
+          issues.push({ characterId: coverage.characterId, code: "invalid-constellation-mechanism",
+            message: `Missing upgraded source for ${clause.id}` })
+        }
+      }
+    }
+  }
 
   for (const action of coverage.actions) {
+    for (const event of action.timeline?.damageEvents ?? []) {
+      const ids = event.requiredActiveEffectIds
+      if (ids === undefined) continue
+      if (ids.length === 0 || new Set(ids).size !== ids.length || ids.some(id => {
+        const effect = coverage.actionEffects?.find(candidate => candidate.id === id)
+        return !effect || effect.activation !== "active" || !effect.exclusivity ||
+          effect.source.kind !== "character" || effect.source.characterId !== action.characterId
+      })) issues.push({ characterId: coverage.characterId, actionId: action.id, damageEventId: event.id,
+        code: "invalid-damage-event-form", message: `Damage event ${event.id} must reference unique, source-owned selectable form effects` })
+    }
     validateActionDeclaration(
       coverage.characterId,
       action,

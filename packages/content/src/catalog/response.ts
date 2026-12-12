@@ -6,7 +6,8 @@ import { supportedArtifactSets, supportedBuffPresets, supportedCharacters, suppo
 type CatalogParameter = NonNullable<CatalogResponse["characters"][number]["primaryActions"][number]["scenarioParameters"]>[number]
 
 function copyParameter(parameter: CombatActionIntegerScenarioParameter): CatalogParameter {
-  const { allowedValues, maximumValueByParameter, minimumSourceConstellationByValue, rangeBySourceConstellation, ...base } = parameter
+  const { effectiveWhen: _effectiveWhen, allowedValues, maximumValueByParameter,
+    minimumSourceConstellationByValue, rangeBySourceConstellation, ...base } = parameter
   return {
     ...base,
     ...(allowedValues ? { allowedValues: [...allowedValues] } : {}),

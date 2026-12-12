@@ -45,7 +45,8 @@ function createSandroneScenario(targetActionId: string, constellation: number): 
       actionParameters: { "stored-elemental-applications": 0 },
       activeEffectIds: [],
       enemyCount: 1,
-      equipmentEffectMode: "maximum_reachable"
+      equipmentEffectMode: "maximum_reachable",
+      onFieldBuildId: raidenNationalBuiltinBuild.buildId
     },
     enemy,
     externalBuffs: [],
@@ -57,7 +58,17 @@ function createSandroneScenario(targetActionId: string, constellation: number): 
       weapon: { ascension: 6, level: 90, refinement: 1, weaponId: "AThousandBlazingSuns" }
     },
     targetActionId,
-    teammates: []
+    teammates: [{
+      ...raidenNationalBuiltinBuild,
+      artifacts: [],
+      ascension: 0,
+      buildId: "test.sandrone.radiance-enabler",
+      characterId: targetActionId.endsWith("stellar_swirl") ? "Sucrose" : "Lisa",
+      constellation: 0,
+      level: 20,
+      talents: { burst: 1, normal: 1, skill: 1 },
+      weapon: { ascension: 0, level: 1, refinement: 1, weaponId: "FavoniusCodex" }
+    }]
   }
 }
 
@@ -131,7 +142,10 @@ describe("declared special-reaction scenario actions", () => {
     for (const kind of ["stellar_superconduct", "stellar_swirl"]) {
       const extraHits = evaluateScenario({
         ...createSandroneScenario(`sandrone.constellation.6.narcissus_awaking.condensed_cluster_beam.${kind}`, 6),
-        conditions: { activeEffectIds: [], enemyCount: 1, equipmentEffectMode: "maximum_reachable" }
+        conditions: {
+          activeEffectIds: [], enemyCount: 1, equipmentEffectMode: "maximum_reachable",
+          onFieldBuildId: raidenNationalBuiltinBuild.buildId
+        }
       }, gameData)
       expect(extraHits.rotation.events[0]?.hitCount).toBe(4)
       expect(extraHits.stats.critDamage).toBeCloseTo(c0!.stats.critDamage)

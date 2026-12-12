@@ -5,7 +5,7 @@ export const ganyuDefinition: CharacterDefinition = {
     characterId: "Ganyu",
     label: "甘雨",
     primaryActionLabels: {
-      "ganyu.normal.frostflake_arrow.level_two.hit_and_bloom": "流天射术 / C0 二段蓄力霜华矢 + 霜华绽发（无反应）"
+      "ganyu.normal.frostflake_arrow.level_two.hit_and_bloom": "流天射术 / 二段蓄力霜华矢 + 霜华绽发（无反应）"
     },
     weaponType: "bow"
   },

@@ -6,6 +6,7 @@ import {
 } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
 import type { FieldContext } from "../core/field-presence.js"
+import type { ConstellationObserver } from "../core/constellation-observation.js"
 import {
   addFormula,
   applyConditions, multiplyFormula, sourceStatTerm
@@ -41,6 +42,7 @@ export type {
 
 import type { ResolvedFriendlyRecipient } from "./runtime.js"
 import * as runtime from "./runtime.js"
+import { createSupportSourceStatObservation } from "./source-stat-observation.js"
 
 export function evaluateFlatStatBuffMetric(
   metric: CombatFlatStatBuffMetricDefinition,
@@ -49,18 +51,28 @@ export function evaluateFlatStatBuffMetric(
   sourceContext: CombatMetricSourceContext | undefined,
   teammates: readonly CharacterBuild[] | undefined,
   gameData: GameDataRepository,
-  fieldContext?: FieldContext
+  fieldContext?: FieldContext,
+  activeEffectIds: readonly string[] = [],
+  activeEffectSourceBuildIds?: Readonly<Record<string, string>>,
+  observer?: ConstellationObserver
 ): CombatFlatStatBuffMetricEvaluation {
   const label = normalizeProjectedMetricLabel(metric.label)
-  const stats = runtime.resolveMetricSourceCombatStats(metric, build, sourceContext, teammates, gameData, fieldContext)
-  const ratio = runtime.resolveMetricParameter(metric, metric.ratioParameter, build, gameData)
+  const sourceObservation = createSupportSourceStatObservation(observer, build.buildId, metric.id)
+  const stats = runtime.resolveMetricSourceCombatStats(metric, build, sourceContext, teammates, gameData, fieldContext,
+    activeEffectIds, activeEffectSourceBuildIds, sourceObservation)
+  const ratio = runtime.resolveMetricParameter(metric, metric.ratioParameter, build, gameData, teammates)
   const ratioConstellationBonus = (metric.ratioConstellationBonuses ?? []).reduce(
-    (total, bonus) => total + (build.constellation >= bonus.minimumConstellation ? bonus.value : 0),
+    (total, bonus, index) => {
+      const satisfied = build.constellation >= bonus.minimumConstellation
+      observer?.supportTerm(build.buildId, metric.id, "ratioConstellationBonuses", index,
+        [{ satisfied, label: `需要C${bonus.minimumConstellation}` }])
+      return total + (satisfied ? bonus.value : 0)
+    },
     0
   )
   const scalingValue = runtime.getMetricScalingValue(metric.scalingStat, stats)
   const ratioOperands: CombatMetricFormulaNode[] = [
-    runtime.talentParameterTerm("领域加攻倍率", metric.ratioParameter, ratio)
+    runtime.talentParameterTerm("领域加攻倍率", metric.ratioParameter, ratio, observer)
   ]
   if (ratioConstellationBonus !== 0) {
     ratioOperands.push({
@@ -76,6 +88,8 @@ export function evaluateFlatStatBuffMetric(
     ratioFormula
   ])
   const formula = applyConditions(potentialFormula, recipient.conditions)
+  sourceObservation?.finish([metric.scalingStat])
+  observer?.supportMetric(build.buildId, metric.id, recipient.conditions)
   return {
     affectedStat: metric.affectedStat,
     conditions: recipient.conditions,

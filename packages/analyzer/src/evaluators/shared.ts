@@ -1,6 +1,10 @@
 import type { AnalysisPreparation } from "../core/analysis-preparation.js"
+import type { ConstellationObserver } from "../core/constellation-observation.js"
 import { prepareSources } from "./source-preparation.js"
 import { resolveFieldContext, type FieldContext } from "../core/field-presence.js"
+import type { TalentLevelTeamContext } from "../core/talent-levels.js"
+import { findCapabilityProviders } from "../scenario/capabilities.js"
+import { getCapabilityQueryObservations } from "../scenario/capability-observation.js"
 import {
   evaluateRotation,
   isAmplifyingReaction,
@@ -26,11 +30,12 @@ import type {
   CombatDirectSpecialReactionConfig,
   MoonsignLevel
 } from "@gscombat/content"
-import { supportedCharacters, supportedWeapons } from "@gscombat/content"
+import { isMoonsignCharacter, resolveMoonsignLevel, supportedCharacters, supportedWeapons } from "@gscombat/content"
 import type { ArtifactStat, CharacterBuild, EnemyConfig, ExternalBuff } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
 
 import { resolveBaseCombatStats } from "../core/base-stats.js"
+import { resolveSourceOutgoingHealingBonus } from "../core/healing-bonuses.js"
 import {
   resolveBuildElement,
   resolvePrimaryDifferentElementTeammateCount,
@@ -52,13 +57,7 @@ import {
   resolveDeclaredActionCappedStatToAttackConversion,
   resolveDeclaredActionIntrinsicEffects, resolveDeclaredTalentCoefficientValue
 } from "./declared-action.js"
-import {
-  resolveSourceFinalAttackByBuildId,
-  resolveSourceFinalDefenseByBuildId,
-  resolveSourceElementalMasterySnapshotsByBuildId,
-  resolveSourceFinalHpByBuildId,
-  resolveSourceSelfMaximumReachableEquipmentEffectsByBuildId
-} from "./source-stats.js"
+import { resolveScenarioSourceStatMaps } from "./source-stats.js"
 
 export { getScenarioParameterMinimumSourceConstellation, resolveActionScenarioParameters } from "./scenario-parameters.js"
 
@@ -294,7 +293,8 @@ export function resolveStats(
   deltas: Partial<Readonly<Record<ArtifactStat, number>>> | undefined,
   actionParameters: ReadonlyMap<string, number>,
   actionEffects: ResolvedCombatActionEffects,
-  preparation?: AnalysisPreparation
+  preparation?: AnalysisPreparation,
+  team?: TalentLevelTeamContext
 ): {
   readonly additionalDamageEventRotation: RotationStats
   /** Mastery stage used by a deferred elemental-mastery-to-attack equipment conversion. */
@@ -352,7 +352,8 @@ export function resolveStats(
     build,
     gameData,
     { attack: preliminaryAttack, defense, elementalMastery: preIntrinsicElementalMastery, hp },
-    actionParameters
+    actionParameters,
+    team
   )
   const cappedStatToAttackConversion = resolveDeclaredActionCappedStatToAttackConversion(
     action,
@@ -363,7 +364,8 @@ export function resolveStats(
       defense,
       elementalMastery: preliminaryIntrinsicEffects.elementalMastery,
       hp
-    }
+    },
+    team
   )
   const finalElementalMasterySourcedFlatAttack = resolveFinalElementalMasteryToFlatAttack(
     preliminaryIntrinsicEffects.elementalMastery,
@@ -377,7 +379,8 @@ export function resolveStats(
     build,
     gameData,
     { attack, defense, elementalMastery: preIntrinsicElementalMastery, hp },
-    actionParameters
+    actionParameters,
+    team
   )
   const elementalMastery = intrinsicEffects.elementalMastery
   const flatElementalMastery = elementalMastery - characterBaseElementalMastery
@@ -631,7 +634,8 @@ export function resolveStatContributions(input: ResolveStatContributionsInput): 
   for (const effect of actionEffects.appliedEffects) {
     if (effect.target === "elementalMastery") add("elementalMastery", effect.label, effect.value)
     if (effect.target === "finalHpToElementalMastery") {
-      add("elementalMastery", `${effect.label} · 最终生命值转元素精通`, effect.value * input.effectiveHp)
+      add("elementalMastery", `${effect.label} · 最终生命值转元素精通`,
+        Math.min(effect.value * input.effectiveHp, effect.finalHpMaximumValue ?? Infinity))
     }
   }
   for (const contribution of input.intrinsicElementalMasteryContributions) {
@@ -835,8 +839,10 @@ export function resolveDirectSpecialReactionInput(
   return { ...common, kind: config.kind, storedElementalApplications }
 }
 
-export function isSpecialReactionStatEffect(effect: AppliedCombatActionEffect): boolean {
-  return (
+export function isSpecialReactionStatEffect(effect: AppliedCombatActionEffect, recipientBuildId: string,
+  observer?: ConstellationObserver): boolean {
+  const applicable = (
+    effect.target === "talentLevel" ||
     effect.target === "attackPercent" ||
     effect.target === "flatAttack" ||
     effect.target === "critDamage" ||
@@ -858,6 +864,9 @@ export function isSpecialReactionStatEffect(effect: AppliedCombatActionEffect): 
     effect.target === "finalHpToElementalMastery" ||
     effect.target === "finalElementalMasteryToFlatAttack"
   )
+  if (!applicable) observer?.effect(effect.id, recipientBuildId, "metric_irrelevant",
+    "本段特殊反应公式不使用此类加成，已由正式适用属性过滤排除。")
+  return applicable
 }
 
 export function createDirectSpecialReactionRotation(
@@ -1038,6 +1047,7 @@ export function resolveDamageBonusByElement(
 
 /** Fixed action and party inputs used to prepare source or recipient contexts. */
 interface ScenarioActionEffectContextInput {
+  readonly constellationObserver?: ConstellationObserver | undefined
   readonly preparation?: AnalysisPreparation
   readonly fieldContext?: FieldContext
   readonly action: CombatActionMetadata
@@ -1092,7 +1102,8 @@ export function resolveScenarioParticipantContext(input: ScenarioActionEffectCon
   ]
   const baseStats = resolveStats(
     input.build, input.action, input.gameData, input.buffs, input.artifactStatDeltas,
-    input.resolvedActionParameters, EMPTY_COMBAT_ACTION_EFFECTS, input.preparation
+    input.resolvedActionParameters, EMPTY_COMBAT_ACTION_EFFECTS, input.preparation,
+    { builds: [input.build, ...input.teammates], gameData: input.gameData }
   )
   return {
     baseStats, primaryDifferentElementTeammateCount, primaryElement,
@@ -1106,86 +1117,17 @@ export function resolveScenarioActionEffectContext(input: ScenarioActionEffectCo
   const preparation = prepareSources(input.build, input.teammates, input.action, input.gameData, input.enemyCount,
     fieldContext, input.preparation)
   const participant = resolveScenarioParticipantContext(input)
-  const { resolvedActiveEffectIds } = participant
-  const sourceSelfMaximumEquipmentEffectsByBuildId = resolveSourceSelfMaximumReachableEquipmentEffectsByBuildId(
-    input.build,
-    input.teammates,
-    input.action,
-    input.gameData,
-    input.enemyCount,
-    resolvedActiveEffectIds,
-    input.activeEffectSourceBuildIds,
-    fieldContext,
-    preparation
-  )
-  const sourceFinalHpByBuildId = resolveSourceFinalHpByBuildId(
-    input.build,
-    input.teammates,
-    input.action,
-    input.gameData,
-    input.buffs,
-    input.artifactStatDeltas,
-    input.enemyCount,
-    sourceSelfMaximumEquipmentEffectsByBuildId,
-    fieldContext,
-    preparation
-  )
-  const sourceFinalAttackByBuildId = resolveSourceFinalAttackByBuildId(
-    input.build,
-    input.teammates,
-    input.action,
-    input.gameData,
-    input.buffs,
-    input.artifactStatDeltas,
-    input.enemyCount,
-    resolvedActiveEffectIds,
-    input.activeEffectSourceBuildIds,
-    sourceSelfMaximumEquipmentEffectsByBuildId,
-    fieldContext,
-    preparation,
-    sourceFinalHpByBuildId
-  )
-  const {
-    sourceElementalMasteryBeforeShareByBuildId,
-    sourceFinalElementalMasteryByBuildId
-  } = resolveSourceElementalMasterySnapshotsByBuildId(
-    input.build,
-    input.teammates,
-    input.action,
-    input.gameData,
-    input.buffs,
-    input.artifactStatDeltas,
-    input.enemyCount,
-    resolvedActiveEffectIds,
-    input.activeEffectSourceBuildIds,
-    sourceFinalHpByBuildId,
-    sourceFinalAttackByBuildId,
-    sourceSelfMaximumEquipmentEffectsByBuildId,
-    fieldContext,
-    preparation
-  )
-  const sourceFinalDefenseByBuildId = resolveSourceFinalDefenseByBuildId(
-    input.build,
-    input.teammates,
-    input.action,
-    input.gameData,
-    input.buffs,
-    input.artifactStatDeltas,
-    input.enemyCount,
-    input.activeEffectIds,
-    input.activeEffectSourceBuildIds,
-    sourceSelfMaximumEquipmentEffectsByBuildId,
-    fieldContext,
-    preparation
-  )
-  return {
-    ...participant,
-    sourceFinalAttackByBuildId,
-    sourceFinalDefenseByBuildId,
-    sourceFinalElementalMasteryByBuildId,
-    sourceElementalMasteryBeforeShareByBuildId,
-    sourceFinalHpByBuildId
-  }
+  const sourceStats = resolveScenarioSourceStatMaps({
+    constellationObserver: input.constellationObserver,
+    resolvedActionParameters: input.resolvedActionParameters,
+    action: input.action, primary: input.build, teammates: input.teammates, gameData: input.gameData,
+    fieldContext, enemyCount: input.enemyCount, buffs: input.buffs,
+    activeEffectIds: participant.resolvedActiveEffectIds,
+    ...(input.activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds: input.activeEffectSourceBuildIds }),
+    ...(input.artifactStatDeltas === undefined ? {} : { artifactStatDeltas: input.artifactStatDeltas }),
+    ...(input.moonsignLevel === undefined ? {} : { moonsignLevel: input.moonsignLevel })
+  }, preparation)
+  return { ...participant, ...sourceStats }
 }
 
 /** Replaces deferred stat-conversion ratios with their resolved contributions for the UI trace. */
@@ -1207,7 +1149,9 @@ export function materializeDeferredStatEffects(
       return { ...effect, target: "flatAttack", value: effect.value * finalElementalMastery }
     }
     if (effect.target === "finalHpToElementalMastery") {
-      return { ...effect, target: "elementalMastery", value: effect.value * finalHp }
+      const { finalHpMaximumValue, ...materializedEffect } = effect
+      return { ...materializedEffect, target: "elementalMastery",
+        value: Math.min(effect.value * finalHp, finalHpMaximumValue ?? Infinity) }
     }
     if (effect.target === "finalHpToDamageBonus" || effect.target === "finalHpToOwnElementDamageBonus") {
       const { finalHpMaximumValue: _, ...materializedEffect } = effect
@@ -1243,7 +1187,17 @@ export function resolveDeclaredTimeline(
   build: CharacterBuild,
   gameData: GameDataRepository,
   parts: readonly DeclaredDirectActionPartEvaluation[],
-  actionParameters: ReadonlyMap<string, number>
+  actionParameters: ReadonlyMap<string, number>,
+  context: {
+    readonly fieldContext: FieldContext
+    readonly teammates: readonly CharacterBuild[]
+    readonly activeEffectIds: readonly string[]
+    /** The second compilation pass receives already qualified, source-bound effects from the existing resolver. */
+    readonly qualifiedSourceEffectIds?: ReadonlySet<string>
+    /** Supplied only for the final compilation, never a candidate timeline or source snapshot. */
+    readonly constellationObserver?: ConstellationObserver | undefined
+    readonly enemyCount: number
+  }
 ): DeclaredDamageTimeline {
   const actionTimeline = action.timeline
   if (!actionTimeline) {
@@ -1262,19 +1216,89 @@ export function resolveDeclaredTimeline(
 
   const partsById = new Map(parts.map((part) => [part.id, part]))
   const events: DeclaredDamageTimelineEvent[] = []
+  const moonsignLevel = resolveMoonsignLevel([build, ...context.teammates].filter(member => isMoonsignCharacter(member.characterId)).length)
   for (const event of actionTimeline.damageEvents) {
+    if (event.requiredActiveEffectIds?.some(id =>
+      !context.activeEffectIds.includes(id) || (context.qualifiedSourceEffectIds !== undefined &&
+        !context.qualifiedSourceEffectIds.has(id)))) {
+      context.constellationObserver?.event(build.buildId, action.id, event.id, "condition_unmet",
+        "所需状态未选择，或正式效果解析未确认来源角色满足该状态；本段未生成。")
+      continue
+    }
+    if (event.minimumMoonsignLevel !== undefined) {
+      if (!["nascent_gleam", "ascendant_gleam"].includes(event.minimumMoonsignLevel)) {
+        throw new Error(`Damage event ${event.id} has an invalid minimum Moonsign level`)
+      }
+      if (moonsignLevel === "none" || (event.minimumMoonsignLevel === "ascendant_gleam" && moonsignLevel !== "ascendant_gleam")) {
+        context.constellationObserver?.event(build.buildId, action.id, event.id, "condition_unmet",
+          "实际队伍月兆等级未达到本段要求；本段未生成。")
+        continue
+      }
+    }
+    if (event.damageCategory !== undefined && (event.damageCategory !== "independent" || !event.specialReaction)) {
+      throw new Error(`Damage event ${event.id}: independent category requires direct special-reaction damage`)
+    }
+    const hpRequirement = event.sourceOnFieldHpRequirement
+    if (hpRequirement) {
+      if (!Number.isFinite(hpRequirement.threshold) || hpRequirement.threshold < 0 || hpRequirement.threshold > 1 ||
+          !["above", "less_than"].includes(hpRequirement.comparison)) {
+        throw new Error(`Damage event ${event.id} has an invalid source foreground HP requirement`)
+      }
+      const hpFraction = context.fieldContext.onFieldCurrentHpFraction ?? 1
+      if (context.fieldContext.onFieldBuildId !== build.buildId || !Number.isFinite(hpFraction) ||
+          hpFraction < 0 || hpFraction > 1 || !(hpRequirement.comparison === "above"
+            ? hpFraction > hpRequirement.threshold : hpFraction < hpRequirement.threshold)) {
+        context.constellationObserver?.event(build.buildId, action.id, event.id, "condition_unmet",
+          "来源角色的真实前台身份或当前生命比例不满足本段要求；本段未生成。")
+        continue
+      }
+    }
     if (
-      (event.minimumSourceConstellation !== undefined &&
-        build.constellation < event.minimumSourceConstellation) ||
-      (event.maximumSourceConstellation !== undefined &&
-        build.constellation > event.maximumSourceConstellation)
-    ) continue
+      (event.minimumSourceAscension !== undefined && build.ascension < event.minimumSourceAscension) ||
+      (event.maximumSourceAscension !== undefined && build.ascension > event.maximumSourceAscension)
+    ) {
+      context.constellationObserver?.event(build.buildId, action.id, event.id, "condition_unmet",
+        "来源角色突破等级不满足本段要求；本段未生成。")
+      continue
+    }
+    if (event.minimumSourceConstellation !== undefined && build.constellation < event.minimumSourceConstellation) {
+      context.constellationObserver?.event(build.buildId, action.id, event.id, "condition_unmet",
+        `本段要求C${event.minimumSourceConstellation}，当前C${build.constellation}；本段未生成。`)
+      continue
+    }
+    if (event.maximumSourceConstellation !== undefined && build.constellation > event.maximumSourceConstellation) {
+      context.constellationObserver?.event(build.buildId, action.id, event.id, "constellation_replaced",
+        `C${event.maximumSourceConstellation + 1}起替换此旧段，本次已移除；不代表替代段也满足其触发条件。`)
+      continue
+    }
+    if (event.triggerCapability) {
+      const providers = findCapabilityProviders({
+        builds: [build, ...context.teammates], fieldContext: context.fieldContext,
+        activeEffectIds: context.activeEffectIds, requirement: event.triggerCapability,
+        sourceBuildId: build.buildId, recipientBuildId: build.buildId, gameData, enemyCount: context.enemyCount,
+        ...(context.constellationObserver?.eventCapabilities ? { observeEquipmentOpportunities: true } : {})
+      })
+      if (providers.length === 0) {
+        context.constellationObserver?.event(build.buildId, action.id, event.id, "condition_unmet",
+          "实际队伍、真实前台及状态未提供本段要求的触发能力；本段未生成。")
+        continue
+      }
+      context.constellationObserver?.eventCapabilities?.(build.buildId, action.id, event.id,
+        getCapabilityQueryObservations(event.triggerCapability, providers))
+    }
     assertDeclaredMixedSpecialReactionEvent(action, event)
-    const hitCount = resolveDeclaredEventHitCount(event, actionParameters, action.id)
-    if (hitCount === 0) continue
+    const observeParameter = context.constellationObserver?.parameterUse ? (parameterId: string) =>
+      context.constellationObserver!.parameterUse!(build.buildId, action.id, parameterId, { kind: "event", id: event.id }) : undefined
+    const hitCount = resolveDeclaredEventHitCount(event, actionParameters, action.id, observeParameter)
+    if (hitCount === 0) {
+      context.constellationObserver?.event(build.buildId, action.id, event.id, "condition_unmet",
+        "已解析的本段命中次数为0；本段未生成。")
+      continue
+    }
     if (event.stellarSwirlReaction) {
       const level = event.stellarSwirlReaction.vortexLevel
       const vortexLevel = typeof level === "object" ? actionParameters.get(level.parameterId) : level
+      if (typeof level === "object") observeParameter?.(level.parameterId)
       if (event.stellarSwirlReaction.event === "vortex" &&
           (vortexLevel === undefined || !Number.isInteger(vortexLevel) || vortexLevel < 1 || vortexLevel > 6)) {
         throw new Error(`Stellar Vortex event ${event.id} requires a level from 1 through 6`)
@@ -1301,14 +1325,20 @@ export function resolveDeclaredTimeline(
       ...(event.elementalApplication ? { elementalApplication: event.elementalApplication } : {}),
       ...(event.elementOverrideTarget ? { elementOverrideTarget: event.elementOverrideTarget } : {}),
       ...(event.specialReaction ? { specialReaction: event.specialReaction } : {}),
+      ...(event.damageCategory ? { damageCategory: event.damageCategory } : {}),
       ...(event.expectedTriggerProbability === undefined ? {} : { expectedTriggerProbability: event.expectedTriggerProbability }),
+      ...(event.coefficientMultiplier?.kind === "source_final_attack_bonus" &&
+        build.ascension >= (event.coefficientMultiplier.minimumSourceAscension ?? 0)
+        ? { finalAttackCoefficientBonus: event.coefficientMultiplier } : {}),
       coefficientMultiplier: resolveDeclaredEventCoefficientMultiplier(
         event,
         action,
         build,
         gameData,
         actionParameters,
-        action.id
+        action.id,
+        { builds: [build, ...context.teammates], gameData },
+        observeParameter
       ),
       hitCount,
       id: event.id,
@@ -1397,6 +1427,7 @@ export function createDeclaredRotationEvent(
   if (!isDeclaredDamagePartTimelineEvent(event)) {
     throw new Error(`Actual Stellar-Swirl event ${event.id} cannot use the character damage-part evaluator`)
   }
+  const coefficientMultiplier = resolveEventCoefficientMultiplierForStats(event, stats)
   const base = {
     canCrit: true,
     ...(event.expectedTriggerProbability === undefined ? {} : { expectedTriggerProbability: event.expectedTriggerProbability }),
@@ -1420,7 +1451,7 @@ export function createDeclaredRotationEvent(
       scaling: {
         ...(baseDamageFlat === 0 ? {} : { flatDamage: baseDamageFlat }),
         terms: appendMatchedActionDamageScalingTerms(
-          multiplyScalingTerms(event.part.terms, event.coefficientMultiplier),
+          multiplyScalingTerms(event.part.terms, coefficientMultiplier),
           matchedActionDamageScalingTerms
         )
       }
@@ -1433,7 +1464,7 @@ export function createDeclaredRotationEvent(
         ...(baseDamageFlat === 0 ? {} : { flatDamage: baseDamageFlat }),
         terms: [
           {
-            coefficient: (event.part.coefficient ?? 0) * event.coefficientMultiplier,
+            coefficient: (event.part.coefficient ?? 0) * coefficientMultiplier,
             stat: requireLegacyScalingStat(action.id, legacyScalingStat)
           },
           ...matchedActionDamageScalingTerms
@@ -1444,7 +1475,7 @@ export function createDeclaredRotationEvent(
   return {
     ...base,
     scaling: {
-      coefficient: (event.part.coefficient ?? 0) * event.coefficientMultiplier,
+      coefficient: (event.part.coefficient ?? 0) * coefficientMultiplier,
       ...(baseDamageFlat === 0 ? {} : { flatDamage: baseDamageFlat }),
       stat: requireLegacyScalingStat(action.id, legacyScalingStat)
     }
@@ -1515,6 +1546,9 @@ export function createAdditionalDamageRotationEvent(
   if (event.reactionPolicy !== "none") {
     throw new Error(`Additional damage event ${event.id} must explicitly disable reactions`)
   }
+  if (event.expectedTriggerProbabilitySource !== undefined) {
+    throw new Error(`Additional damage event ${event.id} must resolve its trigger probability before evaluation`)
+  }
   return {
     appliedEffectIds: appliedEffects.map((effect) => effect.id),
     expectedTriggerProbability: event.expectedTriggerProbability,
@@ -1544,14 +1578,34 @@ export function createAdditionalDamageRotationEvent(
 export function resolveDeclaredEventHitCount(
   event: CombatDamageEventTemplate,
   actionParameters: ReadonlyMap<string, number>,
-  actionId: string
+  actionId: string,
+  observeParameter?: (parameterId: string) => void
 ): number {
+  const definition = event.hitCount
+  if (typeof definition === "object" && definition.kind === "scenario_parameter_lookup") {
+    const values = new Map<number, number>()
+    for (const entry of definition.values) {
+      if (!Number.isInteger(entry.parameterValue) || !Number.isInteger(entry.hitCount) || entry.hitCount < 0 ||
+          values.has(entry.parameterValue)) {
+        throw new Error(`Damage event ${event.id} for action ${actionId} has an invalid hit count lookup`)
+      }
+      values.set(entry.parameterValue, entry.hitCount)
+    }
+    const parameterValue = actionParameters.get(definition.parameterId)
+    observeParameter?.(definition.parameterId)
+    const count = parameterValue === undefined ? undefined : values.get(parameterValue)
+    if (count === undefined) {
+      throw new Error(`Damage event ${event.id} for action ${actionId} has no hit count for ${definition.parameterId}=${parameterValue}`)
+    }
+    return count
+  }
   const hitCount =
     event.hitCount === undefined
       ? 1
       : typeof event.hitCount === "number"
         ? event.hitCount
         : actionParameters.get(event.hitCount.parameterId)
+  if (typeof definition === "object") observeParameter?.(definition.parameterId)
   if (typeof hitCount !== "number" || !Number.isInteger(hitCount) || hitCount < 0) {
     throw new Error(`Damage event ${event.id} for action ${actionId} must resolve to a non-negative integer hit count`)
   }
@@ -1564,11 +1618,30 @@ export function resolveDeclaredEventCoefficientMultiplier(
   build: CharacterBuild,
   gameData: GameDataRepository,
   actionParameters: ReadonlyMap<string, number>,
-  actionId: string
+  actionId: string,
+  team?: TalentLevelTeamContext,
+  observeParameter?: (parameterId: string) => void
 ): number {
   const multiplierDefinition = event.coefficientMultiplier
   if (!multiplierDefinition) return 1
+  if (multiplierDefinition.kind === "source_final_attack_bonus") {
+    const minimum = multiplierDefinition.minimumSourceAscension
+    if (!Number.isFinite(multiplierDefinition.bonusPerAttack) || multiplierDefinition.bonusPerAttack < 0 ||
+        !Number.isFinite(multiplierDefinition.maximumBonus) || multiplierDefinition.maximumBonus < 0 ||
+        (minimum !== undefined && (!Number.isInteger(minimum) || minimum < 0 || minimum > 6))) {
+      throw new Error(`Damage event ${event.id} for action ${actionId} has an invalid final-attack coefficient bonus`)
+    }
+    // Its own final attack is not available during timeline compilation.
+    return 1
+  }
+  if (multiplierDefinition.kind === "fixed") {
+    if (!Number.isFinite(multiplierDefinition.multiplier) || multiplierDefinition.multiplier < 0) {
+      throw new Error(`Damage event ${event.id} for action ${actionId} has an invalid fixed coefficient multiplier`)
+    }
+    return multiplierDefinition.multiplier
+  }
   const parameterValue = actionParameters.get(multiplierDefinition.parameterId)
+  observeParameter?.(multiplierDefinition.parameterId)
   if (parameterValue === undefined || !Number.isInteger(parameterValue)) {
     throw new Error(`Damage event ${event.id} for action ${actionId} has no valid coefficient multiplier parameter`)
   }
@@ -1583,13 +1656,26 @@ export function resolveDeclaredEventCoefficientMultiplier(
     action,
     build,
     coefficientParameterId: multiplierDefinition.perParameterTalentCoefficientId,
-    gameData
+    gameData,
+    ...(team ? { team } : {})
   })
   const multiplier = multiplierDefinition.base + parameterValue * perParameterCoefficient
   if (!Number.isFinite(multiplier) || multiplier < 0) {
     throw new Error(`Damage event ${event.id} for action ${actionId} has no valid coefficient multiplier`)
   }
   return multiplier
+}
+
+/** Scales only the authored coefficient; flat additions and matched external terms are appended afterwards. */
+export function resolveEventCoefficientMultiplierForStats(
+  event: DeclaredDamageTimelineEvent,
+  stats: Pick<RotationStats, "attack">
+): number {
+  if (!isDeclaredDamagePartTimelineEvent(event)) return 1
+  const bonus = event.finalAttackCoefficientBonus
+  if (!bonus) return event.coefficientMultiplier
+  if (!Number.isFinite(stats.attack)) throw new Error(`Damage event ${event.id} requires finite source final attack`)
+  return event.coefficientMultiplier * (1 + Math.min(Math.max(0, stats.attack) * bonus.bonusPerAttack, bonus.maximumBonus))
 }
 
 export function multiplyScalingTerms(
@@ -1623,12 +1709,17 @@ export function resolveDamagePart(
   build: CharacterBuild,
   part: CombatDamagePart,
   gameData: GameDataRepository,
-  actionParameters: ReadonlyMap<string, number>
+  actionParameters: ReadonlyMap<string, number>,
+  team?: TalentLevelTeamContext,
+  observer?: Pick<ConstellationObserver, "scalingTerm" | "parameterUse">
 ): DeclaredDirectActionPartEvaluation {
   if (hasMultipleScalingTerms(part)) {
     return {
       id: part.id,
-      terms: resolveScalingTerms(action, build, part.scalingTerms, gameData, actionParameters)
+      terms: resolveScalingTerms(action, build, part.scalingTerms, gameData, actionParameters, team,
+        observer ? (index, status, reason) => observer.scalingTerm(build.buildId, action.id, part.id, index, status, reason) : undefined,
+        observer?.parameterUse ? parameterId => observer.parameterUse!(build.buildId, action.id, parameterId,
+          { kind: "damage_part", id: part.id }) : undefined)
     }
   }
   return {
@@ -1636,7 +1727,8 @@ export function resolveDamagePart(
       action,
       build,
       coefficientParameterId: part.coefficientParameterId,
-      gameData
+      gameData,
+      ...(team ? { team } : {})
     }),
     id: part.id
   }
@@ -1659,14 +1751,18 @@ export function resolveScalingTerms(
   build: CharacterBuild,
   terms: readonly [CombatDamageScalingTerm, ...CombatDamageScalingTerm[]],
   gameData: GameDataRepository,
-  actionParameters: ReadonlyMap<string, number>
+  actionParameters: ReadonlyMap<string, number>,
+  team?: TalentLevelTeamContext,
+  observe?: (index: number, status: "applied" | "condition_unmet", reason: string) => void,
+  observeParameter?: (parameterId: string) => void
 ): readonly [DeclaredDirectActionScalingTermEvaluation, ...DeclaredDirectActionScalingTermEvaluation[]] {
   const [first, ...rest] = terms
-  const resolveTerm = (term: CombatDamageScalingTerm) => {
+  const resolveTerm = (term: CombatDamageScalingTerm, index: number) => {
     if (
       (term.minimumSourceAscension !== undefined && build.ascension < term.minimumSourceAscension) ||
       (term.minimumSourceConstellation !== undefined && build.constellation < term.minimumSourceConstellation)
     ) {
+      observe?.(index, "condition_unmet", "正式倍率解析的突破或命座门槛未满足，此项系数按0处理。")
       return { coefficient: 0, stat: term.stat }
     }
     const coefficient =
@@ -1675,7 +1771,8 @@ export function resolveScalingTerms(
         action,
         build,
         coefficientParameterId: term.coefficientParameterId,
-        gameData
+        gameData,
+        ...(team ? { team } : {})
       })
     const multiplierParameterId = term.coefficientMultiplierParameterId
     const multiplier =
@@ -1684,24 +1781,28 @@ export function resolveScalingTerms(
         : resolveDeclaredTalentCoefficientValue({
             action,
             build,
-          coefficientParameterId: multiplierParameterId,
-          gameData
-        })
+            coefficientParameterId: multiplierParameterId,
+            gameData,
+            ...(team ? { team } : {})
+          })
     const scenarioMultiplierParameterId = term.coefficientMultiplierScenarioParameterId
     const scenarioMultiplier =
       scenarioMultiplierParameterId === undefined ? 1 : actionParameters.get(scenarioMultiplierParameterId)
+    if (scenarioMultiplierParameterId !== undefined) observeParameter?.(scenarioMultiplierParameterId)
     if (scenarioMultiplier === undefined || !Number.isInteger(scenarioMultiplier) || scenarioMultiplier < 0) {
       throw new Error(
         `Damage term ${term.coefficientParameterId ?? "fixed coefficient"} for action ${action.id} has no valid ` +
           "scenario multiplier parameter"
       )
     }
+    observe?.(index, "applied", "正式倍率解析已纳入此项，并由其所属伤害部件消费；系数或对应属性为0不表示未参与。")
     return {
-      coefficient: coefficient * multiplier * scenarioMultiplier * (term.coefficientMultiplierScenarioParameterScale ?? 1),
+      coefficient: coefficient * multiplier * scenarioMultiplier * (term.coefficientMultiplierScenarioParameterScale ?? 1) *
+        (term.coefficientMultiplierStat === "healingBonus" ? resolveSourceOutgoingHealingBonus(build, gameData) : 1),
       stat: term.stat
     }
   }
-  return [resolveTerm(first), ...rest.map(resolveTerm)]
+  return [resolveTerm(first, 0), ...rest.map((term, index) => resolveTerm(term, index + 1))]
 }
 
 export function applyActionParameterEffects(

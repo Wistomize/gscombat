@@ -1,7 +1,12 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage, CombatActionMetadata } from "../../combat/types.js"
 
+import { nahidaConstellations } from "./constellations.js"
 import { nahidaDefinition } from "./definition.js"
+import { createShrinePyroBonus } from "./effects.js"
+
+const constellationExecution = projectCombatConstellations(nahidaConstellations)
 
 function createKarmicOblivionAction(withSpread: boolean): CombatActionMetadata {
   return {
@@ -226,6 +231,7 @@ export const nahidaCombatCoverage: CharacterCombatCoverage = {
       ],
       element: nahidaDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "any",
       id: "nahida.skill.all_schemes_to_know.tri_karma_purification.single_hit",
       intrinsicEffects: [
         {
@@ -344,6 +350,7 @@ export const nahidaCombatCoverage: CharacterCombatCoverage = {
       ],
       element: nahidaDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "any",
       id: "nahida.skill.all_schemes_to_know.tri_karma_purification.single_hit.spread",
       intrinsicEffects: [
         {
@@ -425,80 +432,44 @@ export const nahidaCombatCoverage: CharacterCombatCoverage = {
     createKarmicOblivionAction(true)
   ],
   actionEffects: [
-    ...([100, 120, 140, 160] as const).map((elementalMastery, index) => ({
-      activation: "automatic" as const,
-      condition: {
-        kind: "enemy_count" as const,
-        ...(index < 3 ? { maximum: index + 1 } : {}),
-        minimum: index + 1
-      },
-      exclusivity: {
-        group: "nahida-c4-marked-enemy-count",
-        variant: index < 3 ? `${index + 1}-enemies` : "4-or-more-enemies"
-      },
-      id: `nahida.constellation.4.the_stem_of_manifest_inference.${index + 1}_marked_enemies.elemental_mastery`,
-      label: `比量现行之茎 · C4 附近${index < 3 ? `${index + 1}名` : "至少4名"}敌人处于蕴种印状态（元素精通提高${elementalMastery}点）`,
-      source: { characterId: "Nahida", kind: "character" as const, minimumSourceConstellation: 4 },
-      target: "elementalMastery" as const,
-      targetFilter: {
-        actionIds: [
-          "nahida.skill.all_schemes_to_know.tri_karma_purification.single_hit",
-          "nahida.skill.all_schemes_to_know.tri_karma_purification.single_hit.spread",
-          "nahida.constellation.6.fruit_of_reason.karmic_oblivion.single_hit",
-          "nahida.constellation.6.fruit_of_reason.karmic_oblivion.single_hit.spread"
-        ],
-        recipientSourceRelation: "source" as const
-      },
-      value: { kind: "fixed" as const, value: elementalMastery }
-    })),
-    {
-      activation: "active",
-      id: "nahida.constellation.2.seed_of_stored_knowledge.quicken_related_target.defense_reduction",
-      label: "正等善见之根 · C2 纳西妲自身蕴种印目标的减防已生效（原激化/超激化/蔓激化后30%，8秒）",
-      source: { characterId: "Nahida", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyDefenseReduction",
-      value: { kind: "fixed", value: 0.3 }
-    },
+    createShrinePyroBonus(1, 0),
+    createShrinePyroBonus(2, 0),
     {
       activation: "maximum_reachable",
-      id: "nahida.constellation.6.fruit_of_reason.karmic_oblivion.attack_base_damage",
-      label: "大辨圆成之实 · C6 灭净三业·业障除基础伤害（200%攻击力）",
-      source: { characterId: "Nahida", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: [
-          "nahida.constellation.6.fruit_of_reason.karmic_oblivion.single_hit",
-          "nahida.constellation.6.fruit_of_reason.karmic_oblivion.single_hit.spread"
-        ],
-        recipientSourceRelation: "source"
-      },
+      id: "nahida.passive.compassion_illuminated.shrine_of_maya.on_field_elemental_mastery",
+      label: "净善摄受明论 · 摩耶之殿内当前场上角色获得队伍分享前最高元素精通的25%（至多250点）",
+      requiresRecipientOnField: true,
+      source: { characterId: "Nahida", kind: "character", minimumSourceAscension: 1 },
+      target: "elementalMastery",
       value: {
-        coefficient: { kind: "fixed", value: 2 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "attack"
+        aggregation: "party_max",
+        kind: "final_elemental_mastery",
+        maximumValue: {
+          kind: "talent_parameter",
+          parameter: {
+            groupId: "passive1",
+            id: "a1-on-field-elemental-mastery-share-cap",
+            parameterIndex: 1,
+            source: "talent",
+            talentSlot: "passive"
+          }
+        },
+        multiplier: {
+          kind: "talent_parameter",
+          parameter: {
+            groupId: "passive1",
+            id: "a1-party-highest-elemental-mastery-share-ratio",
+            parameterIndex: 0,
+            source: "talent",
+            talentSlot: "passive"
+          }
+        }
       }
     },
-    {
-      activation: "maximum_reachable",
-      id: "nahida.constellation.6.fruit_of_reason.karmic_oblivion.elemental_mastery_base_damage",
-      label: "大辨圆成之实 · C6 灭净三业·业障除基础伤害（400%元素精通）",
-      source: { characterId: "Nahida", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: [
-          "nahida.constellation.6.fruit_of_reason.karmic_oblivion.single_hit",
-          "nahida.constellation.6.fruit_of_reason.karmic_oblivion.single_hit.spread"
-        ],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 4 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "elementalMastery"
-      }
-    }
+    ...constellationExecution.actionEffects
   ],
   characterId: "Nahida",
+  constellations: nahidaConstellations,
   metrics: [
     {
       actionId: "nahida.skill.all_schemes_to_know.tri_karma_purification.single_hit",
@@ -544,11 +515,8 @@ export const nahidaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit and one initial All Schemes to Know press hit are verified as lower-level attack-scaling Dendro hits. The selected neutral Tri-Karma Purification metric is one dynamic Dendro hit on a target already marked by Seed of Skandha after that target triggers an Elemental Reaction or takes Dendro Core damage. Its base includes the skill's attack and elemental-mastery ratios, but it declares no fixed reaction. A separate selected metric fixes one such hit as Spread, without constructing the setup. At ascension 4+, Awakening Elucidated's capped Elemental-Mastery-above-200 damage-bonus and Critical-Rate conversion is included. C2's selected enemy-debuff snapshot means a target already marked by Nahida and already affected by Quicken, Aggravate, or Spread has 30% Defense reduction for its following eight seconds. C4 now reads the selected enemy count for Tri-Karma and Karmic Oblivion metrics, whose actions already require a marked target, and grants the exact 100/120/140/160 Elemental Mastery tier for one/two/three/four-or-more marked nearby enemies. At C6, two dedicated metrics expose one Karmic Oblivion instance as 200% Attack + 400% Elemental Mastery, with neutral and Spread variants; both inherit C4 and the same A4 conversion and are absent through C5. Mark availability beyond the selected enemy-count snapshot, the 0.2-second trigger interval, six-trigger limit, duration, target selection, Burst element-count effects, A1's party-highest-Elemental-Mastery bonus, external infusions, and character states remain outside these single-event metrics.",
+    "One first normal-attack hit and one initial All Schemes to Know press hit are verified as lower-level attack-scaling Dendro hits. The selected neutral Tri-Karma Purification metric is one dynamic Dendro hit on a target already marked by Seed of Skandha after that target triggers an Elemental Reaction or takes Dendro Core damage. Its base includes the skill's attack and elemental-mastery ratios, but it declares no fixed reaction. A separate selected metric fixes one such hit as Spread, without constructing the setup. Both Tri-Karma metrics accept the actual on- or off-field source, without changing the foreground identity. The existing prepared Shrine of Maya also supplies the Pyro-count damage bonus only to Tri-Karma and Karmic Oblivion: C1 counts one additional Pyro character, at most the two-character tier, and the parameter reads the cumulative effective Burst level including C5. At ascension 1+, Compassion Illuminated grants only the actual foreground recipient 25% of the party's highest pre-share final Elemental Mastery, capped at 250; multiple shares read the same pre-share snapshot. At ascension 4+, Awakening Elucidated's capped Elemental-Mastery-above-200 damage-bonus and Critical-Rate conversion is included. C2's selected enemy-debuff snapshot means a target already marked by Nahida and already affected by Quicken, Aggravate, or Spread has 30% Defense reduction for its following eight seconds. C4 uses the selected enemy count as the existing marked-enemy preparation and grants Nahida herself the exact 100/120/140/160 Elemental Mastery tier, regardless of her evaluated action or field presence; the same pre-share source snapshot feeds A1 without giving teammates the raw C4 bonus. At C6, two dedicated metrics expose one on-field Karmic Oblivion instance as 200% Attack + 400% Elemental Mastery, with neutral and Spread variants. C2 additionally assumes Nahida's own Seed mark is prepared: Burning/Bloom/Hyperbloom/Burgeon use independent fixed 20% CRIT Rate and 100% CRIT DMG; Lunar-Bloom alone gains 10% CRIT Rate and 20% CRIT DMG, for on- and off-field recipients. Ordinary panel CRIT does not replace the transformative critical values. Unimplemented C1 trigger-interval clauses remain explicit in constellations.ts; duration, C6 quota and timing are not inferred as additional single-hit damage.",
   label: nahidaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

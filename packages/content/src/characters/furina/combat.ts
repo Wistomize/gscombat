@@ -1,12 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage, CombatActionMetadata } from "../../combat/types.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
+import { furinaConstellations, furinaC6NormalActionIds } from "./constellations.js"
 
 import { furinaDefinition } from "./definition.js"
 
-const furinaC6NormalActionIds = {
-  ousia: "furina.constellation.6.center_of_attention.ousia.normal.first_hit",
-  pneuma: "furina.constellation.6.center_of_attention.pneuma.normal.first_hit"
-} as const
+const constellationExecution = projectCombatConstellations(furinaConstellations)
 
 function createCenterOfAttentionNormalAction(arkhe: keyof typeof furinaC6NormalActionIds): CombatActionMetadata {
   return {
@@ -76,8 +75,9 @@ function createCenterOfAttentionNormalAction(arkhe: keyof typeof furinaC6NormalA
 }
 
 export const furinaCombatCoverage: CharacterCombatCoverage = {
+  constellations: furinaConstellations,
   capabilities: [
-    { id: "furina.kit.normal-infusion", label: "六命万众瞩目水附魔", kind: "normal_attack_infusion", elements: ["hydro"], recipient: "self", sourceFieldPresence: "on_field", sustained: true, minimumSourceConstellation: 6 },
+    ...constellationExecution.capabilities,
     { id: "furina.kit.healing", label: "众水的歌者治疗当前场上角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("furina", 10),
     ...declareWeaponHitCapabilities(furinaDefinition),
@@ -254,14 +254,19 @@ export const furinaCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "maximum_reachable",
-      id: "furina.constellation.2.overflow_fanfare.maximum_hp_percent",
-      label: "女人皆善变，仿若水中萍 · C2 超出上限400点气氛值（生命值上限提高140%）",
-      source: { characterId: "Furina", kind: "character", minimumSourceConstellation: 2 },
-      target: "hpPercent",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 1.4 }
+      activation: "automatic",
+      id: "furina.burst.let-the-people-rejoice.maximum-fanfare.incoming-healing",
+      label: "万众狂欢 · 满气氛值受治疗加成",
+      source: { characterId: "Furina", kind: "character" },
+      target: "incomingHealingBonus",
+      value: {
+        constellationMultiplierBonuses: [{ minimumSourceConstellation: 1, value: 100 }],
+        kind: "talent_parameter", multiplier: 300,
+        parameter: { groupId: "burst", id: "fanfare-incoming-healing-per-point", parameterIndex: 5,
+          source: "talent", talentSlot: "burst" }
+      }
     },
+    ...constellationExecution.actionEffects,
     {
       activation: "automatic",
       id: "furina.burst.let-the-people-rejoice.maximum-fanfare.damage-bonus",
@@ -279,35 +284,6 @@ export const furinaCombatCoverage: CharacterCombatCoverage = {
           source: "talent",
           talentSlot: "burst"
         }
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "furina.constellation.6.center_of_attention.common.max_hp_additive_damage",
-      label: "万众瞩目 · C6 前6次普攻/重击/下落攻击追加18%生命值上限基础伤害",
-      source: { characterId: "Furina", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: [furinaC6NormalActionIds.ousia, furinaC6NormalActionIds.pneuma],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 0.18 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "hp"
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "furina.constellation.6.center_of_attention.pneuma.max_hp_additive_damage",
-      label: "万众瞩目 · C6 芒性命中额外追加25%生命值上限基础伤害",
-      source: { characterId: "Furina", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: { actionIds: [furinaC6NormalActionIds.pneuma], recipientSourceRelation: "source" },
-      value: {
-        coefficient: { kind: "fixed", value: 0.25 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "hp"
       }
     }
   ],
@@ -389,11 +365,9 @@ export const furinaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
+    "Party healing also receives maximum Fanfare × burst[5] as Incoming Healing Bonus, using 300 points at C0 or 400 at C1+, with cumulative C3 talent levels; recipient field presence does not restrict this party-wide buff. " +
     "One Ousia Mademoiselle Crabaletta hit is a selected Hydro hit that scales from Furina's max HP and reads stats at hit time. Its selected 0–4 successful HP-consumption participants apply the documented 100–140% member-attack multiplier, defaulting to four. At ascension 4+, A4's min(HP / 1000 × 0.7%, 28%) Salon-member damage bonus is included. The selected source-owned support metric calculates Let the People Rejoice's all-damage bonus for one friendly recipient as current Fanfare point count × burst[4]. Its action snapshot uses a 0–300 range at C0, while C1+ begins Burst at 150 points and caps the damage buff at 400; C3 adds three Burst levels. At C2, the maximum-reachable 400 excess Fanfare points automatically grant Furina 140% maximum HP. At C6, dedicated Ousia and Pneuma Normal-Attack metrics are absent through C5, use Hydro conversion, and add the common 18% maximum-HP base term; Pneuma adds another 25%, for 43% total. A separate C6-only support metric exposes one Ousia-triggered nearby-party healing tick at 4% of Furina's maximum HP before source and recipient healing modifiers, while Pneuma's 1% current-HP drain remains a non-healing state change. Tick cadence, duration, and multi-recipient aggregation are not inferred. The Ousia initial bubble, other Salon Members, Singer of Many Waters, member cadence, reactions, external infusions, Arkhe switching, C4 Energy restoration, and rotation behavior remain outside these single-event metrics.",
   label: furinaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

@@ -6,9 +6,7 @@ import {
   resolveCombatActionEffects, type AppliedCombatActionEffect
 } from "../effects/action-effects.js"
 import { getBuffTotal, resolvePartyElements } from "./context.js"
-import {
-  resolveDeclaredActionTalentLevelConstellationBonuses
-} from "./declared-action.js"
+import { resolveActionTalentLevelBonuses } from "../core/talent-levels.js"
 import { resolveActionScenarioParameters } from "./scenario-parameters.js"
 
 export { getScenarioParameterMinimumSourceConstellation, resolveActionScenarioParameters } from "./scenario-parameters.js"
@@ -52,10 +50,12 @@ export function evaluateDeclaredSpecialReactionScenarioAction(
     moonsignLevel = "none"
   } = input
   const fieldContext = input.fieldContext ?? resolveFieldContext(action, build, teammates)
+  const talentTeam = { builds: [build, ...teammates], gameData, constellationObserver: input.constellationObserver }
   shared.assertDeclaredSpecialReactionAction(action)
-  const resolvedActionParameters = resolveActionScenarioParameters(action, actionParameters, build.constellation)
+  const resolvedActionParameters = resolveActionScenarioParameters(action, actionParameters, build.constellation,
+    { build, teammates, fieldContext, activeEffectIds, gameData, enemyCount }, input.constellationObserver)
   const parts = action.damageParts.map((part) =>
-    shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters)
+    shared.resolveDamagePart(action, build, part, gameData, resolvedActionParameters, talentTeam, input.constellationObserver)
   )
   const {
     baseStats,
@@ -68,8 +68,10 @@ export function evaluateDeclaredSpecialReactionScenarioAction(
     sourceFinalElementalMasteryByBuildId,
     sourceElementalMasteryBeforeShareByBuildId,
     sourceFinalHpByBuildId,
+    sourcePanelCritRateByBuildId,
     teamUniqueElementCount
   } = shared.resolveScenarioActionEffectContext({
+    constellationObserver: input.constellationObserver,
     ...(input.preparation ? { preparation: input.preparation } : {}),
     action,
     fieldContext,
@@ -85,6 +87,7 @@ export function evaluateDeclaredSpecialReactionScenarioAction(
     teammates
   })
   const actionEffects = resolveCombatActionEffects({
+    constellationObserver: input.constellationObserver,
     targetFrozen: input.targetFrozen ?? false,
     action,
     fieldContext,
@@ -100,6 +103,7 @@ export function evaluateDeclaredSpecialReactionScenarioAction(
     sourceFinalDefenseByBuildId,
     sourceFinalAttackByBuildId,
     sourceFinalHpByBuildId,
+    sourcePanelCritRateByBuildId,
     sourceFinalElementalMasteryByBuildId,
     sourceElementalMasteryBeforeShareByBuildId,
     ...(primaryDifferentElementTeammateCount === null ? {} : { primaryDifferentElementTeammateCount }),
@@ -115,7 +119,9 @@ export function evaluateDeclaredSpecialReactionScenarioAction(
     buffs,
     artifactStatDeltas,
     resolvedActionParameters,
-    actionEffects
+    actionEffects,
+    input.preparation,
+    talentTeam
   )
   const part = parts[0]
   if (!part) throw new Error(`Declared special-reaction action ${action.id} did not resolve a damage part`)
@@ -144,22 +150,26 @@ export function evaluateDeclaredSpecialReactionScenarioAction(
       resolvedActionParameters
     )
   )
-  const constellationTalentBonuses = resolveDeclaredActionTalentLevelConstellationBonuses(action, build)
-  const appliedEffects: readonly AppliedCombatActionEffect[] = [
+  const constellationTalentBonuses = resolveActionTalentLevelBonuses(action, build, talentTeam)
+  const appliedEffects: readonly AppliedCombatActionEffect[] = shared.deduplicateAppliedEffects([
     ...shared.materializeDeferredStatEffects(
       actionEffects.appliedEffects,
       stats.rotation.hp,
       stats.elementalMasteryForAttackConversion
-    ).filter(shared.isSpecialReactionStatEffect),
+    ).filter(effect => shared.isSpecialReactionStatEffect(effect, build.buildId, input.constellationObserver)),
     ...constellationTalentBonuses.map((bonus) => ({
       id: bonus.id,
       label: bonus.label,
-      sourceId: build.buildId,
+      sourceId: bonus.sourceBuildId,
       target: "talentLevel" as const,
       value: bonus.value
     }))
-  ]
+  ])
   const rotation = shared.createDirectSpecialReactionRotation(action, build.buildId, result, appliedEffects)
+  input.constellationObserver?.damagePart(build.buildId, action.id, part.id)
+  if (rotation.events.some(event => event.hitCount > 0)) {
+    input.constellationObserver?.damageConsumption?.(build.buildId, action.id, undefined, part.id)
+  }
 
   return { appliedEffects, parts, result, rotation, stats: scenarioStats }
 }

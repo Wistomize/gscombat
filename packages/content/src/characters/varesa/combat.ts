@@ -1,3 +1,5 @@
+import { varesaConstellations, varesaConstellationProjection, varesaFieryKickActionId,
+  varesaHighPlungeActionId, varesaVolcanoActionId } from "./constellations.js"
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
@@ -103,6 +105,7 @@ export const varesaCombatCoverage: CharacterCombatCoverage = {
     },
     {
       attackKind: "plunge",
+      plungeImpactDamagePartIds: ["fiery-passion-high-plunge-with-follow-up-strike"],
       characterId: "Varesa",
       damageKind: "direct",
       damageParts: [
@@ -119,6 +122,7 @@ export const varesaCombatCoverage: CharacterCombatCoverage = {
             },
             {
               coefficientParameterId: "rainbow-upon-the-burning-mountain-fiery-passion-impact-bonus",
+              minimumSourceAscension: 1,
               snapshotChecks: [{ expectedCoefficient: 1.8, talentLevel: 1 }],
               stat: "attack"
             }
@@ -127,7 +131,8 @@ export const varesaCombatCoverage: CharacterCombatCoverage = {
       ],
       element: varesaDefinition.element,
       evaluator: "declared_direct",
-      id: "varesa.normal.fiery_passion.high_plunge.follow_up_strike",
+      id: varesaHighPlungeActionId,
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -147,6 +152,31 @@ export const varesaCombatCoverage: CharacterCombatCoverage = {
       ],
       status: "verified",
       talentSlot: "plunge"
+    },
+    {
+      characterId: "Varesa", damageKind: "direct", element: "electro", evaluator: "declared_direct",
+      id: varesaFieryKickActionId, kind: "damage", status: "verified", fieldPresence: "on_field",
+      talentSlot: "burst", scalingStat: "attack",
+      parameterReferences: [{ id: "fiery-passion-kick-damage", groupId: "burst", parameterIndex: 1,
+        source: "talent", talentSlot: "burst" }],
+      damageParts: [{ id: "fiery-passion-kick", coefficientParameterId: "fiery-passion-kick-damage",
+        snapshotChecks: [{ expectedCoefficient: 5.752, talentLevel: 1 }, { expectedCoefficient: 10.3536, talentLevel: 10 }] }]
+    },
+    {
+      characterId: "Varesa", damageKind: "direct", element: "electro", evaluator: "declared_direct",
+      id: varesaVolcanoActionId, kind: "damage", status: "verified", fieldPresence: "on_field",
+      talentSlot: "plunge", attackKind: "plunge", plungeImpactDamagePartIds: ["apex-drive-volcano-impact"],
+      parameterReferences: [{ id: "apex-drive-volcano-damage", groupId: "burst", parameterIndex: 4,
+        source: "talent", talentSlot: "burst" },
+      { id: "c1-volcano-rainbow-plunge", groupId: "passive1", parameterIndex: 1, source: "talent", talentSlot: "passive" }],
+      damageParts: [{ id: "apex-drive-volcano-impact", scalingTerms: [{
+        coefficientParameterId: "apex-drive-volcano-damage", stat: "attack",
+        snapshotChecks: [{ expectedCoefficient: 4.0264, talentLevel: 1 }, { expectedCoefficient: 7.24752, talentLevel: 10 }]
+      }, {
+        coefficientParameterId: "c1-volcano-rainbow-plunge", stat: "attack",
+        minimumSourceAscension: 1, minimumSourceConstellation: 1,
+        snapshotChecks: [{ expectedCoefficient: 1.8, talentLevel: 1 }]
+      }] }]
     }
   ],
   actionEffects: [
@@ -172,37 +202,9 @@ export const varesaCombatCoverage: CharacterCombatCoverage = {
       targetFilter: { recipientSourceRelation: "source" },
       value: { kind: "fixed", value: 0.7 }
     },
-    {
-      activation: "active",
-      id: "varesa.constellation.6.righteous_hero.apex_drive.plunge_and_burst_crit_rate",
-      label: "正义英雄的凯旋 · C6 极限驱动状态下下落攻击与闪烈降临暴击率+10%",
-      source: { characterId: "Varesa", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: {
-        actionIds: [
-          "varesa.normal.fiery_passion.high_plunge.follow_up_strike",
-          "varesa.burst.guardian_of_the_sacred_mountain.kick"
-        ],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.1 }
-    },
-    {
-      activation: "active",
-      id: "varesa.constellation.6.righteous_hero.apex_drive.plunge_and_burst_crit_damage",
-      label: "正义英雄的凯旋 · C6 极限驱动状态下下落攻击与闪烈降临暴击伤害+100%",
-      source: { characterId: "Varesa", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: [
-          "varesa.normal.fiery_passion.high_plunge.follow_up_strike",
-          "varesa.burst.guardian_of_the_sacred_mountain.kick"
-        ],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 1 }
-    }
+    ...varesaConstellationProjection.actionEffects
   ],
+  constellations: varesaConstellations,
   characterId: "Varesa",
   metrics: [
     {
@@ -210,18 +212,21 @@ export const varesaCombatCoverage: CharacterCombatCoverage = {
       characterId: "Varesa",
       id: "varesa.normal.fiery_passion.high_plunge.follow_up_strike",
       kind: "damage",
-      label: "炽热激情 / 高空下落冲击 + 燃烧的山丘上的彩虹（无反应）",
+      label: "炽热激情 / 高空下落冲击 + 连势，三重腾跃！（无反应）",
       sourceActionId: "varesa.normal.fiery_passion.high_plunge.follow_up_strike",
       status: "verified",
       target: "enemy"
-    }
+    },
+    { actionId: varesaFieryKickActionId, sourceActionId: varesaFieryKickActionId, id: varesaFieryKickActionId,
+      characterId: "Varesa", kind: "damage", status: "verified", target: "enemy",
+      label: "闪烈降临！ / 炽热激情飞踢（单次，无反应）" },
+    { actionId: varesaVolcanoActionId, sourceActionId: varesaVolcanoActionId, id: varesaVolcanoActionId,
+      characterId: "Varesa", kind: "damage", status: "verified", target: "enemy",
+      label: "极限驱动 / 大火山崩落（单次下落，无反应）" }
   ],
   detail:
-    "One first normal-attack hit, one non-Fiery Passion tap Riding the Night-Rainbow rush, and Guardian of the Sacred Mountain's kick remain verified baseline attack-scaling Electro hits. The selected core action is one High Plunge impact while Fiery Passion and its Follow-Up Strike are fulfilled: Attack × [auto[15] + passive1[1]]. The Hero Twice-Returned automatically adds 35% Attack per Nightsoul Burst stack lasting 12 seconds, up to two independently timed stacks; the configured Natlan count and Xilonen's independent trigger determine the maximum reachable tier. No target aura or reaction is preset. Target count, other Fiery Passion attacks, Apex Drive, constellations, and rotation timing remain excluded.",
+    "三项单次指标分别为炽热激情高空下落、炽热激情Q飞踢与极限驱动大火山崩落。高空下落读有效普攻auto[15]，突破一后同段加虹色坠击180%攻击；飞踢读有效Q burst[1]；大火山读有效Q burst[4]但属于下落伤害，C1且突破一后同段加虹色坠击180%攻击。C4高空下落按此前普通Q已准备加入min(500%最终攻击,20000)，两种强化Q则只获得100%增伤，不叠加两条C4。C6下落/Q双暴自动生效且不要求极限驱动；C3提高Q、C5提高普攻，不能混用。A4按队伍可达夜魂迸发叠层、每层35%攻击，最多两层。前台状态由动作明确；不合计循环、回能、移动资源或额外目标伤害。",
   label: varesaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "normal", value: 3 }
-  ]
+  talentLevelConstellationBonuses: varesaConstellationProjection.talentLevelConstellationBonuses
 }

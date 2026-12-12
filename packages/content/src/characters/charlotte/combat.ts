@@ -1,13 +1,53 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
-import type { CharacterCombatCoverage } from "../../combat/types.js"
+import type { CharacterCombatCoverage, CombatActionEffect } from "../../combat/types.js"
 
+import {
+  charlotteConstellationProjection,
+  charlotteConstellations,
+  charlotteForegroundNormalOrChargedTrigger
+} from "./constellations.js"
 import { charlotteDefinition } from "./definition.js"
+
+const diversitySurveyEffects: readonly CombatActionEffect[] = [
+  {
+    activation: "automatic",
+    id: "charlotte.passive.diversity-survey.fontaine-teammates.healing-bonus",
+    label: "多样性调查 · 每名其他枫丹队友使夏洛蒂治疗加成提高5%",
+    source: { characterId: "Charlotte", kind: "character", minimumSourceAscension: 4 },
+    target: "healingBonus",
+    targetFilter: { recipientSourceRelation: "source" },
+    value: {
+      excludeSource: true,
+      kind: "team_region_count",
+      multiplier: { kind: "fixed", value: 0.05 },
+      region: "fontaine",
+      relation: "matches"
+    }
+  },
+  {
+    activation: "automatic",
+    id: "charlotte.passive.diversity-survey.non-fontaine-teammates.cryo-damage-bonus",
+    label: "多样性调查 · 每名其他非枫丹队友使夏洛蒂冰元素伤害提高5%",
+    source: { characterId: "Charlotte", kind: "character", minimumSourceAscension: 4 },
+    target: "damageBonus",
+    targetFilter: { elements: ["cryo"], recipientSourceRelation: "source" },
+    value: {
+      excludeSource: true,
+      kind: "team_region_count",
+      multiplier: { kind: "fixed", value: 0.05 },
+      region: "fontaine",
+      relation: "not_matches"
+    }
+  }
+]
 
 export const charlotteCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "charlotte.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "charlotte.kit.healing", label: "元素爆发初段治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "any", sustained: false },
+    { id: "charlotte.kit.newsflash-field-healing", label: "临事场域持续治疗当前场上角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     declareSkillCastCapability("charlotte", 8),
+    ...charlotteConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(charlotteDefinition),
     declareHitCapability("charlotte.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["cryo"]),
     { ...declareHitCapability("charlotte.kit.sustained_skill_hits", "可持续造成战技命中", ["skill"], ["cryo"], true, "any"), skillHitOpportunities: { withinSeconds: 7, count: 2, minimumSeparationSeconds: 0.3 } },
@@ -168,6 +208,7 @@ export const charlotteCombatCoverage: CharacterCombatCoverage = {
       evaluator: "declared_direct",
       id: "charlotte.constellation.6.a_summation_of_interest.coordinated_attack.no_reaction",
       kind: "damage",
+      fieldPresence: "any",
       parameterReferences: [
         {
           groupId: "burst",
@@ -183,7 +224,7 @@ export const charlotteCombatCoverage: CharacterCombatCoverage = {
           allowedValues: [0, 1],
           defaultValue: 0,
           id: "c6-monsieur-verite-trigger-count",
-          label: "C6 勘破的绝对真理 / 当前普通或重击已触发协同攻击",
+          label: "C6 以有趣相关为要义 / 当前普通或重击已触发协同攻击",
           maximumValue: 0,
           minimumValue: 0,
           rangeBySourceConstellation: [
@@ -208,44 +249,18 @@ export const charlotteCombatCoverage: CharacterCombatCoverage = {
             damagePartId: "c6-monsieur-verite-coordinated-attack",
             hitCount: { kind: "scenario_parameter", parameterId: "c6-monsieur-verite-trigger-count" },
             id: "c6-monsieur-verite-coordinated-attack",
-            snapshot: "hit"
+            minimumSourceConstellation: 6,
+            snapshot: "hit",
+            triggerCapability: charlotteForegroundNormalOrChargedTrigger
           }
         ],
         duration: 1
       }
     }
   ],
-  actionEffects: [
-    ...[1, 2, 3].map((stack) => ({
-      activation: "maximum_reachable" as const,
-      condition: { kind: "enemy_count" as const, minimum: stack },
-      id: `charlotte.constellation.2.a_duty_to_pursue_truth.attack_percent.stack_${stack}`,
-      label: `求真是职责所在 · C2 元素战技命中第${stack}名敌人（攻击力提高10%）`,
-      source: { characterId: "Charlotte", kind: "character" as const, minimumSourceConstellation: 2 },
-      target: "attackPercent" as const,
-      targetFilter: {
-        recipientSourceRelation: "source" as const
-      },
-      value: { kind: "fixed" as const, value: 0.1 }
-    })),
-    {
-      activation: "automatic",
-      id: "charlotte.constellation.6.a_summation_of_interest.coordinated_attack.base_damage",
-      label: "勘破的绝对真理 · C6 协同攻击基础伤害（夏洛蒂攻击力的180%）",
-      source: { characterId: "Charlotte", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["charlotte.constellation.6.a_summation_of_interest.coordinated_attack.no_reaction"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 1.8 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "attack"
-      }
-    }
-  ],
+  actionEffects: [...charlotteConstellationProjection.actionEffects, ...diversitySurveyEffects],
   characterId: "Charlotte",
+  constellations: charlotteConstellations,
   metrics: [
     {
       characterId: "Charlotte",
@@ -308,13 +323,15 @@ export const charlotteCombatCoverage: CharacterCombatCoverage = {
       id: "charlotte.constellation.6.a_summation_of_interest.coordinated_attack.healing",
       includeHealingBonus: true,
       kind: "healing",
-      label: "勘破的绝对真理 / C6 协同攻击当前场上角色治疗量",
+      label: "以有趣相关为要义 / C6 协同攻击当前场上角色治疗量",
       minimumSourceConstellation: 6,
       ratio: 0.42,
       recipientRequirements: [
         { kind: "recipient_in_source_area", label: "受治疗角色为协同攻击触发时的当前场上角色" }
       ],
       scalingStat: "attack",
+      sourceHealingCapabilityId:
+        "charlotte.constellation.6.a_summation_of_interest.coordinated_attack.on_field_healing",
       sourceActionId: "charlotte.constellation.6.a_summation_of_interest.coordinated_attack.no_reaction",
       status: "verified",
       target: "friendly_recipient"
@@ -355,6 +372,7 @@ export const charlotteCombatCoverage: CharacterCombatCoverage = {
         { kind: "recipient_in_source_area", label: "受治疗角色为「临事场域」中的当前场上角色" }
       ],
       scalingStat: "attack",
+      sourceHealingCapabilityId: "charlotte.kit.newsflash-field-healing",
       sourceActionId: "charlotte.burst.still_photo_comprehensive_confirmation.newsflash_field.heal_tick",
       status: "verified",
       target: "friendly_recipient"
@@ -365,18 +383,15 @@ export const charlotteCombatCoverage: CharacterCombatCoverage = {
       id: "charlotte.constellation.6.a_summation_of_interest.coordinated_attack.no_reaction",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "勘破的绝对真理 / C6 协同攻击单次伤害（无反应）",
+      label: "以有趣相关为要义 / C6 协同攻击单次伤害（无反应）",
       sourceActionId: "charlotte.constellation.6.a_summation_of_interest.coordinated_attack.no_reaction",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "The selected Charlotte profile reports two Burst healing outputs, C1's independent marked-recipient healing tick, and C6's coordinated damage and healing outputs. The cast heal is Attack × burst[0] plus burst[1], then Charlotte's Healing Bonus and the recipient's Incoming Healing Bonus; the field tick is Attack × burst[3] plus burst[4] and uses the same healing bonuses. C1's separate marked-recipient tick is 80% of Charlotte's Attack, and C6's coordinated-hit heal is 42% of her Attack; both then apply source and recipient healing modifiers. C2's maximum-reachable three-target Skill state contributes 30% Attack to Charlotte's own outputs, while C3 adds three Burst levels to both talent-derived healing outputs. The C6 damage metric is absent through C5 and evaluates one ready Monsieur Verite coordinated hit at exactly 180% of Charlotte's own final Attack as Cryo Elemental Burst damage; it is not evaluated with the triggering character's stats. Its six-second trigger cooldown, Focused Impression setup, repeated healing cadence, and elemental reaction are not inferred. One first normal-attack hit, one Framing press hit, and Still Photo's initial Cryo hit remain verified lower-level actions rather than selected outputs. Newsflash Field damage, field duration, timing, external effects, and other character states remain outside these metrics.",
+    "当前维护Q施放单名治疗、临事场域前台单跳、C1核实单跳，以及C6协同攻击的一次伤害和一次前台治疗。C2按实际敌人数累计至30%自身攻击，C3/C5累计提高Q/E等级；突破4后，每名其他枫丹队友提供5%治疗加成，每名其他非枫丹队友提供5%冰伤。C4默认目标已有本人E印记，普通Q与C6协同共用唯一10%爆发增伤，不影响治疗或其他技能。C6保留聚焦印象已准备的一次结果，必须由真实前台普攻或重击命中触发；六秒间隔不换算为循环次数。C4固定回能也不伪装成充能效率。冲击力瞬间只影响击败后的E冷却，当前不改变已维护单次指标或装备最大档位。",
   label: charlotteDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: charlotteConstellationProjection.talentLevelConstellationBonuses
 }

@@ -20,12 +20,13 @@ const teammates = [build("Odette", "FavoniusSword"), build("Faruzan", "FavoniusW
 const scenario: EvaluationScenario = {
   ...raidenNationalBuiltinScenario, primary, teammates, externalBuffs: [],
   targetActionId: "yumemizuki_mizuki.skill.aisa_utamakura_pilgrimage.single_stellar_swirl",
-  conditions: { enemyCount: 1, equipmentEffectMode: "maximum_reachable", activeEffectIds: [dionaEm] }
+  conditions: { enemyCount: 1, equipmentEffectMode: "maximum_reachable", activeEffectIds: [] }
 }
 
 it("keeps all four contributors but only grants Diona EM directly to the actual on-field Mizuki", () => {
   const original = structuredClone(scenario)
-  const baseline = evaluateScenario({ ...scenario, conditions: { ...scenario.conditions, activeEffectIds: [] } }, db)
+  const baseline = evaluateScenario({ ...scenario, teammates: teammates.map((build) =>
+    build.characterId === "Diona" ? { ...build, constellation: 5 } : build) }, db)
   const result = evaluateScenario(scenario, db)
   const trace = result.rotation.events[0]!.trace.find((entry) => entry.kind === "stellar_swirl_participant_aggregation")!
   if (trace.kind !== "stellar_swirl_participant_aggregation") throw new Error("Missing reaction trace")
@@ -51,7 +52,7 @@ it("keeps front identity through source snapshots, including an explicitly selec
   const others = [primary, ...teammates.slice(1)]
   const resolve = (onFieldBuildId?: string) => resolveScenarioActionEffectContext({
     action, build: owner, teammates: others, fieldContext: resolveFieldContext(action, owner, others, onFieldBuildId),
-    activeEffectIds: [dionaEm, mizukiShare], buffs: [], enemyCount: 1, gameData: db,
+    activeEffectIds: [mizukiShare], buffs: [], enemyCount: 1, gameData: db,
     moonsignLevel: "none", resolvedActionParameters: new Map()
   })
   const unknown = resolve()

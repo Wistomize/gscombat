@@ -22,7 +22,7 @@ const swirl: CombatEffectLifecycle = {
       } }, explanation: "星超导不可达时采用辉映·星扩散，两个辉映分支不叠加" }
   ]
 }
-const radiance: CombatEffectLifecycle = { kind: "any_of", alternatives: [superconduct, swirl] }
+export const qiqiRadiancePreparation: CombatEffectLifecycle = { kind: "any_of", alternatives: [superconduct, swirl] }
 
 export const qiqiCombatEffects: readonly CombatActionEffect[] = [
   {
@@ -52,24 +52,5 @@ export const qiqiCombatEffects: readonly CombatActionEffect[] = [
     label: "七宝奉真 · 辉映·星扩散（寒病鬼差期间全队星扩散伤害提高50%）",
     source: { characterId: "Qiqi", kind: "character" }, target: "specialReactionDamageBonus",
     targetFilter: { specialReactionKinds: ["stellar_swirl"] }, value: { kind: "fixed", value: 0.5 }
-  },
-  {
-    activation: "automatic", lifecycle: radiance,
-    id: "qiqi.constellation.2.radiance.attack_percent",
-    label: "冰寒蚀骨 · C2 辉映期间七七自身攻击力提高50%",
-    source: { characterId: "Qiqi", kind: "character", minimumSourceConstellation: 2 }, target: "attackPercent",
-    targetFilter: { recipientSourceRelation: "source" }, value: { kind: "fixed", value: 0.5 }
-  },
-  {
-    activation: "automatic", lifecycle: radiance, requiresRecipientOnField: true,
-    // Preserve the published ID; the effect now supports both direct Stellar kinds.
-    id: "qiqi.constellation.6.profound_mystery.stellar_superconduct_base_damage",
-    label: "起死回骸 · C6 洞玄（Q后4次：其他前台角色直伤星反应后置加算七七攻击力的600%）",
-    source: { characterId: "Qiqi", kind: "character", minimumSourceConstellation: 6 },
-    target: "specialReactionFlatDamageAddition", specialReactionFlatDamageHitLimit: 4,
-    targetFilter: { recipientSourceRelation: "not_source", directSpecialReactionOnly: true,
-      specialReactionKinds: ["stellar_superconduct", "stellar_swirl"] },
-    value: { kind: "source_final_attack", multiplier: { kind: "fixed", value: 6 },
-      sourceAttackSnapshotEffectIds: ["qiqi.constellation.2.radiance.attack_percent"] }
   }
 ]

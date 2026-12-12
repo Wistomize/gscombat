@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest"
 import {
+  getCharacterCombatDefinition,
   listCombatActions,
   listCombatMetrics,
   raidenNationalBuiltinScenario,
@@ -7,6 +8,7 @@ import {
 } from "@gscombat/content"
 import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 import { createCatalogResponse } from "@gscombat/content/catalog"
+import type { ActionEffectOptionsResponse, CatalogResponse, CombatCoverageReport } from "@gscombat/contracts"
 
 import { buildApp, serializeCombatAction, serializeRotationEvent } from "../../src/app.js"
 
@@ -33,6 +35,88 @@ afterAll(async () => {
 })
 
 describe("API", () => {
+  it("keeps read-only preparation in coverage but outside player catalogs", async () => {
+    const source = getCharacterCombatDefinition("Skirk")
+    const action = source?.actions.find((entry) => entry.preparedParameters?.some((parameter) => parameter.kind === "qualified_provider_count"))
+    if (!source || !action || !source.teamTalentLevelBonuses?.length) throw new Error("Missing maintained preparation fixture")
+    const [coverageResponse, catalogResponse] = await Promise.all([
+      app.inject({ method: "GET", url: "/v1/combat-coverage" }),
+      app.inject({ method: "GET", url: "/v1/catalog" })
+    ])
+    expect(coverageResponse.statusCode).toBe(200)
+    expect(catalogResponse.statusCode).toBe(200)
+    const coverage = coverageResponse.json<CombatCoverageReport>().characters.find((entry) => entry.characterId === source.characterId)
+    const catalog = catalogResponse.json<CatalogResponse>().characters.find((entry) => entry.characterId === source.characterId)
+    if (!coverage || !catalog) throw new Error("Missing projected character")
+    expect(coverage.teamTalentLevelBonuses).toEqual(source.teamTalentLevelBonuses)
+    const preparedIds = new Set(source.actions.flatMap((entry) => (entry.preparedParameters ?? []).map((parameter) => parameter.id)))
+    expect(preparedIds.size).toBeGreaterThan(0)
+    for (const declared of source.actions) {
+      const projected = coverage.actions.find((entry) => entry.id === declared.id)
+      expect(projected?.preparedParameters).toEqual(declared.preparedParameters)
+      expect(projected?.legacyAutomaticEffectIds).toEqual(declared.legacyAutomaticEffectIds)
+      expect(projected?.scenarioParameters).toEqual(declared.scenarioParameters)
+    }
+    for (const option of catalog.primaryActions) {
+      expect(option).not.toHaveProperty("preparedParameters")
+      expect(option).not.toHaveProperty("legacyAutomaticEffectIds")
+      expect((option.scenarioParameters ?? []).some((parameter) => preparedIds.has(parameter.id))).toBe(false)
+    }
+    expect(catalog).not.toHaveProperty("teamTalentLevelBonuses")
+    const lohen = coverageResponse.json<CombatCoverageReport>().characters.find(entry => entry.characterId === "Lohen")
+    expect(lohen?.teamTalentLevelBonuses).toEqual(getCharacterCombatDefinition("Lohen")!.teamTalentLevelBonuses)
+    expect(lohen?.teamTalentLevelBonuses?.[0]).toMatchObject({ recipientSourceRelation: "source", talentSlot: "skill", value: 1 })
+    const odette = coverageResponse.json<CombatCoverageReport>().characters.find(entry => entry.characterId === "Odette")
+    const coda = odette?.actions.find(entry => entry.id === "odette.skill.adagio_coda_at_dawn.final_hit.stellar_superconduct")
+    expect(coda?.timeline?.damageEvents[0]).not.toHaveProperty("damageCategory")
+    expect(coda?.timeline?.damageEvents[1]).toMatchObject({ damageCategory: "independent", minimumSourceConstellation: 1 })
+    const flins = coverageResponse.json<CombatCoverageReport>().characters.find(entry => entry.characterId === "Flins")
+    const additional = flins?.actions.find(entry => entry.id === "flins.burst.thunder_symphony.additional_lunar_charged")
+    expect(additional?.timeline?.damageEvents[0]).toMatchObject({ minimumMoonsignLevel: "ascendant_gleam" })
+    expect(coda?.timeline?.damageEvents[0]).not.toHaveProperty("minimumMoonsignLevel")
+
+    const cryoBurstId = "traveler.cryo.burst.ice_forged_edge.full_cold_radiance.stellar_superconduct"
+    const traveler = coverageResponse.json<CombatCoverageReport>().characters.find(entry => entry.characterId === "Traveler")
+    const cryoBurst = traveler?.actions.find(entry => entry.id === cryoBurstId)
+    expect(cryoBurst?.timeline?.damageEvents).toHaveLength(5)
+    expect(cryoBurst?.timeline?.damageEvents[3]?.hitCount).toEqual({ kind: "scenario_parameter_lookup",
+      parameterId: "cold-radiance-stacks", values: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        .map(parameterValue => ({ parameterValue, hitCount: parameterValue === 8 ? 1 : 0 })) })
+    const cryoDeclaration = getCharacterCombatDefinition("Traveler")!.actions.find(entry => entry.id === cryoBurstId)!
+    const declaredCount = cryoDeclaration.timeline!.damageEvents[3]!.hitCount
+    const serializedCount = serializeCombatAction(cryoDeclaration).timeline!.damageEvents[3]!.hitCount
+    if (typeof declaredCount !== "object" || declaredCount.kind !== "scenario_parameter_lookup" ||
+        typeof serializedCount !== "object" || serializedCount.kind !== "scenario_parameter_lookup") {
+      throw new Error("Missing finite hit-count lookup")
+    }
+    expect(serializedCount.values).toEqual(declaredCount.values)
+    expect(serializedCount.values).not.toBe(declaredCount.values)
+    expect(serializedCount.values[0]).not.toBe(declaredCount.values[0])
+    const travelerCatalog = catalogResponse.json<CatalogResponse>().characters.find(entry => entry.characterId === "Traveler")!
+    const cryoOption = travelerCatalog.primaryActions.find(entry => entry.id === cryoBurstId)!
+    expect(cryoOption).not.toHaveProperty("timeline")
+    expect(cryoOption.scenarioParameters?.map(parameter => parameter.id))
+      .toEqual(["stellar-conduct-stored-elemental-applications", "cold-radiance-stacks"])
+    const pyroNormals = travelerCatalog.primaryActions.filter(entry => entry.id.startsWith("traveler.pyro.normal.nightsoul.first_hit"))
+    expect(pyroNormals).toHaveLength(3)
+    expect(pyroNormals.every(entry => entry.minimumSourceConstellation === 6)).toBe(true)
+
+    const serialized = serializeCombatAction(action)
+    const count = action.preparedParameters?.find((parameter) => parameter.kind === "qualified_provider_count")
+    const copiedCount = serialized.preparedParameters?.find((parameter) => parameter.kind === "qualified_provider_count")
+    const gated = action.preparedParameters?.find((parameter) => parameter.kind === "gated")
+    const copiedGated = serialized.preparedParameters?.find((parameter) => parameter.kind === "gated")
+    if (!count || !copiedCount || !gated || !copiedGated) throw new Error("Missing serialized preparation variants")
+    expect(copiedCount.selector).toEqual(count.selector)
+    expect(copiedCount.selector).not.toBe(count.selector)
+    expect(copiedCount.selector.nativeElements).not.toBe(count.selector.nativeElements)
+    expect(copiedGated.cases).toEqual(gated.cases)
+    expect(copiedGated.cases).not.toBe(gated.cases)
+    expect(copiedGated.cases[0]?.triggerCapability).not.toBe(gated.cases[0]?.triggerCapability)
+    expect(copiedGated.cases[0]?.triggerCapability?.elements).not.toBe(gated.cases[0]?.triggerCapability?.elements)
+    expect(serialized.legacyAutomaticEffectIds).not.toBe(action.legacyAutomaticEffectIds)
+  })
+
   it("serializes an event-level elemental application outcome in an analysis response", () => {
     const elementalApplication = {
       applied: true,
@@ -219,6 +303,13 @@ describe("API", () => {
   it("keeps the startup catalog lightweight and excludes action effect snapshots", async () => {
     const response = await app.inject({ method: "GET", url: "/v1/catalog" })
     expect(response.json()).toEqual(createCatalogResponse())
+    const wriothesleyActions = response.json().characters.find((character: { characterId: string }) =>
+      character.characterId === "Wriothesley").primaryActions
+    expect(wriothesleyActions).toContainEqual(expect.objectContaining({
+      id: "wriothesley.normal.luster_vaulting_fist.stellar_superconduct", usesOnFieldHpFraction: true
+    }))
+    expect(wriothesleyActions.find((action: { id: string }) =>
+      action.id === "wriothesley.burst.darkgold_wolfbite.single_hit")).not.toHaveProperty("usesOnFieldHpFraction")
     const rain = response.json().characters.find((character: { characterId: string }) => character.characterId === "Xingqiu")
       .primaryActions.find((action: { id: string }) => action.id === "xingqiu.burst.raincutter.rain_sword.single_volley")
       .scenarioParameters[0]
@@ -231,6 +322,16 @@ describe("API", () => {
     const ungated = response.json().characters.find((character: { characterId: string }) => character.characterId === "RaidenShogun")
       .primaryActions[0].scenarioParameters[0]
     expect(ungated).not.toHaveProperty("minimumSourceConstellationByValue")
+    const ayakaActions = response.json().characters.find((character: { characterId: string }) =>
+      character.characterId === "KamisatoAyaka").primaryActions
+    for (const suffix of ["cutting", "bloom"]) {
+      expect(ayakaActions).toContainEqual(expect.objectContaining({
+        id: `kamisato_ayaka.burst.kamisato_art_soumetsu.${suffix}`, fieldPresence: "any"
+      }))
+    }
+    expect(ayakaActions).toContainEqual(expect.objectContaining({
+      id: "kamisato_ayaka.constellation.6.dance_of_suigetsu.senho_charged_attack", fieldPresence: "on_field"
+    }))
     expect(response.json().artifactSets.find((set: { setId: string }) => set.setId === "BlizzardStrayer"))
       .toMatchObject({ conditionRequirements: [{ condition: "targetFrozen", minimumPieces: 4 }] })
 
@@ -306,6 +407,36 @@ describe("API", () => {
     expect((raidenResponse.json().options as readonly { id: string }[]).map((option) => option.id)).toEqual(
       expect.arrayContaining(["raiden.skill.eye", "bennett.burst.field"])
     )
+  })
+
+  it("publishes Mona's optional historical trigger state only for C1+ party sources", async () => {
+    const id = "mona.constellation.1.prophecy_of_submersion.triggered_off_field"
+    for (const constellation of [0, 1, 6]) {
+      const mona = {
+        ...raidenNationalBuiltinScenario.primary,
+        buildId: "api.mona.background-trigger",
+        characterId: "Mona",
+        constellation,
+        weapon: { weaponId: "ApprenticesNotes", refinement: 1, level: 90, ascension: 6 }
+      }
+      const response = await app.inject({
+        method: "POST", url: "/v1/action-effect-options",
+        body: {
+          actionId: "raiden.burst.initial_slash", primary: raidenNationalBuiltinScenario.primary,
+          teammates: [mona], conditions: { ...raidenNationalBuiltinScenario.conditions, activeEffectIds: [] }
+        }
+      })
+      expect(response.statusCode, response.body).toBe(200)
+      const option = response.json<ActionEffectOptionsResponse>().options.find((candidate) => candidate.id === id)
+      if (constellation === 0) {
+        expect(option).toBeUndefined()
+      } else {
+        expect(option).toEqual({
+          id, label: "由后台角色触发",
+          source: { characterId: "Mona", kind: "character", minimumSourceConstellation: 1 }
+        })
+      }
+    }
   })
 
   it("requires the Slingshot holder to choose one arrow flight-time state", async () => {
@@ -446,6 +577,34 @@ describe("API", () => {
     }
 
     expect(coverage.characters).toHaveLength(coverage.totalCharacters)
+    expect(coverage.characters.find(character => character.characterId === "Durin")?.actions)
+      .toContainEqual(expect.objectContaining({ id: "durin.burst.white_flame_dragon.single_hit",
+        timeline: expect.objectContaining({ damageEvents: [expect.objectContaining({
+          requiredActiveEffectIds: ["durin.burst.form.white_flame_dragon"],
+          coefficientMultiplier: { kind: "source_final_attack_bonus", bonusPerAttack: 0.0003, maximumBonus: 0.75,
+            minimumSourceAscension: 4 }
+        })] }) }))
+    for (const suffix of ["cutting", "bloom"]) {
+      expect(coverage.characters.find(character => character.characterId === "KamisatoAyaka")?.actions)
+        .toContainEqual(expect.objectContaining({ id: `kamisato_ayaka.burst.kamisato_art_soumetsu.${suffix}`,
+          timeline: expect.objectContaining({ damageEvents: expect.arrayContaining([
+            expect.objectContaining({ id: `c2-small-frostflake-${suffix}-one`, minimumSourceConstellation: 2,
+              coefficientMultiplier: { kind: "fixed", multiplier: 0.2 } }),
+            expect.objectContaining({ id: `c2-small-frostflake-${suffix}-two`, minimumSourceConstellation: 2,
+              coefficientMultiplier: { kind: "fixed", multiplier: 0.2 } })
+          ]) }) }))
+    }
+    expect(coverage.characters.find(character => character.characterId === "Wriothesley")?.actions)
+      .toContainEqual(expect.objectContaining({ id: "wriothesley.normal.repelling_fists.fifth_hit.stellar_superconduct",
+        timeline: expect.objectContaining({ damageEvents: expect.arrayContaining([
+          expect.objectContaining({ sourceOnFieldHpRequirement: { comparison: "above", threshold: 0.5 },
+            minimumSourceAscension: 4, minimumSourceConstellation: 2 })
+        ]) }) }))
+    expect(coverage.characters.find(character => character.characterId === "Wriothesley")?.actions)
+      .toContainEqual(expect.objectContaining({ id: "wriothesley.normal.luster_vaulting_fist.stellar_superconduct",
+        timeline: expect.objectContaining({ damageEvents: expect.arrayContaining([
+          expect.objectContaining({ sourceOnFieldHpRequirement: { comparison: "less_than", threshold: 0.6 } })
+        ]) }) }))
     expect(coverage.characters.find((character) => character.characterId === "YumemizukiMizuki")?.actions)
       .toContainEqual(expect.objectContaining({
         id: "yumemizuki_mizuki.skill.aisa_utamakura_pilgrimage.single_stellar_swirl_vortex",
@@ -469,11 +628,12 @@ describe("API", () => {
         0
       )
     )
-    expect(
-      coverage.characters.flatMap((character) => character.metrics.map((metric) => metric.label)).some(
-        (label) => /C0|0命|零命/.test(label)
-      )
-    ).toBe(false)
+    // Remove obsolete baseline labels, but preserve a real constellation-dependent HP condition.
+    expect(coverage.characters.flatMap(character => character.metrics
+      .filter(metric => /C0|0命|零命/.test(metric.label))
+      .map(metric => ({ characterId: character.characterId, label: metric.label })))).toEqual([
+      { characterId: "Wriothesley", label: "惩戒·凌跃拳 / 强化重击本体（C0生命<60%；C1起已准备，无反应）" }
+    ])
 
     for (const character of coverage.characters) {
       const actionIds = new Set(character.actions.map((action) => action.id))
@@ -554,11 +714,21 @@ describe("API", () => {
       expect(character.weaponType).toBe(coverageCharacter?.weaponType)
       expect(character.primaryActionIds).toEqual(character.primaryActions.map((action) => action.id))
       expect(new Set(character.primaryActionIds).size).toBe(character.primaryActionIds.length)
+      for (const coveredAction of coverageCharacter!.actions) {
+        // Server-only effective gates are not part of either public parameter projection.
+        const displayParameters = actionById.get(coveredAction.id)?.scenarioParameters?.map(
+          ({ effectiveWhen: _effectiveWhen, ...display }) => display)
+        expect(coveredAction.scenarioParameters).toEqual(displayParameters)
+      }
       for (const action of character.primaryActions) {
         const registryAction = actionById.get(action.id)
 
         expect(action.label.trim()).not.toHaveLength(0)
-        expect(action.scenarioParameters).toEqual(registryAction?.scenarioParameters)
+        // Fixed compatibility inputs remain in coverage/server validation, not editable player choices.
+        const editable = registryAction?.scenarioParameters?.filter((parameter) =>
+          parameter.minimumValue !== parameter.maximumValue || parameter.rangeBySourceConstellation !== undefined)
+          .map(({ effectiveWhen: _effectiveWhen, ...display }) => display)
+        expect(action.scenarioParameters).toEqual(editable?.length ? editable : undefined)
       }
     }
   })
@@ -617,7 +787,7 @@ describe("API", () => {
     })
   })
 
-  it("projects content-owned Xiangling snapshots through the action effect endpoint", async () => {
+  it("projects optional Xiangling chili without exposing automatically prepared constellation choices", async () => {
     const scenarioEffects = await getProjectedActionEffects("xiangling.burst.pyronado.reverse_vaporize")
 
     expect(scenarioEffects).toEqual(
@@ -626,13 +796,13 @@ describe("API", () => {
           id: "xiangling.guoba.chili.attack",
           label: "绝云朝天椒（已拾取）",
           source: { characterId: "Xiangling", kind: "character" }
-        }),
-        expect.objectContaining({
-          id: "xiangling.guoba.c1.pyro_resistance_shred",
-          source: { characterId: "Xiangling", kind: "character", minimumSourceConstellation: 1 }
         })
       ])
     )
+    expect(scenarioEffects.some(effect => typeof effect.id === "string" && [
+      "xiangling.guoba.c1.pyro_resistance_shred",
+      "xiangling.pyronado.c6.pyro_damage_bonus"
+    ].includes(effect.id))).toBe(false)
   })
 
   it("projects equipment-owned current-action snapshots through the action effect endpoint", async () => {
@@ -771,6 +941,7 @@ describe("API", () => {
       payload: {
         build: bennett,
         context: {
+          onFieldBuildId: scenario.primary.buildId,
           recipient: {
             buildId: scenario.primary.buildId,
             currentHpFraction: 0.5,
@@ -814,6 +985,7 @@ describe("API", () => {
       payload: {
         build: bennett,
         context: {
+          onFieldBuildId: scenario.primary.buildId,
           recipient: {
             buildId: scenario.primary.buildId,
             currentHpFraction: 0.5,
@@ -844,6 +1016,35 @@ describe("API", () => {
       }
     })
     expect(response.json().metric.value).toBeGreaterThan(0)
+  })
+
+  it("returns capability-gated constellation healing and rejects locked metrics over HTTP", async () => {
+    const source = { ...structuredClone(raidenNationalBuiltinScenario.primary), characterId: "Gorou",
+      buildId: "api.gorou.c4-heal", constellation: 4, artifacts: [],
+      weapon: { weaponId: "FavoniusWarbow", refinement: 1, level: 90, ascension: 6 } }
+    const recipient = { ...source, characterId: "Albedo", buildId: "api.albedo.recipient", constellation: 0,
+      weapon: { weaponId: "DullBlade", refinement: 1, level: 90, ascension: 6 } }
+    const metricId = "gorou.constellation.4.general_glory.single_healing"
+    for (const [constellation, foreground, expectedStatus] of [[3, recipient.buildId, 400],
+      [4, recipient.buildId, 200], [6, source.buildId, 200]] as const) {
+      const response = await app.inject({ method: "POST", url: "/v1/support-metrics/evaluate", payload: {
+        build: { ...source, constellation }, metricId, context: { teammates: [recipient], onFieldBuildId: foreground,
+          recipient: { buildId: recipient.buildId, isWithinSourceArea: true } }
+      } })
+      expect(response.statusCode, response.body).toBe(expectedStatus)
+      if (expectedStatus !== 200) continue
+      const metric = response.json().metric
+      expect(metric.conditions).toContainEqual(expect.objectContaining({ kind: "source_healing_capability",
+        capabilityId: "gorou.c4.healing", satisfied: foreground === recipient.buildId }))
+      expect(metric.potentialValue).toBeGreaterThan(0)
+      expect(response.json().constellationExplanation).toMatchObject({ scope: "support_execution",
+        buildId: source.buildId, metricId })
+      expect(response.json().constellationExplanation.clauses.flatMap((clause: { references: unknown[] }) => clause.references))
+        .toContainEqual(expect.objectContaining({ kind: "metric",
+          status: foreground === recipient.buildId ? "applied" : "condition_unmet" }))
+      if (foreground === recipient.buildId) expect(metric.value).toBeGreaterThan(0)
+      else expect(metric.value).toBe(0)
+    }
   })
 
   it("returns target damage, weapon comparisons, and marginal substat gains", async () => {
@@ -1086,7 +1287,7 @@ describe("API", () => {
     expect(body.evaluation.stats.statContributions.map((contribution: { label: string }) => contribution.label)).toEqual(
       expect.arrayContaining([
         expect.stringContaining("空之杯主词条 · 火元素伤害加成"),
-        "固有天赋 · 唯有厄月知晓"
+        "唯厄月可知晓 · 战斗中本人40%火元素伤害加成"
       ])
     )
   })
@@ -2809,7 +3010,7 @@ describe("API", () => {
     expect(c6.result.expectedDamage / baseline.result.expectedDamage).toBeCloseTo(c6ReactionFactor / baselineReactionFactor)
   })
 
-  it("exposes and evaluates Venti and Albedo C4 explicit current-action snapshots through the public endpoint", async () => {
+  it("automatically applies reviewed Venti and Albedo C4 preparations without duplicating legacy selections", async () => {
     const ventiEffectId = "venti.constellation.4.hurricane_of_freedom.anemo_damage_bonus"
     const albedoEffectId = "albedo.constellation.4.descent_of_divinity.plunge_damage_bonus"
     const ventiActionId = "venti.skill.skyward_sonnet.press"
@@ -2819,23 +3020,9 @@ describe("API", () => {
       getProjectedActionEffects(gamingPlungeActionId)
     ])
 
-    expect(ventiEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: ventiEffectId,
-          recipientSourceRelation: "source",
-          source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 4 }
-        })
-      ])
-    )
-    expect(gamingPlungeEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: albedoEffectId,
-          source: { characterId: "Albedo", kind: "character", minimumSourceConstellation: 4 }
-        })
-      ])
-    )
+    // Reviewed preparations are automatic, so the public UI must not offer redundant manual switches.
+    expect(ventiEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: ventiEffectId })]))
+    expect(gamingPlungeEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: albedoEffectId })]))
 
     const presetResponse = await app.inject({ method: "GET", url: "/v1/presets" })
     const presetScenario = presetResponse.json().presets[0].scenario
@@ -2919,6 +3106,7 @@ describe("API", () => {
     expect(gamingBaselineResponse.statusCode).toBe(200)
     expect(gamingFieldResponse.statusCode).toBe(200)
     const ventiBaseline = ventiBaselineResponse.json().evaluation as {
+      readonly appliedEffects: readonly { readonly id: string; readonly sourceId: string; readonly value: number }[]
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly damageBonus: number }
     }
@@ -2928,6 +3116,7 @@ describe("API", () => {
       readonly stats: { readonly damageBonus: number }
     }
     const gamingBaseline = gamingBaselineResponse.json().evaluation as {
+      readonly appliedEffects: readonly { readonly id: string; readonly sourceId: string; readonly value: number }[]
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly damageBonus: number }
     }
@@ -2942,15 +3131,19 @@ describe("API", () => {
         expect.objectContaining({ id: ventiEffectId, sourceId: venti.buildId, value: 0.25 })
       ])
     )
-    expect(ventiC6.stats.damageBonus - ventiBaseline.stats.damageBonus).toBeCloseTo(0.25)
-    expect(ventiC6.result.expectedDamage).toBeGreaterThan(ventiBaseline.result.expectedDamage)
+    expect(ventiBaseline.appliedEffects.filter((effect) => effect.id === ventiEffectId))
+      .toEqual([expect.objectContaining({ sourceId: venti.buildId, value: 0.25 })])
+    expect(ventiC6.stats.damageBonus).toBeCloseTo(ventiBaseline.stats.damageBonus)
+    expect(ventiC6.result.expectedDamage).toBeCloseTo(ventiBaseline.result.expectedDamage)
     expect(gamingField.appliedEffects).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: albedoEffectId, sourceId: albedo.buildId, value: 0.3 })
       ])
     )
-    expect(gamingField.stats.damageBonus - gamingBaseline.stats.damageBonus).toBeCloseTo(0.3)
-    expect(gamingField.result.expectedDamage).toBeGreaterThan(gamingBaseline.result.expectedDamage)
+    expect(gamingBaseline.appliedEffects.filter((effect) => effect.id === albedoEffectId))
+      .toEqual([expect.objectContaining({ sourceId: albedo.buildId, value: 0.3 })])
+    expect(gamingField.stats.damageBonus).toBeCloseTo(gamingBaseline.stats.damageBonus)
+    expect(gamingField.result.expectedDamage).toBeCloseTo(gamingBaseline.result.expectedDamage)
   })
 
   it("exposes and evaluates Sucrose C6 and Barbara C2 teammate damage snapshots through the public endpoint", async () => {
@@ -3099,7 +3292,7 @@ describe("API", () => {
     expect(xingqiuC2.result.expectedDamage).toBeGreaterThan(xingqiuBaseline.result.expectedDamage)
   })
 
-  it("exposes and evaluates Yun Jin C2, Kirara C6, and Collei C4 teammate snapshots through the public endpoint", async () => {
+  it("evaluates Yun Jin C2 selection and automatically prepared Kirara C6 and Collei C4 through the public endpoint", async () => {
     const yunJinEffectId = "yun_jin.constellation.2.myriad_mise_en_scene.normal_attack_damage_bonus"
     const kiraraEffectId = "kirara.constellation.6.countless_sights_to_see.party_elemental_damage_bonus"
     const colleiEffectId = "collei.constellation.4.gift_of_the_woods.party_elemental_mastery"
@@ -3120,23 +3313,9 @@ describe("API", () => {
         })
       ])
     )
-    expect(xianglingPyronadoEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: kiraraEffectId,
-          source: { characterId: "Kirara", kind: "character", minimumSourceConstellation: 6 }
-        })
-      ])
-    )
-    expect(kukiHyperbloomEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: colleiEffectId,
-          recipientSourceRelation: "not_source",
-          source: { characterId: "Collei", kind: "character", minimumSourceConstellation: 4 }
-        })
-      ])
-    )
+    // Prepared constellation effects no longer require a manual option in the public projection.
+    expect(xianglingPyronadoEffects.some(effect => effect.id === kiraraEffectId)).toBe(false)
+    expect(kukiHyperbloomEffects.some(effect => effect.id === colleiEffectId)).toBe(false)
 
     const presetResponse = await app.inject({ method: "GET", url: "/v1/presets" })
     const presetScenario = presetResponse.json().presets[0].scenario
@@ -3235,10 +3414,10 @@ describe("API", () => {
       await Promise.all([
         requestAnalysis(tartaglia, tartagliaNormalActionId, yunJin, yunJinEffectId, []),
         requestAnalysis(tartaglia, tartagliaNormalActionId, yunJin, yunJinEffectId, [yunJinEffectId]),
-        requestAnalysis(xiangling, xianglingPyronadoActionId, kirara, kiraraEffectId, []),
+        requestAnalysis(xiangling, xianglingPyronadoActionId, { ...kirara, constellation: 5 }, kiraraEffectId, []),
         requestAnalysis(xiangling, xianglingPyronadoActionId, kirara, kiraraEffectId, [kiraraEffectId]),
-        requestAnalysis(kuki, kukiHyperbloomActionId, collei, colleiEffectId, []),
-        requestAnalysis(kuki, kukiHyperbloomActionId, collei, colleiEffectId, [colleiEffectId])
+        requestAnalysis(kuki, kukiHyperbloomActionId, { ...collei, constellation: 3 }, colleiEffectId, []),
+        requestAnalysis(kuki, kukiHyperbloomActionId, collei, colleiEffectId, [])
       ])
 
     expect(yunJinBaselineResponse.statusCode).toBe(200)
@@ -3313,7 +3492,7 @@ describe("API", () => {
     expect(colleiC4.result.expectedDamage).toBeGreaterThan(colleiBaseline.result.expectedDamage)
   })
 
-  it("exposes and evaluates Lyney C4, Razor C1, and Yoimiya C2 snapshots through the public endpoint", async () => {
+  it("exposes and evaluates Lyney C4, Razor C1, and Yoimiya C2 automatic preparations without duplicate legacy selections", async () => {
     const lyneyEffectId = "lyney.constellation.4.well_versed_well_rehearsed.pyro_charged_attack.pyro_resistance_reduction"
     const razorEffectId = "razor.constellation.1.wolf_instinct.elemental_orb_or_particle.damage_bonus"
     const yoimiyaEffectId = "yoimiya.constellation.2.a_procession_of_jewels.pyro_critical_hit.pyro_damage_bonus"
@@ -3326,32 +3505,9 @@ describe("API", () => {
       getProjectedActionEffects(yoimiyaActionId)
     ])
 
-    expect(xianglingEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: lyneyEffectId,
-          source: { characterId: "Lyney", kind: "character", minimumSourceConstellation: 4 }
-        })
-      ])
-    )
-    expect(razorEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: razorEffectId,
-          recipientSourceRelation: "source",
-          source: { characterId: "Razor", kind: "character", minimumSourceConstellation: 1 }
-        })
-      ])
-    )
-    expect(yoimiyaEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: yoimiyaEffectId,
-          recipientSourceRelation: "source",
-          source: { characterId: "Yoimiya", kind: "character", minimumSourceConstellation: 2 }
-        })
-      ])
-    )
+    expect(xianglingEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: lyneyEffectId })]))
+    expect(razorEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: razorEffectId })]))
+    expect(yoimiyaEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: yoimiyaEffectId })]))
 
     const presetResponse = await app.inject({ method: "GET", url: "/v1/presets" })
     const presetScenario = presetResponse.json().presets[0].scenario
@@ -3427,23 +3583,45 @@ describe("API", () => {
         url: "/v1/analysis"
       })
 
-    const [lyneyBaselineResponse, lyneyC4Response, razorBaselineResponse, razorC1Response, yoimiyaBaselineResponse, yoimiyaC2Response] =
-      await Promise.all([
-        requestAnalysis(xiangling, xianglingActionId, [lyney], lyneyEffectId, lyney.buildId, []),
-        requestAnalysis(xiangling, xianglingActionId, [lyney], lyneyEffectId, lyney.buildId, [lyneyEffectId]),
-        requestAnalysis(razor, razorActionId, [], razorEffectId, razor.buildId, []),
-        requestAnalysis(razor, razorActionId, [], razorEffectId, razor.buildId, [razorEffectId]),
-        requestAnalysis(yoimiya, yoimiyaActionId, [], yoimiyaEffectId, yoimiya.buildId, []),
-        requestAnalysis(yoimiya, yoimiyaActionId, [], yoimiyaEffectId, yoimiya.buildId, [yoimiyaEffectId])
-      ])
+    const [
+      lyneyBaselineResponse,
+      lyneyC4Response,
+      lyneyLegacyResponse,
+      razorBaselineResponse,
+      razorC1Response,
+      razorLegacyResponse,
+      razorC6Response,
+      razorC6LegacyResponse,
+      yoimiyaBaselineResponse,
+      yoimiyaC2Response,
+      yoimiyaLegacyResponse
+    ] = await Promise.all([
+      requestAnalysis(xiangling, xianglingActionId, [{ ...lyney, constellation: 3 }], lyneyEffectId, lyney.buildId, []),
+      requestAnalysis(xiangling, xianglingActionId, [lyney], lyneyEffectId, lyney.buildId, []),
+      requestAnalysis(xiangling, xianglingActionId, [lyney], lyneyEffectId, lyney.buildId, [lyneyEffectId]),
+      requestAnalysis({ ...razor, constellation: 0 }, razorActionId, [], razorEffectId, razor.buildId, []),
+      requestAnalysis(razor, razorActionId, [], razorEffectId, razor.buildId, []),
+      requestAnalysis(razor, razorActionId, [], razorEffectId, razor.buildId, [razorEffectId]),
+      requestAnalysis({ ...razor, constellation: 6 }, razorActionId, [], razorEffectId, razor.buildId, []),
+      requestAnalysis({ ...razor, constellation: 6 }, razorActionId, [], razorEffectId, razor.buildId, [razorEffectId]),
+      requestAnalysis({ ...yoimiya, constellation: 1 }, yoimiyaActionId, [], yoimiyaEffectId, yoimiya.buildId, []),
+      requestAnalysis(yoimiya, yoimiyaActionId, [], yoimiyaEffectId, yoimiya.buildId, []),
+      requestAnalysis(yoimiya, yoimiyaActionId, [], yoimiyaEffectId, yoimiya.buildId, [yoimiyaEffectId])
+    ])
 
     expect(lyneyBaselineResponse.statusCode).toBe(200)
     expect(lyneyC4Response.statusCode).toBe(200)
+    expect(lyneyLegacyResponse.statusCode).toBe(200)
     expect(razorBaselineResponse.statusCode).toBe(200)
     expect(razorC1Response.statusCode).toBe(200)
+    expect(razorLegacyResponse.statusCode).toBe(200)
+    expect(razorC6Response.statusCode).toBe(200)
+    expect(razorC6LegacyResponse.statusCode).toBe(200)
     expect(yoimiyaBaselineResponse.statusCode).toBe(200)
     expect(yoimiyaC2Response.statusCode).toBe(200)
+    expect(yoimiyaLegacyResponse.statusCode).toBe(200)
     const lyneyBaseline = lyneyBaselineResponse.json().evaluation as {
+      readonly appliedEffects: readonly { readonly id: string }[]
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly resistanceReduction: number }
     }
@@ -3452,7 +3630,9 @@ describe("API", () => {
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly resistanceReduction: number }
     }
+    const lyneyLegacy = lyneyLegacyResponse.json().evaluation as typeof lyneyC4
     const razorBaseline = razorBaselineResponse.json().evaluation as {
+      readonly appliedEffects: readonly { readonly id: string }[]
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly damageBonus: number }
     }
@@ -3461,7 +3641,11 @@ describe("API", () => {
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly damageBonus: number }
     }
+    const razorLegacy = razorLegacyResponse.json().evaluation as typeof razorC1
+    const razorC6 = razorC6Response.json().evaluation as typeof razorC1
+    const razorC6Legacy = razorC6LegacyResponse.json().evaluation as typeof razorC1
     const yoimiyaBaseline = yoimiyaBaselineResponse.json().evaluation as {
+      readonly appliedEffects: readonly { readonly id: string }[]
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly damageBonus: number }
     }
@@ -3470,9 +3654,11 @@ describe("API", () => {
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly damageBonus: number }
     }
+    const yoimiyaLegacy = yoimiyaLegacyResponse.json().evaluation as typeof yoimiyaC2
 
-    expect(lyneyC4.appliedEffects).toEqual(
-      expect.arrayContaining([
+    expect(lyneyBaseline.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: lyneyEffectId })]))
+    for (const evaluation of [lyneyC4, lyneyLegacy]) {
+      expect(evaluation.appliedEffects.filter((effect) => effect.id === lyneyEffectId)).toEqual([
         expect.objectContaining({
           id: lyneyEffectId,
           sourceId: lyney.buildId,
@@ -3480,9 +3666,11 @@ describe("API", () => {
           value: 0.2
         })
       ])
-    )
+    }
     expect(lyneyC4.stats.resistanceReduction - lyneyBaseline.stats.resistanceReduction).toBeCloseTo(0.2)
     expect(lyneyC4.result.expectedDamage).toBeGreaterThan(lyneyBaseline.result.expectedDamage)
+    expect(lyneyLegacy.stats.resistanceReduction).toBeCloseTo(lyneyC4.stats.resistanceReduction)
+    expect(lyneyLegacy.result.expectedDamage).toBeCloseTo(lyneyC4.result.expectedDamage)
     expect(razorC1.appliedEffects).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: razorEffectId, sourceId: razor.buildId, target: "damageBonus", value: 0.1 })
@@ -3490,21 +3678,35 @@ describe("API", () => {
     )
     expect(razorC1.stats.damageBonus - razorBaseline.stats.damageBonus).toBeCloseTo(0.1)
     expect(razorC1.result.expectedDamage).toBeGreaterThan(razorBaseline.result.expectedDamage)
-    expect(yoimiyaC2.appliedEffects).toEqual(
-      expect.arrayContaining([
+    expect(razorBaseline.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: razorEffectId })]))
+    for (const [automatic, legacy] of [[razorC1, razorLegacy], [razorC6, razorC6Legacy]] as const) {
+      expect(automatic.stats.damageBonus - razorBaseline.stats.damageBonus).toBeCloseTo(0.1)
+      expect(legacy.stats.damageBonus).toBeCloseTo(automatic.stats.damageBonus)
+      expect(legacy.result.expectedDamage).toBeCloseTo(automatic.result.expectedDamage)
+      for (const evaluation of [automatic, legacy]) {
+        expect(evaluation.appliedEffects.filter((effect) => effect.id === razorEffectId)).toEqual([
+          expect.objectContaining({ id: razorEffectId, sourceId: razor.buildId, target: "damageBonus", value: 0.1 })
+        ])
+      }
+    }
+    expect(yoimiyaBaseline.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: yoimiyaEffectId })]))
+    for (const evaluation of [yoimiyaC2, yoimiyaLegacy]) {
+      expect(evaluation.appliedEffects.filter((effect) => effect.id === yoimiyaEffectId)).toEqual([
         expect.objectContaining({ id: yoimiyaEffectId, sourceId: yoimiya.buildId, target: "damageBonus", value: 0.25 })
       ])
-    )
+    }
     expect(yoimiyaC2.stats.damageBonus - yoimiyaBaseline.stats.damageBonus).toBeCloseTo(0.25)
     expect(yoimiyaC2.result.expectedDamage).toBeGreaterThan(yoimiyaBaseline.result.expectedDamage)
+    expect(yoimiyaLegacy.stats.damageBonus).toBeCloseTo(yoimiyaC2.stats.damageBonus)
+    expect(yoimiyaLegacy.result.expectedDamage).toBeCloseTo(yoimiyaC2.result.expectedDamage)
   })
 
-  it("exposes and evaluates Hu Tao C4, Yaoyao C1, and Sigewinne C2 snapshots through the public endpoint", async () => {
+  it("keeps manual snapshots separate from Yaoyao C1 automatic foreground preparation", async () => {
     const huTaoEffectId = "hu_tao.constellation.4.garden_of_eternal_rest.blood_blossom_defeated.party_crit_rate"
     const yaoyaoEffectId = "yaoyao.constellation.1.adeptus_tutelage.white_jade_radish.active_character.dendro_damage_bonus"
     const sigewinneEffectId = "sigewinne.constellation.2.can_the_merciful_spirit_defeat_its_foes.hydro_resistance_reduction"
     const xianglingActionId = "xiangling.burst.pyronado.reverse_vaporize"
-    const colleiActionId = "collei.burst.trump_card_kitty.leap_tick"
+    const colleiActionId = "collei.skill.floral_sidewinder.outbound.spread"
     const xingqiuActionId = "xingqiu.burst.raincutter.rain_sword.single_volley"
     const [xianglingEffects, colleiEffects, xingqiuEffects] = await Promise.all([
       getProjectedActionEffects(xianglingActionId),
@@ -3521,7 +3723,7 @@ describe("API", () => {
         })
       ])
     )
-    expect(colleiEffects).toEqual(
+    expect(colleiEffects).not.toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: yaoyaoEffectId,
@@ -3610,7 +3812,8 @@ describe("API", () => {
       targetActionId: string,
       teammate: typeof huTao | typeof sigewinne | typeof yaoyao,
       effectId: string,
-      activeEffectIds: readonly string[]
+      activeEffectIds: readonly string[],
+      onFieldBuildId?: string
     ) =>
       app.inject({
         method: "POST",
@@ -3621,6 +3824,7 @@ describe("API", () => {
             ...(activeEffectIds.length === 0
               ? {}
               : { activeEffectSourceBuildIds: { [effectId]: teammate.buildId } }),
+            ...(onFieldBuildId ? { onFieldBuildId } : {}),
             enemyCount: 1
           },
           externalBuffs: [],
@@ -3635,8 +3839,8 @@ describe("API", () => {
       await Promise.all([
         requestAnalysis(xiangling, xianglingActionId, huTao, huTaoEffectId, []),
         requestAnalysis(xiangling, xianglingActionId, huTao, huTaoEffectId, [huTaoEffectId]),
-        requestAnalysis(collei, colleiActionId, yaoyao, yaoyaoEffectId, []),
-        requestAnalysis(collei, colleiActionId, yaoyao, yaoyaoEffectId, [yaoyaoEffectId]),
+        requestAnalysis(collei, colleiActionId, { ...yaoyao, constellation: 0 }, yaoyaoEffectId, [], collei.buildId),
+        requestAnalysis(collei, colleiActionId, yaoyao, yaoyaoEffectId, [], collei.buildId),
         requestAnalysis(xingqiu, xingqiuActionId, sigewinne, sigewinneEffectId, []),
         requestAnalysis(xingqiu, xingqiuActionId, sigewinne, sigewinneEffectId, [sigewinneEffectId])
       ])
@@ -3896,7 +4100,7 @@ describe("API", () => {
     expect(baizhuC4.result.expectedDamage).toBeGreaterThan(baizhuBaseline.result.expectedDamage)
   })
 
-  it("exposes and evaluates self-owned Diluc C4 and Hu Tao C6 snapshots through the public endpoint", async () => {
+  it("automatically prepares Diluc C4 and retains selected Hu Tao C6 through the public endpoint", async () => {
     const dilucEffectId = "diluc.constellation.4.flowing_flame.searing_onslaught.next_hit.damage_bonus"
     const huTaoEffectId = "hu_tao.constellation.6.butterflys_rest.post_trigger.crit_rate"
     const dilucActionId = "diluc.skill.searing_onslaught.third_hit.hydro_aura_vaporize"
@@ -3906,7 +4110,7 @@ describe("API", () => {
       getProjectedActionEffects(huTaoActionId)
     ])
 
-    expect(dilucEffects).toEqual(
+    expect(dilucEffects).not.toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           id: dilucEffectId,
@@ -3977,6 +4181,7 @@ describe("API", () => {
     }
 
     const dilucBaseline = dilucBaselineResponse.json().evaluation as {
+      readonly appliedEffects: readonly { readonly id: string; readonly sourceId: string; readonly target: string; readonly value: number }[]
       readonly result: { readonly expectedDamage: number }
       readonly stats: { readonly damageBonus: number }
     }
@@ -3995,13 +4200,13 @@ describe("API", () => {
       readonly stats: { readonly critRate: number }
     }
 
-    expect(dilucC4.appliedEffects).toEqual(
-      expect.arrayContaining([
+    for (const evaluation of [dilucBaseline, dilucC4]) {
+      expect(evaluation.appliedEffects.filter(effect => effect.id === dilucEffectId)).toEqual([
         expect.objectContaining({ id: dilucEffectId, sourceId: diluc.buildId, target: "damageBonus", value: 0.4 })
       ])
-    )
-    expect(dilucC4.stats.damageBonus - dilucBaseline.stats.damageBonus).toBeCloseTo(0.4)
-    expect(dilucC4.result.expectedDamage).toBeGreaterThan(dilucBaseline.result.expectedDamage)
+    }
+    expect(dilucC4.stats.damageBonus).toBeCloseTo(dilucBaseline.stats.damageBonus)
+    expect(dilucC4.result.expectedDamage).toBeCloseTo(dilucBaseline.result.expectedDamage)
     expect(huTaoC6.appliedEffects).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: huTaoEffectId, sourceId: huTao.buildId, target: "critRate", value: 1 })

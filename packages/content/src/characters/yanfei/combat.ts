@@ -1,17 +1,26 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { yanfeiConstellations, yanfeiShieldCapabilityId, yanfeiShieldMetricId } from "./constellations.js"
 import { yanfeiDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(yanfeiConstellations)
+
 export const yanfeiCombatCoverage: CharacterCombatCoverage = {
+  constellations: yanfeiConstellations,
   capabilities: [
     { id: "yanfei.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("yanfei", 1),
-    { id: "yanfei.kit.retained-shield", label: "丹书金铁护盾保护当前场上角色", kind: "shield", recipient: "on_field", sourceFieldPresence: "any", sustained: true, minimumSourceConstellation: 4 },
     ...declareWeaponHitCapabilities(yanfeiDefinition),
     declareHitCapability("yanfei.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["pyro"]),
+    ...constellationExecution.capabilities
   ],
   actions: [
+    {
+      characterId: "Yanfei", element: "pyro", id: yanfeiShieldMetricId,
+      kind: "support", status: "verified", talentSlot: "burst"
+    },
     {
       characterId: "Yanfei",
       damageKind: "direct",
@@ -268,6 +277,22 @@ export const yanfeiCombatCoverage: CharacterCombatCoverage = {
   actionEffects: [
     {
       activation: "automatic",
+      id: "yanfei.passive.proviso.three_scarlet_seals.pyro_damage_bonus",
+      label: "固有天赋 · 关联条款（消耗三枚丹火印，火元素伤害加成15%）",
+      source: { characterId: "Yanfei", kind: "character", minimumSourceAscension: 1 },
+      target: "damageBonus",
+      targetFilter: {
+        actionIds: [
+          "yanfei.normal.charged_attack.three_scarlet_seals.hydro_aura_vaporize",
+          "yanfei.normal.charged_attack.three_scarlet_seals.cryo_aura_melt"
+        ],
+        elements: ["pyro"],
+        recipientSourceRelation: "source"
+      },
+      value: { kind: "fixed", value: 0.15 }
+    },
+    {
+      activation: "automatic",
       id: "yanfei.passive.proviso.four_scarlet_seals.pyro_damage_bonus",
       label: "固有天赋 · 关联条款（消耗四枚丹火印，火元素伤害加成20%）",
       source: { characterId: "Yanfei", kind: "character", minimumSourceAscension: 1 },
@@ -293,17 +318,79 @@ export const yanfeiCombatCoverage: CharacterCombatCoverage = {
       }
     },
     {
-      activation: "active",
-      id: "yanfei.constellation.2.final_interpretation.low_hp_target.charged_attack.crit_rate",
-      label: "最终解释权 · C2 敌人生命值低于50%（重击暴击率提高20%）",
-      source: { characterId: "Yanfei", kind: "character", minimumSourceConstellation: 2 },
-      target: "critRate",
-      targetFilter: { attackKinds: ["charged"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.2 }
-    }
+      activation: "automatic",
+      id: "yanfei.passive.blazing_eye.three_scarlet_seals.crit_triggered_charged_attack",
+      label: "固有天赋 · 法兽灼眼（三枚丹火印重击暴击触发，80%攻击力火元素重击伤害）",
+      source: { characterId: "Yanfei", kind: "character", minimumSourceAscension: 4 },
+      target: "additionalDamageEvent",
+      targetFilter: {
+        actionIds: [
+          "yanfei.normal.charged_attack.three_scarlet_seals.hydro_aura_vaporize",
+          "yanfei.normal.charged_attack.three_scarlet_seals.cryo_aura_melt"
+        ],
+        attackKinds: ["charged"],
+        elements: ["pyro"],
+        recipientSourceRelation: "source"
+      },
+      value: {
+        attackKind: "charged",
+        canCrit: true,
+        coefficient: { kind: "fixed", value: 0.8 },
+        element: "pyro",
+        expectedTriggerProbability: {
+          kind: "action_final_crit_rate",
+          triggeringEventId: "charged-attack-three-scarlet-seals"
+        },
+        inheritedActionEffectIds: ["yanfei.passive.proviso.three_scarlet_seals.pyro_damage_bonus"],
+        kind: "additional_damage_event",
+        reactionPolicy: "none",
+        scalingStat: "attack",
+        talentSlot: "normal"
+      }
+    },
+    {
+      activation: "automatic",
+      id: "yanfei.passive.blazing_eye.four_scarlet_seals.crit_triggered_charged_attack",
+      label: "固有天赋 · 法兽灼眼（四枚丹火印重击暴击触发，80%攻击力火元素重击伤害）",
+      source: { characterId: "Yanfei", kind: "character", minimumSourceAscension: 4 },
+      target: "additionalDamageEvent",
+      targetFilter: {
+        actionIds: [
+          "yanfei.constellation.6.charged_attack.four_scarlet_seals.hydro_aura_vaporize",
+          "yanfei.constellation.6.charged_attack.four_scarlet_seals.cryo_aura_melt"
+        ],
+        attackKinds: ["charged"],
+        elements: ["pyro"],
+        recipientSourceRelation: "source"
+      },
+      value: {
+        attackKind: "charged",
+        canCrit: true,
+        coefficient: { kind: "fixed", value: 0.8 },
+        element: "pyro",
+        expectedTriggerProbability: {
+          kind: "action_final_crit_rate",
+          triggeringEventId: "charged-attack-four-scarlet-seals"
+        },
+        inheritedActionEffectIds: ["yanfei.passive.proviso.four_scarlet_seals.pyro_damage_bonus"],
+        kind: "additional_damage_event",
+        reactionPolicy: "none",
+        scalingStat: "attack",
+        talentSlot: "normal"
+      }
+    },
+    ...constellationExecution.actionEffects
   ],
   characterId: "Yanfei",
   metrics: [
+    {
+      characterId: "Yanfei", id: yanfeiShieldMetricId, kind: "scalar",
+      label: "丹书金铁 / C4 初始护盾吸收量（对火伤吸收量为此值的250%）",
+      minimumSourceConstellation: 4, ratio: 0.45, scalingStat: "hp", semantic: "shield",
+      recipientRequirements: [{ kind: "recipient_on_field", label: "丹书金铁护盾保护本次真实前台角色" }],
+      sourceActionId: yanfeiShieldMetricId, sourceShieldCapabilityId: yanfeiShieldCapabilityId,
+      status: "verified", target: "friendly_recipient", unit: "hp"
+    },
     {
       actionId: "yanfei.normal.charged_attack.three_scarlet_seals.hydro_aura_vaporize",
       characterId: "Yanfei",
@@ -348,11 +435,8 @@ export const yanfeiCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One Signed Edict hit and Done Deal's initial AoE remain verified lower-level Pyro actions. The selected core action is one charged attack with exactly three Scarlet Seals: Attack × auto[6]. The pinned 7.0 snapshot gives auto[6] as 1.502332 at Normal Attack Level 1 and 2.446912 at Level 10; auto[3] through auto[7] map to charged attacks with zero through four seals. C6 adds one maximum seal, so its two aura alternatives use Attack × auto[7], verified at 1.675678 and 2.729248. Their action-owned C6 parameter is fixed at zero through C5 and at one at C6, which gates the full four-seal event without leaking auto[7] into lower constellations. At Ascension 1+, consuming all four seals automatically adds Proviso's four 5% Pyro-damage increments, for 20% total. Hydro aura uses the existing Pyro-on-Hydro Vaporize type and Cryo aura uses the existing Pyro-on-Cryo Melt type; alternatives do not form a sequence or rotation. At C2, a separately selected current-action snapshot means the target is already below 50% HP: only Yanfei's charged attacks gain 20% Crit Rate. It does not infer the target's HP, apply to a non-charged hit, or establish a rotation. Brilliance, zero-to-two-seal variants, A4's Crit-triggered independent hit, remaining passive and constellation effects, external buffs, timing, and all other character states remain excluded.",
+    "伤害保留三枚丹火印重击及C6四枚丹火印重击，分别读取auto[6]/auto[7]；E和Q初始伤害仍为底层动作。突破一消耗三/四枚丹火印分别提供15%/20%火伤，突破四重击暴击触发独立80%攻击火元素重击伤害，概率使用封顶100%的有效暴击率，追加段不继承蒸发/融化。C2低敌血20%重击暴击率仍需选择，C3/C5累计E/Q加级。C4新增独立初始护盾：烟绯最终生命×45%×受盾者适用护盾强效，保护真实前台；显示通用盾量并注明对火伤为此值的250%，不增承伤元素输入，不合计15秒或刷新。C1体力/抗打断不折算数值，零至两枚丹火印变体和完整循环不在本批范围。",
   label: yanfeiDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: [...constellationExecution.talentLevelConstellationBonuses]
 }

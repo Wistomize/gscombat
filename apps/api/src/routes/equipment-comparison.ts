@@ -22,8 +22,8 @@ export function registerEquipmentComparisonRoutes(app: FastifyInstance, service:
   app.post<{ Body: AnalysisRequest }>("/v1/analysis/core", {
     schema: { body: AnalysisRequestSchema, response: { 200: CoreAnalysisResponseSchema } }
   }, async request => {
-    const { evaluation, analysis, computationId, artifactPreparations } = service.core(request.body)
-    return { ...serializeAnalysisResponse(evaluation, analysis), computationId, artifactPreparations }
+    const { evaluation, analysis, computationId, artifactPreparations, constellationWarnings } = service.core(request.body)
+    return { ...serializeAnalysisResponse(evaluation, analysis), computationId, artifactPreparations, constellationWarnings }
   })
   app.post<{ Body: DeferredComparisonRequest }>("/v1/analysis/weapons", {
     schema: { body: DeferredComparisonRequestSchema, response: { 200: DeferredWeaponResponseSchema } }

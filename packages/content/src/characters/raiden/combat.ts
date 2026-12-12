@@ -1,12 +1,14 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { raidenConstellationProjection, raidenConstellations } from "./constellations.js"
 import { raidenDefinition } from "./definition.js"
 
 export const RAIDEN_SKILL_EYE_EFFECT_ID = "raiden.skill.eye"
 const RAIDEN_BURST_INITIAL_SLASH_ACTION_ID = "raiden.burst.initial_slash"
 
 export const raidenCombatCoverage: CharacterCombatCoverage = {
+  constellations: raidenConstellations,
   capabilities: [
     { id: "raiden.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("raiden", 4),
@@ -146,24 +148,7 @@ export const raidenCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "automatic",
-      id: "raiden.constellation.2.steelbreaker.burst_enemy_defense_ignore",
-      label: "斩铁断金 · C2 元素爆发无视60%防御力",
-      source: { characterId: "RaidenShogun", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyDefenseIgnore",
-      targetFilter: { recipientSourceRelation: "source", talentSlots: ["burst"] },
-      value: { kind: "fixed", value: 0.6 }
-    },
-    {
-      activation: "active",
-      id: "raiden.constellation.4.pledge_of_propriety.attack_percent",
-      label: "梦想一心结束后 · C4 其他队友攻击力提升",
-      source: { characterId: "RaidenShogun", kind: "character", minimumSourceConstellation: 4 },
-      target: "attackPercent",
-      targetFilter: { recipientSourceRelation: "not_source" },
-      value: { kind: "fixed", value: 0.3 }
-    }
+    ...raidenConstellationProjection.actionEffects
   ],
   characterId: "RaidenShogun",
   metrics: [
@@ -186,11 +171,8 @@ export const raidenCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The burst initial slash is a generic declared direct action with separate base and Resolve scaling terms. Enlightened One, Eye of Stormy Judgment's burst bonus for Raiden's selected slash, C2 defense ignore, and source-mapped C3/C5 talent levels are typed character-owned effects. C4's 30% Attack bonus for other nearby teammates after Musou Isshin ends is an explicit current-action snapshot and never applies back to Raiden herself. Coordinated attacks, C1/C6, and the rest of Raiden's kit remain unmodeled.",
+    "梦想一刀使用爆发基础倍率与最终愿力层数的独立攻击倍率项，C1不重复放大已填写层数。殊胜之御体、雷罚恶曜之眼与C2无视60%防御沿用统一效果；C3/C5累计读取有效Q/E等级。C4仅真实后台时自动准备梦想一心结束后10秒窗口，为其他队友前后台提供30%攻击；本人及未知前台不吃，旧手选ID不绕过条件或重复加成。C6爆发减冷却不折算单次伤害，不扩充循环或协同攻击指标。",
   label: raidenDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: raidenConstellationProjection.talentLevelConstellationBonuses
 }

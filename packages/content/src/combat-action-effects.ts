@@ -138,14 +138,23 @@ export function isCombatActionEffectApplicable(
   candidateEventId?: string,
   candidateDamagePartId?: string
 ): boolean {
+  if (["healingBonus", "incomingHealingBonus", "shieldStrength", "attackSpeedBonus"].includes(effect.target) && action.kind !== "support") {
+    return false
+  }
   const filter = effect.targetFilter
   if (!filter) return true
   if (filter.directSpecialReactionOnly) {
-    const event = action.timeline?.damageEvents.find((candidate) => candidate.id === candidateEventId)
-    const direct = candidateEventId === undefined
-      ? action.specialReaction !== undefined || action.timeline?.damageEvents.some((candidate) => candidate.specialReaction !== undefined)
-      : event?.specialReaction !== undefined
+    const event = candidateEventId === undefined ? undefined
+      : action.timeline?.damageEvents.find((candidate) => candidate.id === candidateEventId)
+    const direct = event ? !event.stellarSwirlReaction && !!(event.specialReaction ?? action.specialReaction)
+      : candidateEventId !== undefined && action.timeline ? false
+      : !!action.specialReaction || action.timeline?.damageEvents.some((candidate) => !!candidate.specialReaction) === true
     if (!direct) return false
+  }
+  if (filter.plungeImpactOnly) {
+    const impactParts = action.plungeImpactDamagePartIds ?? []
+    if (action.attackKind !== "plunge" || (candidateDamagePartId ? !impactParts.includes(candidateDamagePartId)
+      : !action.damageParts?.length || !action.damageParts.every((part) => impactParts.includes(part.id)))) return false
   }
   if (filter.arrowHitsOnly && (action.attackKind ?? action.talentSlot) !== "normal") {
     const arrowParts = action.aimedArrowDamagePartIds ?? []
@@ -267,13 +276,19 @@ export function listCharacterScenarioEffectOptionsForAction(
   )
 }
 
-/** Lists source-owned elemental override snapshots that can target one declared normal-attack action. */
+/** Lists selectable preparations for authored infusion targets, including automatic dependent targets. */
 export function listActiveCombatElementOverrideEffectOptionsForAction(
   action: CombatActionMetadata,
   targetWeaponType: CatalogWeaponType
 ): readonly CombatActionEffectOption[] {
-  if (!action.timeline?.damageEvents.some((event) => event.elementOverrideTarget === "normal_attack")) return []
-  return listCombatElementOverrideEffects()
+  const targets = new Set(action.timeline?.damageEvents.flatMap(event => event.elementOverrideTarget ? [event.elementOverrideTarget] : []))
+  if (!targets.size) return []
+  const effects = listCombatElementOverrideEffects()
+  return effects
+    .filter((effect) => effect.activation !== "automatic")
+    .filter(effect => targets.has(effect.target) || effects.some(dependent =>
+      dependent.sourceCharacterId === effect.sourceCharacterId && dependent.requiredActiveEffectIds?.includes(effect.id) &&
+      targets.has(dependent.target)))
     .filter((effect) => effect.eligibleWeaponTypes.some((weaponType) => weaponType === targetWeaponType))
     .map(projectCombatElementOverrideEffectOption)
 }

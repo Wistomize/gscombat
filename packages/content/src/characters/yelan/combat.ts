@@ -2,14 +2,16 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { yelanDefinition } from "./definition.js"
+import { yelanConstellationProjection, yelanConstellations } from "./constellations.js"
 
 export const yelanCombatCoverage: CharacterCombatCoverage = {
+  constellations: yelanConstellations,
   capabilities: [
+    ...yelanConstellationProjection.capabilities,
     { id: "yelan.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "yelan.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 3 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
     declareSkillCastCapability("yelan", 3),
-    { ...declareSkillCastCapability("yelan", 3, {"initialUses":2}), id: "yelan.kit.extra-skill-charge", minimumSourceConstellation: 1 },
     ...declareWeaponHitCapabilities(yelanDefinition),
     declareHitCapability("yelan.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["hydro"]),
   ],
@@ -79,12 +81,16 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
       damageKind: "direct",
       damageParts: [
         {
-          coefficientParameterId: "exquisite-throw-damage",
           id: "exquisite-throw",
-          snapshotChecks: [
-            { expectedCoefficient: 0.04872, talentLevel: 1 },
-            { expectedCoefficient: 0.087696, talentLevel: 10 }
-          ]
+          scalingTerms: [{ coefficientParameterId: "exquisite-throw-damage", stat: "hp",
+            snapshotChecks: [
+              { expectedCoefficient: 0.04872, talentLevel: 1 },
+              { expectedCoefficient: 0.087696, talentLevel: 10 }
+            ] }]
+        },
+        {
+          id: "c2-additional-water-arrow",
+          scalingTerms: [{ fixedCoefficient: 0.14, minimumSourceConstellation: 2, stat: "hp" }]
         }
       ],
       element: yelanDefinition.element,
@@ -101,7 +107,6 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
           talentSlot: "burst"
         }
       ],
-      scalingStat: "hp",
       status: "verified",
       talentSlot: "burst",
       timeline: {
@@ -112,6 +117,10 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
             hitCount: 3,
             id: "exquisite-throw-wave",
             snapshot: "hit"
+          },
+          {
+            at: 0, damagePartId: "c2-additional-water-arrow", hitCount: 1,
+            id: "c2-additional-water-arrow", minimumSourceConstellation: 2, snapshot: "hit"
           }
         ],
         duration: 1
@@ -129,6 +138,7 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
               coefficientMultiplierScenarioParameterId: "c6-strategic-reserve-damage-percent",
               coefficientMultiplierScenarioParameterScale: 0.01,
               coefficientParameterId: "breakthrough-barb-damage",
+              minimumSourceConstellation: 6,
               snapshotChecks: [
                 { expectedCoefficient: 0.11576, talentLevel: 1 },
                 { expectedCoefficient: 0.208368, talentLevel: 10 }
@@ -184,6 +194,7 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
             damagePartId: "c6-strategic-reserve-breakthrough-barb",
             hitCount: { kind: "scenario_parameter", parameterId: "c6-strategic-reserve-arrow-count" },
             id: "c6-strategic-reserve-breakthrough-barbs",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           }
         ],
@@ -233,14 +244,17 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
       value: { kind: "fixed", value: 0.12 }
     },
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
       id: "yelan.passive.adapt_with_ease.full_stacks.initial_damage_bonus",
       label: "固有天赋 · 妙转随心（满层快照：初始伤害提高1%）",
       source: { characterId: "Yelan", kind: "character", minimumSourceAscension: 4 },
+      requiresRecipientOnField: true,
+      lifecycle: { kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "burst_cast", sourceFieldPresence: "on_field" },
+        explanation: "用户确认满额增伤窗口已准备，只给真实前台；夜兰退场不移除队友增益。" },
       target: "damageBonus",
       targetFilter: {
-        actionIds: ["yelan.constellation.6.winner_takes_all.strategic_reserve.breakthrough_barbs"],
-        recipientSourceRelation: "source"
+        excludedActionIds: ["yelan.burst.depth_clarion_dice.initial_hit"]
       },
       value: {
         kind: "talent_parameter",
@@ -254,14 +268,17 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
       }
     },
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
       id: "yelan.passive.adapt_with_ease.full_stacks.elapsed_damage_bonus",
       label: "固有天赋 · 妙转随心（满层快照：每秒3.5%累计14次，共49%）",
       source: { characterId: "Yelan", kind: "character", minimumSourceAscension: 4 },
+      requiresRecipientOnField: true,
+      lifecycle: { kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "burst_cast", sourceFieldPresence: "on_field" },
+        explanation: "用户确认满额50%（1%+49%）已准备；后台受益者不吃，不模拟14秒等待过程。" },
       target: "damageBonus",
       targetFilter: {
-        actionIds: ["yelan.constellation.6.winner_takes_all.strategic_reserve.breakthrough_barbs"],
-        recipientSourceRelation: "source"
+        excludedActionIds: ["yelan.burst.depth_clarion_dice.initial_hit"]
       },
       value: {
         kind: "talent_parameter",
@@ -275,14 +292,7 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "active",
-      id: "yelan.constellation.4.bait_and_switch.full_stacks.hp_percent",
-      label: "诓惑者，接树移花 · C4 满4次络命丝标记爆发后（全队生命上限提高40%，25秒）",
-      source: { characterId: "Yelan", kind: "character", minimumSourceConstellation: 4 },
-      target: "hpPercent",
-      value: { kind: "fixed", value: 0.4 }
-    }
+    ...yelanConstellationProjection.actionEffects
   ],
   characterId: "Yelan",
   metrics: [
@@ -301,7 +311,7 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
       characterId: "Yelan",
       id: "yelan.burst.exquisite_throw.single_wave",
       kind: "damage",
-      label: "渊图玲珑骰 / 玄掷玲珑一轮三箭",
+      label: "渊图玲珑骰 / 玄掷玲珑三箭（C2起含额外水箭，触发就绪）",
       sourceActionId: "yelan.burst.exquisite_throw.single_wave",
       status: "verified",
       target: "enemy"
@@ -319,11 +329,8 @@ export const yelanCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The first selected metric is one Lingering Lifeline explosion against one enemy, using max HP × skill[0] with no preset reaction. One Depth-Clarion Dice initial hit is separately verified as a baseline hit. The second selected metric is one Exquisite Throw wave of coordinated attacks, verified as three same-coefficient projectiles evaluated at hit time. At Ascension 1+, Turn Control automatically reads the configured team's unique elemental count and applies the exact 6%/12%/18%/30% maximum-HP tier as cumulative increments. C4 is a manual max-four-mark snapshot after four Lifeline marks have exploded and adds 40% Max HP to every party recipient for the following 25 seconds; the model does not infer marked-target count or timing. C6 declares its finite Strategic Reserve output: exactly five special Breakthrough Barbs, each scaling from max HP through auto[6] and then multiplied by the wording's 156%, with Charged-Attack category. Both arrow count and multiplier are zero through C5 and fixed at five and 156% at C6, so the C6 total cannot leak into lower constellations. Because this finite output remains reachable after waiting fourteen seconds inside the twenty-second Strategic Reserve window, its maximum-reachable snapshot applies Adapt With Ease's full 50% damage bonus as the initial 1% plus fourteen 3.5% increments. It does not infer the Burst cast, firing cadence, or a reaction. The full Burst duration, wave trigger cadence, hold duration, C2, reactions, and team timing remain unmodeled.",
+    "萦络纵命索计单次生命倍率水伤。玄掷玲珑指标在C0/C1计三箭，C2及以上按用户确认合计三箭加一枚14%最终生命的爆发水箭；后者按1.8秒触发冷却已就绪，只追加一次，不代表持续每轮皆触发。协同伤害允许本人或队友前台，沿用真实前台决定增益。猜先有方按队伍元素种类提升本人生命；A4满额50%默认已准备，仅真实前台受益，不加给本次Q初始伤害。C4默认四层全队40%生命，退场保留。C1增加E施放机会，C3/C5累计Q/E等级。C6五枚特殊破局矢保持单独有限合计，每枚为普通破局矢156%，视为重击，不混入协同箭或C2水箭。不模拟完整循环、反应或触发频率。",
   label: yelanDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: yelanConstellationProjection.talentLevelConstellationBonuses
 }

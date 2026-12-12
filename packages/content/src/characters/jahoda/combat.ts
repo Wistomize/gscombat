@@ -1,10 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
-import { moonsignCharacterIds } from "../../rules/moonsign.js"
 
 import { jahodaDefinition } from "./definition.js"
+import { jahodaConstellations, jahodaConstellationProjection } from "./constellations.js"
 
 export const jahodaCombatCoverage: CharacterCombatCoverage = {
+  constellations: jahodaConstellations,
   capabilities: [
     { id: "jahoda.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 7 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
@@ -130,25 +131,15 @@ export const jahodaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
+    ...jahodaConstellationProjection.actionEffects,
     {
-      activation: "maximum_reachable",
-      condition: { kind: "moonsign_level", minimum: "ascendant_gleam" },
-      id: "jahoda.constellation.6.full_flask.moonsign_recipient.crit_rate",
-      label: "诡计百出 · C6满辉月兆且秘藏瓶装满后（月兆角色暴击率提高5%）",
-      source: { characterId: "Jahoda", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: { recipientCharacterIds: [...moonsignCharacterIds] },
-      value: { kind: "fixed", value: 0.05 }
-    },
-    {
-      activation: "maximum_reachable",
-      condition: { kind: "moonsign_level", minimum: "ascendant_gleam" },
-      id: "jahoda.constellation.6.full_flask.moonsign_recipient.crit_damage",
-      label: "诡计百出 · C6满辉月兆且秘藏瓶装满后（月兆角色暴击伤害提高40%）",
-      source: { characterId: "Jahoda", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { recipientCharacterIds: [...moonsignCharacterIds] },
-      value: { kind: "fixed", value: 0.4 }
+      activation: "automatic",
+      id: "jahoda.passive.robot_healing.foreground.elemental_mastery",
+      label: "固有天赋 · 蜜莓的嘉赏（治疗已准备，前台生命高于70%，元素精通提高100）",
+      source: { characterId: "Jahoda", kind: "character", minimumSourceAscension: 4 },
+      requiresRecipientOnField: true,
+      condition: { kind: "on_field_hp_fraction", comparison: "above", threshold: 0.7 },
+      target: "elementalMastery", value: { kind: "fixed", value: 100 }
     }
   ],
   characterId: "Jahoda",
@@ -170,6 +161,14 @@ export const jahodaCombatCoverage: CharacterCombatCoverage = {
       },
       id: "jahoda.burst.hidden_aces_seven_tools_of_the_hunter.robot.heal_tick",
       includeHealingBonus: true,
+      sourceHealingMultipliers: [
+        { label: "索酬的巧计 · 水元素人数第一（单跳治疗独立×1.2）", value: 1.2,
+          minimumSourceAscension: 1,
+          condition: { kind: "party_element_rank", priority: ["pyro", "hydro", "electro", "cryo"], element: "hydro", rank: 1 } },
+        { label: "索酬的巧计 · C2满辉水元素人数第二（单跳治疗独立×1.2）", value: 1.2,
+          minimumSourceAscension: 1, minimumSourceConstellation: 2, minimumMoonsignLevel: "ascendant_gleam",
+          condition: { kind: "party_element_rank", priority: ["pyro", "hydro", "electro", "cryo"], element: "hydro", rank: 2 } }
+      ],
       kind: "healing",
       label: "秘器·猎人的七道具 / 猫型家用互助协调器单跳治疗量",
       percentageParameter: {
@@ -186,6 +185,7 @@ export const jahodaCombatCoverage: CharacterCombatCoverage = {
         ]
       },
       recipientRequirements: [],
+      sourceHealingCapabilityId: "jahoda.kit.weapon-healing-qualification",
       scalingStat: "attack",
       sourceActionId: "jahoda.burst.hidden_aces_seven_tools_of_the_hunter.robot.heal_tick",
       status: "verified",
@@ -193,11 +193,8 @@ export const jahodaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit, one Smoke Bomb hit, and Hidden Aces: Seven Tools of the Hunter's initial hit remain separately verified baseline C0 attack-scaling damage actions, but none is a selected Jahoda metric because her role-correct output is healing. The selected support metric is one Purrsonal Coordinated Assistance Robot base healing tick for one selected recipient: Jahoda's Attack × burst[3] plus burst[4], then Jahoda's Healing Bonus and that recipient's Incoming Healing Bonus; C3 adds three Burst levels. The pinned 6.7 snapshot maps burst[3] and burst[4] to the robot's base healing multiplier and flat value. It deliberately does not model the separate burst[5] plus burst[6] additional heal because it requires both the normally healed active character to be above 70% HP and a nearby party member to be the team's relative lowest-HP character; the current recipient requirements can express only absolute HP thresholds, not that party-wide ordering. At C6 and Ascendant Gleam, the maximum-reachable full-flask snapshot grants only the versioned Moonsign-character roster 5% Crit Rate and 40% Crit DMG; ordinary recipients remain ineligible. It excludes robot target selection and count, duration, the Hydro A1 healing multiplier, elemental conversion, C1/C2/C4/C5, the A4 Elemental Mastery buff, external effects, timing, and rotation behavior.",
+    "The selected support metric is one robot healing tick: final ATK × burst[3] + burst[4], then the shared additive healing and incoming-healing bonus pool. A1 independently multiplies the whole heal by 1.2 if Hydro ranks first by actual party count; C2 with Ascendant Gleam also admits Hydro ranked second. Ties follow Pyro > Hydro > Electro > Cryo, absent elements are excluded, ascension 1 is required, and the two branches never stack. C3/C5 apply cumulatively. A4 defaults robot healing to prepared and grants 100 EM only to the actual foreground above 70% HP; damage and support snapshots share this HP ratio. The separate lowest-relative-HP additional heal is not merged. C6 requires Ascendant Gleam and party Pyro/Hydro/Electro/Cryo hit capability to prepare the full-flask window, then grants only Moonsign recipients 5% CR and 40% CD, on or off field. C1 bouncing damage is explicitly uncounted by user decision. No extra damage metric or rotation total is introduced.",
   label: jahodaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: jahodaConstellationProjection.talentLevelConstellationBonuses
 }

@@ -9,9 +9,14 @@ import {
   type ExternalBuffStat
 } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
+import type { RotationEventResult } from "@gscombat/calculator"
 
 import { resolveCoreCombatStats } from "../core/base-stats.js"
 import { resolveBuildElement } from "../core/build-variant.js"
+import { resolveFieldContext } from "../core/field-presence.js"
+import type { ConstellationObserver, ObservedResonanceBuffStat } from "../core/constellation-observation.js"
+import { findCapabilityProviders } from "./capabilities.js"
+import { getCapabilityQueryObservations } from "./capability-observation.js"
 import type { ResolvedTeamState } from "./team-state.js"
 
 export interface AppliedScenarioBuff {
@@ -21,8 +26,28 @@ export interface AppliedScenarioBuff {
   readonly value: number
 }
 
+/** Reads settled formula stages only; preparing a buff does not prove that damage consumed it. */
+export function getConsumedResonanceBuffStats(events: readonly RotationEventResult[]): readonly ObservedResonanceBuffStat[] {
+  const consumed = new Set<ObservedResonanceBuffStat>()
+  for (const event of events) {
+    if (event.hitCount <= 0 || event.trace.some(entry => entry.kind === "trigger_probability" && entry.probability === 0)) continue
+    for (const entry of event.trace) {
+      if (entry.kind === "damage_bonus") consumed.add("damage_bonus")
+      if (entry.kind === "resistance" || (entry.kind === "special_reaction" && entry.stage === "resistance")) {
+        consumed.add("enemy_resistance_reduction")
+      }
+    }
+  }
+  return [...consumed]
+}
+
 function hasResonance(teamState: ResolvedTeamState, id: ElementalResonanceId): boolean {
   return teamState.activeResonanceIds.includes(id)
+}
+
+/** The same Hydro resonance HP applies to the active recipient and every off-field source. */
+export function resolveHydroResonanceHpBonus(teamState: ResolvedTeamState): number {
+  return hasResonance(teamState, "resonance.hydro") ? 0.25 : 0
 }
 
 function resolveFullMoonsignReactionBonus(
@@ -36,7 +61,7 @@ function resolveFullMoonsignReactionBonus(
     if (element === null || element === "physical") return []
     const stats = resolveCoreCombatStats(build, gameData)
     const attack = stats.attack * (hasResonance(teamState, "resonance.pyro") ? 1.25 : 1)
-    const hp = stats.hp + (hasResonance(teamState, "resonance.hydro") ? stats.baseHp * 0.25 : 0)
+    const hp = stats.hp + stats.baseHp * resolveHydroResonanceHpBonus(teamState)
     const elementalMastery = stats.elementalMastery + (hasResonance(teamState, "resonance.dendro") ? 50 : 0)
     const value =
       element === "pyro" || element === "electro" || element === "cryo"
@@ -74,14 +99,15 @@ export function resolveTeamBuffs(
   scenario: EvaluationScenario,
   gameData: GameDataRepository,
   teamState: ResolvedTeamState,
-  action: CombatActionMetadata
+  action: CombatActionMetadata,
+  constellationObserver?: Pick<ConstellationObserver, "resonanceCapabilities">
 ): readonly AppliedScenarioBuff[] {
   const buffs: AppliedScenarioBuff[] = [...scenario.externalBuffs]
   if (hasResonance(teamState, "resonance.pyro")) {
     buffs.push({ label: "热诚之火", sourceId: "resonance.pyro", stat: "attack_percent", value: 0.25 })
   }
   if (hasResonance(teamState, "resonance.hydro")) {
-    buffs.push({ label: "愈疗之水", sourceId: "resonance.hydro", stat: "hp_percent", value: 0.25 })
+    buffs.push({ label: "愈疗之水", sourceId: "resonance.hydro", stat: "hp_percent", value: resolveHydroResonanceHpBonus(teamState) })
   }
   if (hasResonance(teamState, "resonance.dendro")) {
     buffs.push({ label: "蔓生之草", sourceId: "resonance.dendro", stat: "elemental_mastery", value: 50 })
@@ -124,8 +150,27 @@ export function resolveTeamBuffs(
   }
   const specialReactionKinds = listActionSpecialReactionKinds(action)
   const nearMooncage = specialReactionKinds.includes("lunar_crystallize")
-  if (hasResonance(teamState, "resonance.geo") && (scenario.conditions.primaryShielded === true || nearMooncage)) {
+  const hasGeoResonance = hasResonance(teamState, "resonance.geo")
+  const shieldRequirement = { kind: "shield", provider: "party", recipient: "recipient" } as const
+  const shieldProviders = hasGeoResonance ? findCapabilityProviders({
+    builds: [scenario.primary, ...scenario.teammates],
+    fieldContext: resolveFieldContext(action, scenario.primary, scenario.teammates,
+      scenario.conditions.onFieldBuildId, scenario.conditions.onFieldCurrentHpFraction),
+    activeEffectIds: scenario.conditions.activeEffectIds,
+    requirement: shieldRequirement,
+    sourceBuildId: scenario.primary.buildId,
+    recipientBuildId: scenario.primary.buildId,
+    gameData,
+    enemyCount: scenario.conditions.enemyCount,
+    ...(constellationObserver?.resonanceCapabilities ? { observeEquipmentOpportunities: true } : {})
+  }) : []
+  const preparedShield = shieldProviders.length > 0
+  if (hasGeoResonance && (scenario.conditions.primaryShielded === true || nearMooncage || preparedShield)) {
+    const shieldProof = constellationObserver?.resonanceCapabilities &&
+      scenario.conditions.primaryShielded !== true && !nearMooncage
+      ? getCapabilityQueryObservations(shieldRequirement, shieldProviders) : []
     buffs.push({ label: "坚定之岩", sourceId: "resonance.geo", stat: "damage_bonus", value: 0.15 })
+    if (shieldProof.length > 0) constellationObserver?.resonanceCapabilities?.("damage_bonus", "坚定之岩", shieldProof)
     if (action.element === "geo") {
       buffs.push({
         label: "坚定之岩 · 岩元素抗性降低",
@@ -133,6 +178,9 @@ export function resolveTeamBuffs(
         stat: "enemy_resistance_reduction",
         value: 0.2
       })
+      if (shieldProof.length > 0) {
+        constellationObserver?.resonanceCapabilities?.("enemy_resistance_reduction", "坚定之岩 · 岩元素抗性降低", shieldProof)
+      }
     }
   }
   const isLunarReaction = specialReactionKinds.some((kind) =>

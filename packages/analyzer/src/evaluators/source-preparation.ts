@@ -30,7 +30,7 @@ export function prepareSources(primary: CharacterBuild, teammates: readonly Char
         ...(teamUniqueElementCount === null ? {} : { teamUniqueElementCount })
       }) }] as const
   }))
-  return { party, teamUniqueElementCount, get(source: CharacterBuild) {
+  return { party, teamUniqueElementCount, observeConstellations: false, get(source: CharacterBuild) {
     const prepared = sources.get(source)
     if (!prepared) throw new Error(`Source ${source.buildId} is not owned by this preparation`)
     return prepared

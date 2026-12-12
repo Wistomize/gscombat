@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { qiqiConstellationProjection, qiqiConstellations } from "./constellations.js"
 import { qiqiDefinition } from "./definition.js"
 import { qiqiCombatEffects } from "./effects.js"
 
@@ -9,6 +10,7 @@ export const qiqiCombatCoverage: CharacterCombatCoverage = {
     { id: "qiqi.kit.healing", label: "寒病鬼差治疗当前场上角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("qiqi", 6),
     { id: "qiqi.kit.stellar-damage", label: "辉映状态下自身造成星烁反应伤害", kind: "special_reaction_damage", recipient: "self", sourceFieldPresence: "any", sustained: true, specialReactions: ["stellar_superconduct"], requiredTeamReaction: "stellar_superconduct" },
+    ...qiqiConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(qiqiDefinition),
     declareHitCapability("qiqi.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["cryo"]),
     { ...declareHitCapability("qiqi.kit.sustained_skill_hits", "可持续造成战技命中", ["skill"], ["cryo"], true), skillHitOpportunities: { withinSeconds: 7, count: 2, minimumSeparationSeconds: 0.3 } },
@@ -77,6 +79,14 @@ export const qiqiCombatCoverage: CharacterCombatCoverage = {
     {
       characterId: "Qiqi",
       element: qiqiDefinition.element,
+      id: "qiqi.constellation.4.divine_suppression.radiance.lowest_hp_party_healing",
+      kind: "support",
+      status: "verified",
+      talentSlot: "burst"
+    },
+    {
+      characterId: "Qiqi",
+      element: qiqiDefinition.element,
       id: "qiqi.skill.adeptus_art_herald_of_frost.continuous_regeneration",
       kind: "support",
       parameterReferences: [
@@ -129,8 +139,12 @@ export const qiqiCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "normal"
     }
   ],
-  actionEffects: qiqiCombatEffects,
+  actionEffects: [
+    ...qiqiCombatEffects,
+    ...qiqiConstellationProjection.actionEffects
+  ],
   characterId: "Qiqi",
+  constellations: qiqiConstellations,
   metrics: [
     {
       characterId: "Qiqi",
@@ -169,16 +183,31 @@ export const qiqiCombatCoverage: CharacterCombatCoverage = {
       ],
       scalingStat: "attack",
       sourceActionId: "qiqi.skill.adeptus_art_herald_of_frost.continuous_regeneration",
+      sourceHealingCapabilityId: "qiqi.kit.healing",
+      status: "verified",
+      target: "friendly_recipient"
+    },
+    {
+      characterId: "Qiqi",
+      id: "qiqi.constellation.4.divine_suppression.radiance.lowest_hp_party_healing",
+      includeHealingBonus: true,
+      kind: "healing",
+      label: "天威压众 / C4 触发真符后单名队员额外治疗量",
+      minimumSourceConstellation: 4,
+      ratio: 1.8,
+      recipientRequirements: [
+        { kind: "recipient_in_source_area", label: "受治疗角色为触发真符治疗时附近生命比例最低的队伍角色" }
+      ],
+      scalingStat: "attack",
+      sourceActionId: "qiqi.constellation.4.divine_suppression.radiance.lowest_hp_party_healing",
+      sourceHealingCapabilityId: "qiqi.constellation.4.divine-suppression.radiance.lowest-hp-party-healing",
       status: "verified",
       target: "friendly_recipient"
     }
   ],
   detail:
-    "Adeptus Art: Preserver of Fortune's initial hit and one initial Herald of Frost skill hit are verified as baseline attack-scaling Cryo hits. Their raw parameter bindings are locked to the pinned 6.7 Genshin Optimizer localization encoding: Preserver of Fortune Skill DMG is burst[2] (2.848 at talent level one and 5.1264 at level ten), while Herald of Frost Skill DMG is skill[7] (0.96 and 1.728). The selected support metric verifies one Herald of Frost continuous-regeneration tick as Qiqi's ATK times skill[2] plus skill[3], then Qiqi's Healing Bonus and the selected active recipient's Incoming Healing Bonus; skill[2] is 0.696 and skill[3] is 450.5507 at talent level one, rising to 1.2528 and 991.2866 at level ten. Under Radiance: Stellar-Conduct, Seven Curios of the Faithful grants the party 50% Superconduct and Stellar-Superconduct reaction damage, C2 grants Qiqi 50% Attack, and the first eligible non-Qiqi Stellar-Superconduct hit after C6 Burst receives a Shenhe-style base-damage addition equal to 600% of Qiqi's final Attack. It excludes stack ordering beyond the selected first eligible hit, Normal/Charged-Attack party healing, follow-up attack timing, Energy restoration, revival, elemental infusions, and rotation behavior.",
+    "Adeptus Art: Preserver of Fortune's initial hit and one initial Herald of Frost skill hit remain verified attack-scaling Cryo actions. The selected E support metric verifies one Herald of Frost continuous-regeneration tick as Qiqi's final Attack × skill[2] + skill[3], followed by source Healing Bonus and recipient Incoming Healing Bonus. Either qualified Radiance branch lets cumulative C2 add 50% Attack to Qiqi herself; the same final-Attack increase feeds her E heal, independent C4 heal and C6 source snapshot. C4 exposes one extra heal for the selected nearby lowest-HP party member at 180% of Qiqi's final Attack, requiring a real foreground damage trigger but not Radiance. C6 uses the approved prepared-Q snapshot: a non-Qiqi actual foreground character's direct talent/skill Stellar-Superconduct or Stellar-Swirl hit receives a post-mastery/reaction-bonus addition equal to 600% of Qiqi's final Attack, followed by critical, resistance and elevation factors. The shared evaluator consumes at most four Profound Mystery charges across matching hits within the selected action; weighted reaction events do not qualify. Cross-action charge history, energy restoration, revival, enemy Attack reduction, unselected Normal/Charged damage and rotation totals remain outside these metrics.",
   label: qiqiDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: qiqiConstellationProjection.talentLevelConstellationBonuses
 }

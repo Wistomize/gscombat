@@ -2,6 +2,7 @@ import {
   bennettNationalBuiltinBuild,
   getCombatActionDefinition,
   raidenNationalBuiltinBuild,
+  raidenNationalBuiltinScenario,
   type CombatActionMetadata
 } from "@gscombat/content"
 import type { CharacterBuild } from "@gscombat/contracts"
@@ -9,6 +10,9 @@ import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 import { afterAll, describe, expect, it } from "vitest"
 
 import { resolveActiveElementOverrideWindows } from "../../../src/effects/active-element-overrides.js"
+import { evaluateScenario } from "../../../src/scenario/evaluate.js"
+import { evaluateDeclaredDirectScenarioAction } from "../../../src/evaluators/direct.js"
+import { ConstellationExplanationCollector } from "../../../src/core/constellation-explanation.js"
 
 const gameData = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
 
@@ -31,6 +35,73 @@ function createChongyunBuild(): CharacterBuild {
 }
 
 describe("active elemental override effects", () => {
+  it("infuses the existing Xinyan charged hit only with the selected C6 field and rejects competing fields", () => {
+    const xinyan = { ...createChongyunBuild(), characterId: "Xinyan", buildId: "test.xinyan", constellation: 6 }
+    const bennett = { ...bennettNationalBuiltinBuild, constellation: 6 }
+    const targetActionId = "xinyan.constellation.6.rockin_in_a_flame.charged_attack.looping_hit"
+    const scenario = { ...raidenNationalBuiltinScenario, primary: xinyan, teammates: [bennett], targetActionId,
+      externalBuffs: [], conditions: { activeEffectIds: ["bennett.burst.field"], enemyCount: 1 } }
+    const infused = evaluateScenario(scenario, gameData)
+    expect(infused.rotation.events[0]?.element).toBe("pyro")
+    expect(infused.appliedEffects.some(effect => effect.id === "bennett.constellation.6.pyro_infusion")).toBe(true)
+    for (const lower of [0, 5]) {
+      const result = evaluateScenario({ ...scenario, teammates: [{ ...bennett, constellation: lower }] }, gameData)
+      expect(result.rotation.events[0]?.element).toBe("physical")
+    }
+    expect(evaluateScenario({ ...scenario, conditions: { activeEffectIds: [], enemyCount: 1 } }, gameData)
+      .rotation.events[0]?.element).toBe("physical")
+    expect(() => evaluateScenario({ ...scenario, teammates: [bennett, createChongyunBuild()], conditions: {
+      activeEffectIds: ["bennett.burst.field", "chongyun.skill.chonghuas_frost_field"], enemyCount: 1
+    } }, gameData)).toThrow("overlap on charged_attack")
+  })
+
+  it("uses the same evaluator for an explicitly infusible plunge without granting background or unknown presence", () => {
+    const primary = { ...bennettNationalBuiltinBuild, constellation: 6 }
+    const base = requireAction("bennett.normal.auto.first_hit")
+    const event = base.timeline!.damageEvents[0]
+    if (event.damagePartId === undefined) throw new Error("Expected a direct physical fixture event")
+    const action: CombatActionMetadata = { ...base, attackKind: "plunge", fieldPresence: "any", timeline: {
+      ...base.timeline!, damageEvents: [{ ...event, elementOverrideTarget: "plunging_attack" }]
+    } }
+    const input = { activeEffectIds: ["bennett.burst.field"], gameData, primary, targetAction: action, teammates: [] }
+    const collector = new ConstellationExplanationCollector(primary, action.id)
+    const windows = resolveActiveElementOverrideWindows({ ...input,
+      constellationObserver: collector,
+      fieldContext: { actionOwnerBuildId: primary.buildId, onFieldBuildId: primary.buildId } })
+    expect(windows).toHaveLength(1)
+    expect(windows[0]?.target).toBe("plunging_attack")
+    const result = evaluateDeclaredDirectScenarioAction({ action, build: primary, buffs: [], gameData,
+      enemy: raidenNationalBuiltinScenario.enemy, rotationElementOverrides: windows })
+    expect(result.rotation.events[0]?.element).toBe("pyro")
+    const explain = (observer: ConstellationExplanationCollector, evaluation: typeof result) => observer.finishDamage(
+      evaluation.appliedEffects, action.id, [], evaluation.rotation.events.length > 0,
+      evaluation.rotation.events.flatMap(hit => hit.hitCount > 0 && hit.elementOverride ? [hit.elementOverride.id] : [])
+    ).clauses.flatMap(clause => clause.references).find(reference => reference.kind === "element_override" &&
+      reference.id === "bennett.constellation.6.pyro_infusion.plunging_attack")
+    expect(explain(collector, result)?.status).toBe("applied")
+    for (const onFieldBuildId of [null, "different.foreground"]) {
+      const observer = new ConstellationExplanationCollector(primary, action.id)
+      expect(resolveActiveElementOverrideWindows({ ...input,
+        constellationObserver: observer,
+        fieldContext: { actionOwnerBuildId: primary.buildId, onFieldBuildId } })).toEqual([])
+      const physical = evaluateDeclaredDirectScenarioAction({ action, build: primary, buffs: [], gameData,
+        enemy: raidenNationalBuiltinScenario.enemy, rotationElementOverrides: [],
+        fieldContext: { actionOwnerBuildId: primary.buildId, onFieldBuildId } })
+      expect(explain(observer, physical)).toMatchObject({ status: "condition_unmet", reason: expect.stringContaining("真实前台") })
+    }
+    const emptyAction: CombatActionMetadata = { ...action, timeline: { ...action.timeline!,
+      damageEvents: [{ ...action.timeline!.damageEvents[0]!, hitCount: 0 }] } }
+    const observer = new ConstellationExplanationCollector(primary, action.id)
+    const emptyWindows = resolveActiveElementOverrideWindows({ ...input, targetAction: emptyAction,
+      constellationObserver: observer, fieldContext: { actionOwnerBuildId: primary.buildId, onFieldBuildId: primary.buildId } })
+    expect(emptyWindows).toHaveLength(1)
+    const empty = evaluateDeclaredDirectScenarioAction({ action: emptyAction, build: primary, buffs: [], gameData,
+      enemy: raidenNationalBuiltinScenario.enemy, rotationElementOverrides: emptyWindows })
+    expect(empty.rotation.events).toHaveLength(0)
+    expect(explain(observer, empty)).toMatchObject({ status: "condition_unmet", reason: expect.stringContaining("没有命中实际使用") })
+    expect(resolveActiveElementOverrideWindows({ ...input,
+      targetAction: requireAction("bennett.burst.initial_hit") })).toEqual([])
+  })
   it("derives a primary build's Cryo normal-attack window from an active Chongyun field", () => {
     const chongyun = createChongyunBuild()
     const windows = resolveActiveElementOverrideWindows({

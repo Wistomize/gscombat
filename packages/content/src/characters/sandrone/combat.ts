@@ -1,15 +1,13 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { sandroneC6ClusterBeamActionIds, sandroneConstellationProjection, sandroneConstellations } from "./constellations.js"
 import { sandroneDefinition } from "./definition.js"
-
-const sandroneC6ClusterBeamActionIds = {
-  ordinary: "sandrone.constellation.6.narcissus_awaking.condensed_cluster_beam.ordinary",
-  stellarSuperconduct: "sandrone.constellation.6.narcissus_awaking.condensed_cluster_beam.stellar_superconduct",
-  stellarSwirl: "sandrone.constellation.6.narcissus_awaking.condensed_cluster_beam.stellar_swirl"
-} as const
+import { sandroneClusterBeamActions } from "./cluster-beam-actions.js"
+import { sandroneHighPowerParameter, sandronePreparedHitCount } from "./preparation.js"
 
 export const sandroneCombatCoverage: CharacterCombatCoverage = {
+  constellations: sandroneConstellations,
   capabilities: [
     declareSkillCastCapability("sandrone", 2),
     { id: "sandrone.passive.reaction-conversion", label: "固有祝赐：队伍特殊反应转换", kind: "reaction_conversion", recipient: "party", sourceFieldPresence: "any", sustained: true, specialReactions: ["stellar_superconduct","stellar_swirl"] },
@@ -80,7 +78,7 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
     },
     {
       characterId: "Sandrone",
-      damageKind: "special_reaction",
+      damageKind: "direct",
       damageParts: [
         {
           coefficientParameterId: "prism-bullet-stellar-superconduct-damage",
@@ -92,8 +90,17 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
         }
       ],
       element: sandroneDefinition.element,
-      evaluator: "declared_special_reaction",
+      evaluator: "declared_direct",
       id: "sandrone.skill.phenomenon_calculus.prism_bullet.stellar_superconduct",
+      fieldPresence: "on_field",
+      preparedParameters: [sandronePreparedHitCount("stellar_superconduct", 1), sandroneHighPowerParameter],
+      timeline: { duration: 1, damageEvents: [{
+        at: 0, id: "prism-bullet-stellar-superconduct", damagePartId: "prism-bullet-stellar-superconduct", snapshot: "hit",
+        specialReaction: { kind: "stellar_superconduct", stellarStoredElementalApplicationsParameterId: "stored-elemental-applications" },
+        hitCount: { kind: "scenario_parameter", parameterId: "prepared-branch-hit-count" },
+        coefficientMultiplier: { kind: "scenario_parameter_lookup", parameterId: sandroneHighPowerParameter.id,
+          values: [{ parameterValue: 1, multiplier: 1 }, { parameterValue: 4, multiplier: 4 }] }
+      }] },
       kind: "damage",
       parameterReferences: [
         {
@@ -114,17 +121,13 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
           minimumValue: 0
         }
       ],
-      specialReaction: {
-        kind: "stellar_superconduct",
-        stellarStoredElementalApplicationsParameterId: "stored-elemental-applications"
-      },
       status: "verified",
       talentSlot: "skill"
     },
     {
       attackKind: "charged",
       characterId: "Sandrone",
-      damageKind: "special_reaction",
+      damageKind: "direct",
       damageParts: [
         {
           coefficientParameterId: "condensation-ray-stellar-superconduct-damage",
@@ -136,8 +139,15 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
         }
       ],
       element: sandroneDefinition.element,
-      evaluator: "declared_special_reaction",
+      evaluator: "declared_direct",
       id: "sandrone.normal.charged_attack.condensation_ray.stellar_superconduct",
+      fieldPresence: "on_field",
+      preparedParameters: [sandronePreparedHitCount("stellar_superconduct", 1)],
+      timeline: { duration: 1, damageEvents: [{
+        at: 0, id: "condensation-ray-stellar-superconduct", damagePartId: "condensation-ray-stellar-superconduct", snapshot: "hit",
+        specialReaction: { kind: "stellar_superconduct", stellarStoredElementalApplicationsParameterId: "stored-elemental-applications" },
+        hitCount: { kind: "scenario_parameter", parameterId: "prepared-branch-hit-count" }
+      }] },
       kind: "damage",
       parameterReferences: [
         {
@@ -158,16 +168,12 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
           minimumValue: 0
         }
       ],
-      specialReaction: {
-        kind: "stellar_superconduct",
-        stellarStoredElementalApplicationsParameterId: "stored-elemental-applications"
-      },
       status: "verified",
       talentSlot: "normal"
     },
     {
       characterId: "Sandrone",
-      damageKind: "special_reaction",
+      damageKind: "direct",
       damageParts: [
         {
           id: "negative-temperature-beam-stellar-superconduct",
@@ -181,12 +187,12 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
               stat: "attack"
             },
             {
+              minimumSourceAscension: 1,
               coefficientMultiplierParameterId:
                 "negative-temperature-beam-damage-increase-per-improved-tactics-stack",
               coefficientMultiplierScenarioParameterId: "improved-tactics-stacks",
               coefficientMultiplierSnapshotChecks: [
-                { expectedCoefficient: 0.1, talentLevel: 1 },
-                { expectedCoefficient: 0.1, talentLevel: 10 }
+                { expectedCoefficient: 0.1, talentLevel: 1 }
               ],
               coefficientParameterId: "negative-temperature-beam-stellar-superconduct-damage",
               snapshotChecks: [
@@ -199,8 +205,15 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
         }
       ],
       element: sandroneDefinition.element,
-      evaluator: "declared_special_reaction",
+      evaluator: "declared_direct",
       id: "sandrone.burst.phenomenon_calculus.negative_temperature_beam.stellar_superconduct",
+      fieldPresence: "on_field",
+      preparedParameters: [sandronePreparedHitCount("stellar_superconduct", 1)],
+      timeline: { duration: 1, damageEvents: [{
+        at: 0, id: "negative-temperature-beam-stellar-superconduct", damagePartId: "negative-temperature-beam-stellar-superconduct", snapshot: "hit",
+        specialReaction: { kind: "stellar_superconduct", stellarStoredElementalApplicationsParameterId: "stored-elemental-applications" },
+        hitCount: { kind: "scenario_parameter", parameterId: "prepared-branch-hit-count" }
+      }] },
       kind: "damage",
       parameterReferences: [
         {
@@ -234,217 +247,10 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
           minimumValue: 0
         }
       ],
-      specialReaction: {
-        kind: "stellar_superconduct",
-        stellarStoredElementalApplicationsParameterId: "stored-elemental-applications"
-      },
       status: "verified",
       talentSlot: "burst"
     },
-    {
-      attackKind: "charged",
-      characterId: "Sandrone",
-      damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "prism-bullet-damage",
-          id: "condensed-cluster-beam-ordinary",
-          snapshotChecks: [
-            { expectedCoefficient: 0.324, talentLevel: 1 },
-            { expectedCoefficient: 0.5832, talentLevel: 10 }
-          ]
-        }
-      ],
-      element: sandroneDefinition.element,
-      evaluator: "declared_direct",
-      id: sandroneC6ClusterBeamActionIds.ordinary,
-      kind: "damage",
-      parameterReferences: [
-        {
-          groupId: "skill",
-          id: "prism-bullet-damage",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "skill"
-        }
-      ],
-      scalingStat: "attack",
-      scenarioParameters: [
-        {
-          allowedValues: [0, 1],
-          defaultValue: 0,
-          id: "c6-condensed-cluster-beam-ready",
-          label: "C6 水仙梦醒，且望晨光：第三次冷凝射线触发凝聚集束炮",
-          maximumValue: 0,
-          minimumValue: 0,
-          rangeBySourceConstellation: [
-            { defaultValue: 1, maximumValue: 1, minimumSourceConstellation: 6, minimumValue: 1 }
-          ]
-        }
-      ],
-      status: "verified",
-      talentSlot: "skill",
-      timeline: {
-        damageEvents: [
-          {
-            at: 0,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "c6-condensed-cluster-beam-ready",
-              values: [
-                { multiplier: 0, parameterValue: 0 },
-                { multiplier: 0, parameterValue: 1 }
-              ]
-            },
-            damagePartId: "condensed-cluster-beam-ordinary",
-            hitCount: 4,
-            id: "condensed-cluster-beam-ordinary-four-hits",
-            snapshot: "hit"
-          }
-        ],
-        duration: 1
-      }
-    },
-    {
-      attackKind: "charged",
-      characterId: "Sandrone",
-      damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "prism-bullet-stellar-superconduct-damage",
-          id: "condensed-cluster-beam-stellar-superconduct",
-          snapshotChecks: [
-            { expectedCoefficient: 0.216, talentLevel: 1 },
-            { expectedCoefficient: 0.3888, talentLevel: 10 }
-          ]
-        }
-      ],
-      element: sandroneDefinition.element,
-      evaluator: "declared_direct",
-      id: sandroneC6ClusterBeamActionIds.stellarSuperconduct,
-      kind: "damage",
-      parameterReferences: [
-        {
-          groupId: "skill",
-          id: "prism-bullet-stellar-superconduct-damage",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "skill"
-        }
-      ],
-      scalingStat: "attack",
-      scenarioParameters: [
-        {
-          allowedValues: [0, 1],
-          defaultValue: 0,
-          id: "c6-condensed-cluster-beam-ready",
-          label: "C6 水仙梦醒，且望晨光：第三次冷凝射线触发星超导凝聚集束炮",
-          maximumValue: 0,
-          minimumValue: 0,
-          rangeBySourceConstellation: [
-            { defaultValue: 1, maximumValue: 1, minimumSourceConstellation: 6, minimumValue: 1 }
-          ]
-        },
-        {
-          defaultValue: 0,
-          id: "stored-elemental-applications",
-          label: "手填：当前极星辉域已储存元素附着次数（0–12次）",
-          maximumValue: 12,
-          minimumValue: 0
-        }
-      ],
-      status: "verified",
-      talentSlot: "skill",
-      timeline: {
-        damageEvents: [
-          {
-            at: 0,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "c6-condensed-cluster-beam-ready",
-              values: [
-                { multiplier: 0, parameterValue: 0 },
-                { multiplier: 0, parameterValue: 1 }
-              ]
-            },
-            damagePartId: "condensed-cluster-beam-stellar-superconduct",
-            hitCount: 4,
-            id: "condensed-cluster-beam-stellar-superconduct-four-hits",
-            snapshot: "hit",
-            specialReaction: {
-              kind: "stellar_superconduct",
-              stellarStoredElementalApplicationsParameterId: "stored-elemental-applications"
-            }
-          }
-        ],
-        duration: 1
-      }
-    },
-    {
-      attackKind: "charged",
-      characterId: "Sandrone",
-      damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "prism-bullet-stellar-superconduct-damage",
-          id: "condensed-cluster-beam-stellar-swirl",
-          snapshotChecks: [
-            { expectedCoefficient: 0.216, talentLevel: 1 },
-            { expectedCoefficient: 0.3888, talentLevel: 10 }
-          ]
-        }
-      ],
-      element: sandroneDefinition.element,
-      evaluator: "declared_direct",
-      id: sandroneC6ClusterBeamActionIds.stellarSwirl,
-      kind: "damage",
-      parameterReferences: [
-        {
-          groupId: "skill",
-          id: "prism-bullet-stellar-superconduct-damage",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "skill"
-        }
-      ],
-      scalingStat: "attack",
-      scenarioParameters: [
-        {
-          allowedValues: [0, 1],
-          defaultValue: 0,
-          id: "c6-condensed-cluster-beam-ready",
-          label: "C6 水仙梦醒，且望晨光：第三次冷凝射线触发星扩散凝聚集束炮",
-          maximumValue: 0,
-          minimumValue: 0,
-          rangeBySourceConstellation: [
-            { defaultValue: 1, maximumValue: 1, minimumSourceConstellation: 6, minimumValue: 1 }
-          ]
-        }
-      ],
-      status: "verified",
-      talentSlot: "skill",
-      timeline: {
-        damageEvents: [
-          {
-            at: 0,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "c6-condensed-cluster-beam-ready",
-              values: [
-                { multiplier: 0, parameterValue: 0 },
-                { multiplier: 0, parameterValue: 1 }
-              ]
-            },
-            damagePartId: "condensed-cluster-beam-stellar-swirl",
-            hitCount: 4,
-            id: "condensed-cluster-beam-stellar-swirl-four-hits",
-            snapshot: "hit",
-            specialReaction: { kind: "stellar_swirl" }
-          }
-        ],
-        duration: 1
-      }
-    }
+    ...sandroneClusterBeamActions
   ],
   actionEffects: [
     {
@@ -478,78 +284,7 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "maximum_reachable",
-      id: "sandrone.constellation.1.decoding.stellar_reaction_damage_bonus",
-      label: "鎏金未凋，夕暮已远 · C1 解算模式下队伍星烁反应伤害提升30%",
-      source: { characterId: "Sandrone", kind: "character", minimumSourceConstellation: 1 },
-      target: "specialReactionDamageBonus",
-      targetFilter: { specialReactionKinds: ["stellar_superconduct", "stellar_swirl"] },
-      value: { kind: "fixed", value: 0.3 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "sandrone.constellation.2.condensation_ray.crit_damage",
-      label: "回望镜中，时岁翩然 · C2 辉映冷凝射线暴击伤害提升40%",
-      source: { characterId: "Sandrone", kind: "character", minimumSourceConstellation: 2 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["sandrone.normal.charged_attack.condensation_ray.stellar_superconduct"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "sandrone.constellation.2.condensation_ray.maximum_stacks.crit_damage",
-      label: "回望镜中，时岁翩然 · C2 冷凝射线满3层额外暴击伤害（20%×3）",
-      source: { characterId: "Sandrone", kind: "character", minimumSourceConstellation: 2 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["sandrone.normal.charged_attack.condensation_ray.stellar_superconduct"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.2 * 3 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "sandrone.constellation.6.narcissus_awaking.condensed_cluster_beam.ordinary_damage",
-      label: "水仙梦醒，且望晨光 · C6 凝聚集束炮普通分支（每段100%攻击力）",
-      source: { characterId: "Sandrone", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: { actionIds: [sandroneC6ClusterBeamActionIds.ordinary], recipientSourceRelation: "source" },
-      value: {
-        coefficient: { kind: "fixed", value: 1 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "attack"
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "sandrone.constellation.6.narcissus_awaking.condensed_cluster_beam.stellar_superconduct_damage",
-      label: "水仙梦醒，且望晨光 · C6 凝聚集束炮星超导分支（每段80%攻击力）",
-      source: { characterId: "Sandrone", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionBaseDamageFlat",
-      targetFilter: {
-        actionIds: [sandroneC6ClusterBeamActionIds.stellarSuperconduct],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["stellar_superconduct"]
-      },
-      value: { kind: "source_final_attack", multiplier: { kind: "fixed", value: 0.8 } }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "sandrone.constellation.6.narcissus_awaking.condensed_cluster_beam.stellar_swirl_damage",
-      label: "水仙梦醒，且望晨光 · C6 凝聚集束炮星扩散分支（每段120%攻击力）",
-      source: { characterId: "Sandrone", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionBaseDamageFlat",
-      targetFilter: {
-        actionIds: [sandroneC6ClusterBeamActionIds.stellarSwirl],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["stellar_swirl"]
-      },
-      value: { kind: "source_final_attack", multiplier: { kind: "fixed", value: 1.2 } }
-    },
+    ...sandroneConstellationProjection.actionEffects.slice(0, -1),
     {
       activation: "maximum_reachable",
       id: "sandrone.passive.stellar_superconduct_base_damage_bonus",
@@ -582,18 +317,8 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "maximum_reachable",
-      id: "sandrone.constellation.6.narcissus_awaking.stellar_reaction_elevation",
-      label: "水仙梦醒，且望晨光 · C6 桑多涅造成的所有星烁反应伤害擢升20%",
-      source: { characterId: "Sandrone", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionElevation",
-      targetFilter: {
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["stellar_superconduct", "stellar_swirl"]
-      },
-      value: { kind: "fixed", value: 0.2 }
-    }
+    // Keep base-damage bonus before the independent C6 elevation in the source ledger.
+    ...sandroneConstellationProjection.actionEffects.slice(-1)
   ],
   characterId: "Sandrone",
   metrics: [
@@ -652,11 +377,8 @@ export const sandroneCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The maintained metrics are one charged Condensation Ray Stellar-Superconduct hit, one Burst Negative-Temperature Beam Stellar-Superconduct hit, and all three C6 Condensed Cluster Beam branches. Stellar-Superconduct metrics read the manual 0–12 stored-application snapshot. The Burst defaults to ten Improved Tactics stacks and applies the pinned 10% multiplier per stack. A4 converts 8% of Sandrone's resolved Attack into self-owned Elemental Mastery, capped at 160. C1 adds 30% party Stellar reaction damage; C2 adds 40% plus three 20% Crit DMG stacks only to the Condensation Ray, not to Burst or the separate C6 additional hits. Sandrone's final-Attack-derived, capped 14% Stellar-Superconduct base-damage bonus applies to eligible party actions. At C6, the third Condensation Ray adds four 100%-Attack ordinary Cryo hits, four 80%-Attack Stellar-Superconduct hits, or four 120%-Attack Stellar-Swirl hits according to the beam's damage branch; the Stellar branches also receive Sandrone's automatic 20% elevation. Per the single-hit metric scope, C4's independently timed coordinated attack is not merged into the ray. Prism bullets and one normal hit remain registered as lower-level actions; bombardment, timing, and rotations remain unmodeled.",
+    "The maintained metrics are one charged Condensation Ray Stellar-Superconduct hit, one Burst Negative-Temperature Beam Stellar-Superconduct hit, and all three C6 Condensed Cluster Beam branches. Stellar-Superconduct metrics read the manual 0–12 stored-application snapshot. The Burst defaults to ten Improved Tactics stacks and, after ascension one, applies the pinned 10% own-coefficient multiplier per stack. The lower-level second Stellar prism bullet defaults to high power after ascension one and multiplies its own coefficient by four, never external flat additions. A4 converts 8% of Sandrone's resolved Attack into self-owned Elemental Mastery, capped at 160. C1 adds 30% party Stellar reaction damage only while Sandrone is the actual foreground and her own E/Q is not being evaluated; this is the approved static decoding preparation, not measured exit timing. C2 adds 40% plus three 20% Crit DMG stacks only to the Condensation Ray, not to Burst or the separate C6 additional hits. Sandrone's final-Attack-derived, capped 14% Stellar-Superconduct base-damage bonus applies to eligible party actions. Actual party application capabilities qualify each Radiance branch, with Superconduct taking priority over Swirl. At C6, the third Condensation Ray is prepared and the independent constellation metrics deal four 100%-Attack ordinary Cryo hits, four 80%-Attack Stellar-Superconduct hits, or four 120%-Attack Stellar-Swirl hits according to the qualified branch, without skill/charged damage identity or talent-level scaling; the category is a user-approved reference interpretation, not an in-game measurement; the Stellar branches also receive Sandrone's automatic 20% elevation. Per the single-hit metric scope, C4's independently timed coordinated attack is not merged into the ray. Prism bullets and one normal hit remain registered as lower-level actions; bombardment, timing, and rotations remain unmodeled.",
   label: sandroneDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "normal", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: sandroneConstellationProjection.talentLevelConstellationBonuses
 }

@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage, CombatActionEffect, CombatActionMetadata, CombatTalentParameterReference } from "../../combat/types.js"
 import { prepareWeaponSpecialReaction } from "../../combat/weapon-preparation.js"
+import { vodyanitsaConstellationProjection, vodyanitsaConstellations } from "./constellations.js"
 import { vodyanitsaDefinition } from "./definition.js"
 import { songAdditions } from "./song.js"
 
@@ -42,9 +43,11 @@ export const vodyanitsaCombatCoverage: CharacterCombatCoverage = {
       sourceFieldPresence: "any", sustained: true },
     { ...declareHitCapability("vodyanitsa.horn.hits", "唤春角笛后台持续命中", ["skill"], ["hydro"], true),
       skillHitOpportunities: { withinSeconds: 12, count: 4, minimumSeparationSeconds: 3 } },
-    declareHitCapability("vodyanitsa.burst.hit", "终奏水伤", ["burst"], ["hydro"])
+    declareHitCapability("vodyanitsa.burst.hit", "终奏水伤", ["burst"], ["hydro"]),
+    ...vodyanitsaConstellationProjection.capabilities
   ],
   actions,
+  constellations: vodyanitsaConstellations,
   metrics: [
     ...([false, true] as const).map(stellar => {
       const addition = stellar ? songAdditions.stellarSwirl : songAdditions.hydroCryo
@@ -53,6 +56,11 @@ export const vodyanitsaCombatCoverage: CharacterCombatCoverage = {
         sourceActionId: healId, characterId: "Vodyanitsa", kind: "scalar" as const, status: "verified" as const,
         label: `十二弦的泪歌 / ${stellar ? "星扩散固定伤害加值" : "水／冰基础伤害加值"}（单次）`,
         target: "friendly_recipient" as const, recipientRequirements: [], minimumSourceAscension: 4,
+          sourceEffectRequirement: {
+            effectIds: [`vodyanitsa.passive.song.${stellar}.${stellar ? "stellar" : "hydro-cryo"}`],
+            competingEffectIds: [`vodyanitsa.passive.song.${!stellar}.${stellar ? "stellar" : "hydro-cryo"}`],
+            label: stellar ? "队伍已准备流荡风旋" : "队伍未准备流荡风旋"
+          },
         scalingStat: "hp" as const, minimumScalingValue: songAdditions.minimumHp,
         ratio: addition.ratio, maximumValue: addition.maximum, unit: "damage" as const,
         semantic: stellar ? "stellar_swirl_flat_damage_bonus" as const : "hydro_cryo_flat_damage_bonus" as const
@@ -66,6 +74,7 @@ export const vodyanitsaCombatCoverage: CharacterCombatCoverage = {
     {
       id: healId, sourceActionId: healId, characterId: "Vodyanitsa", kind: "healing", status: "verified",
       label: "宣叙·晨声纷流 / 遥久之歌单跳治疗", target: "friendly_recipient", recipientRequirements: [],
+      sourceHealingCapabilityId: "vodyanitsa.healing",
       includeHealingBonus: true, scalingStat: "hp",
       conditionalHealingMultipliers: [{
         label: "柔波摇漾的低诉 · 本次治疗提升50%", minimumSourceConstellation: 4, value: 0.5,
@@ -78,10 +87,7 @@ export const vodyanitsaCombatCoverage: CharacterCombatCoverage = {
         snapshotChecks: [{ talentLevel: 1, expectedValue: 269.62854 }, { talentLevel: 10, expectedValue: 593.2278 }] }
     }
   ],
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ],
+  talentLevelConstellationBonuses: vodyanitsaConstellationProjection.talentLevelConstellationBonuses,
   actionEffects: [
     {
       id: "vodyanitsa.skill.resistance", label: "宣叙·晨声纷流 · 水／冰减抗", activation: "maximum_reachable",
@@ -116,53 +122,6 @@ export const vodyanitsaCombatCoverage: CharacterCombatCoverage = {
           maximumValue: { kind: "fixed", value: songAdditions.stellarSwirl.maximum } } : { kind: "fixed", value: 0 }
       }
     ]),
-    {
-      id: "vodyanitsa.constellation.1.attack", label: "聚光灯下的水华 · 0.8%来源生命转全队固定攻击力",
-      activation: "maximum_reachable", source: { kind: "character", characterId: "Vodyanitsa", minimumSourceConstellation: 1 },
-      target: "flatAttack", value: { kind: "final_hp", multiplier: { kind: "fixed", value: 0.008 } }
-    },
-    ...[false, true].flatMap(party => [false, true].flatMap((stellar): CombatActionEffect[] => [
-      {
-        id: `vodyanitsa.constellation.2.${party}.${stellar}.hydro-cryo`, label: "穿彻风雪的余响 · 水冰暴击伤害",
-        activation: "automatic", requiresRecipientOnField: !party,
-        source: { kind: "character", characterId: "Vodyanitsa", minimumSourceConstellation: party ? 6 : 2 },
-        lifecycle: { kind: "all_of", alternatives: [
-          ...(stellar ? [vortex] : []),
-          ...(party ? [{ kind: "conditional" as const, preparation: "qualified" as const, retention: "while_applicable" as const,
-            trigger: { event: "none" as const, sourceFieldPresence: "any" as const },
-            applicability: { recipientFieldPresence: "off_field" as const }, explanation: "C6仅补后台；前台已由C2计入" }] : [])
-        ] },
-        exclusivity: { group: `vodyanitsa-c2-${party}`, variant: stellar ? "vortex" : "ordinary", automaticPriority: stellar ? 2 : 1 },
-        target: "critDamage", targetFilter: { elements: ["hydro", "cryo"] }, value: { kind: "fixed", value: stellar ? 0 : 0.5 }
-      },
-      {
-        id: `vodyanitsa.constellation.2.${party}.${stellar}.stellar`, label: "穿彻风雪的余响 · 流荡风旋星扩散暴击伤害",
-        activation: "automatic", requiresRecipientOnField: !party,
-        source: { kind: "character", characterId: "Vodyanitsa", minimumSourceConstellation: party ? 6 : 2 },
-        lifecycle: { kind: "all_of", alternatives: [
-          ...(stellar ? [vortex] : []),
-          ...(party ? [{ kind: "conditional" as const, preparation: "qualified" as const, retention: "while_applicable" as const,
-            trigger: { event: "none" as const, sourceFieldPresence: "any" as const },
-            applicability: { recipientFieldPresence: "off_field" as const }, explanation: "C6仅补后台" }] : [])
-        ] },
-        exclusivity: { group: `vodyanitsa-c2-${party}`, variant: stellar ? "vortex" : "ordinary", automaticPriority: stellar ? 2 : 1 },
-        target: "critDamage", targetFilter: { specialReactionKinds: ["stellar_swirl"] }, value: { kind: "fixed", value: stellar ? 0.6 : 0 }
-      }
-    ])),
-    {
-      id: "vodyanitsa.constellation.4.hp", label: "柔波摇漾的低诉 · 受疗目标不低于40%时，三层生命上限",
-      activation: "maximum_reachable", source: { kind: "character", characterId: "Vodyanitsa", minimumSourceConstellation: 4 },
-      target: "hpPercent", targetFilter: { recipientSourceRelation: "source" }, value: { kind: "fixed", value: 0.6 }
-    },
-    {
-      id: "vodyanitsa.constellation.6.stellar", label: "永不落幕的盛歌 · 全队星扩散擢升",
-      activation: "maximum_reachable", source: { kind: "character", characterId: "Vodyanitsa", minimumSourceConstellation: 6 },
-      target: "specialReactionElevation", targetFilter: { specialReactionKinds: ["stellar_swirl"] }, value: { kind: "fixed", value: 0.25 }
-    },
-    {
-      id: "vodyanitsa.constellation.6.hydro-cryo", label: "永不落幕的盛歌 · 水冰元素伤害加成",
-      activation: "maximum_reachable", source: { kind: "character", characterId: "Vodyanitsa", minimumSourceConstellation: 6 },
-      target: "damageBonus", targetFilter: { elements: ["hydro", "cryo"] }, value: { kind: "fixed", value: 0.6 }
-    }
+    ...vodyanitsaConstellationProjection.actionEffects
   ]
 }

@@ -6,28 +6,10 @@ import type {
 } from "../../combat/types.js"
 
 import { varkaDefinition } from "./definition.js"
-
-const varkaPhecElements = ["cryo", "electro", "hydro", "pyro"] as const
-const varkaPhecPriority = ["pyro", "hydro", "electro", "cryo"] as const
-
-type VarkaPhecElement = (typeof varkaPhecElements)[number]
-
-const varkaElementLabels: Readonly<Record<VarkaPhecElement | "anemo", string>> = {
-  anemo: "风元素",
-  cryo: "冰元素",
-  electro: "雷元素",
-  hydro: "水元素",
-  pyro: "火元素"
-}
-
-const varkaC1OriginalDamagePercentParameterId = "c1-lyrical-libation-original-damage-percent"
-const varkaA1PartyStateParameterId = "derived-phec-party-state"
-const varkaC4DamageBonusEffectIds: Readonly<Record<VarkaPhecElement, string>> = {
-  cryo: "varka.constellation.4.song_of_freedom.cryo_swirl.anemo_and_cryo_damage_bonus",
-  electro: "varka.constellation.4.song_of_freedom.electro_swirl.anemo_and_electro_damage_bonus",
-  hydro: "varka.constellation.4.song_of_freedom.hydro_swirl.anemo_and_hydro_damage_bonus",
-  pyro: "varka.constellation.4.song_of_freedom.swirl_triggered.anemo_damage_bonus"
-}
+import { varkaA1PartyStateParameterId, varkaC1OriginalDamagePercentParameterId, varkaElementLabels,
+  varkaPhecElements, varkaPhecPriority, varkaSpecialActionIdList, varkaSpecialActionIds, type VarkaPhecElement } from "./identities.js"
+import { varkaConstellationActionEffects, varkaConstellations, varkaConstellationProjection } from "./constellations.js"
+import { varkaAzureFangPreparation } from "./preparation.js"
 
 const varkaA1PartyStateWeights: Readonly<Record<VarkaPhecElement, number>> = {
   cryo: 1,
@@ -55,7 +37,8 @@ function resolveVarkaA1OriginalDamageMultiplier(
 
   const formationCount =
     (partyState % varkaA1UnlockedWeight >= varkaA1AnemoPairWeight ? 1 : 0) +
-    (resolveVarkaPhecCountCategory(partyState, priorityElement) >= 2 ? 1 : 0)
+    // A1's same-element formation is independent of the right-hand conversion priority.
+    (varkaPhecElements.some(element => resolveVarkaPhecCountCategory(partyState, element) >= 2) ? 1 : 0)
   if (formationCount === 2) return 2.2
   return formationCount === 1 ? 1.4 : 1
 }
@@ -78,28 +61,6 @@ function createVarkaA1OriginalDamageMultiplierValues(
     parameterValue
   }))
 }
-
-const varkaSpecialActionIds = {
-  azureDevour: {
-    anemo: "varka.skill.azure_devour.anemo_damage",
-    cryo: "varka.skill.azure_devour.corresponding_cryo_damage",
-    electro: "varka.skill.azure_devour.corresponding_electro_damage",
-    hydro: "varka.skill.azure_devour.corresponding_hydro_damage",
-    pyro: "varka.skill.azure_devour.corresponding_pyro_damage"
-  },
-  fourWindsAscension: {
-    anemo: "varka.skill.four_winds_ascension.anemo_damage",
-    cryo: "varka.skill.four_winds_ascension.corresponding_cryo_damage",
-    electro: "varka.skill.four_winds_ascension.corresponding_electro_damage",
-    hydro: "varka.skill.four_winds_ascension.corresponding_hydro_damage",
-    pyro: "varka.skill.four_winds_ascension.corresponding_pyro_damage"
-  }
-} as const
-
-const varkaSpecialActionIdList = [
-  ...Object.values(varkaSpecialActionIds.fourWindsAscension),
-  ...Object.values(varkaSpecialActionIds.azureDevour)
-]
 
 function createVarkaSpecialAction(input: {
   actionId: string
@@ -276,6 +237,7 @@ const varkaSpecialMetrics: readonly CombatDamageMetricDefinition[] = [
 ]
 
 export const varkaCombatCoverage: CharacterCombatCoverage = {
+  constellations: varkaConstellations,
   capabilities: [
     declareSkillCastCapability("varka", 19),
     ...declareWeaponHitCapabilities(varkaDefinition),
@@ -455,59 +417,16 @@ export const varkaCombatCoverage: CharacterCombatCoverage = {
       value: { kind: "fixed" as const, value: varkaA1PartyStateWeights[element] }
     })),
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
+      lifecycle: varkaAzureFangPreparation,
       id: "varka.passive.winds_vanguard.four_stacks.damage_bonus",
       label: "风帜的先引 · 苍牙之誓4层（普通攻击、重击、苍噬与四风将起伤害提升30%）",
       source: { characterId: "Varka", kind: "character", minimumSourceAscension: 4 },
       target: "damageBonus",
-      targetFilter: { actionIds: varkaSpecialActionIdList, recipientSourceRelation: "source" },
+      targetFilter: { actionIds: ["varka.normal.auto.first_hit", ...varkaSpecialActionIdList], recipientSourceRelation: "source" },
       value: { kind: "fixed", value: 0.3 }
     },
-    ...varkaPhecElements.map((element) => ({
-      activation: "active" as const,
-      exclusivity: { group: "varka-c4-current-reaction-element", variant: element },
-      id: varkaC4DamageBonusEffectIds[element],
-      label: `因为无人能夺去我们歌唱的自由 · C4 触发${varkaElementLabels[element]}扩散或星扩散（风元素与${varkaElementLabels[element]}伤害加成20%）`,
-      source: { characterId: "Varka", kind: "character" as const, minimumSourceConstellation: 4 },
-      target: "damageBonus" as const,
-      targetFilter: { elements: ["anemo" as const, element] },
-      value: { kind: "fixed" as const, value: 0.2 }
-    })),
-    {
-      activation: "automatic",
-      condition: { elements: ["pyro", "hydro", "electro", "cryo"], kind: "team_element_count", minimum: 1 },
-      id: "varka.constellation.2.journey_at_dawn.additional_anemo_strike.damage",
-      label: "待天光破晓，我们便要踏上征途 · C2 追加攻击（800%攻击力风元素伤害）",
-      source: { characterId: "Varka", kind: "character", minimumSourceConstellation: 2 },
-      target: "additionalDamageEvent",
-      targetFilter: {
-        actionIds: [varkaSpecialActionIds.fourWindsAscension.anemo, varkaSpecialActionIds.azureDevour.anemo],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        canCrit: true,
-        coefficient: { kind: "fixed", value: 8 },
-        element: "anemo",
-        expectedTriggerProbability: 1,
-        kind: "additional_damage_event",
-        reactionPolicy: "none",
-        scalingStat: "attack"
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "varka.constellation.6.mondstadt_steadfast.four_azure_fang_stacks.crit_damage",
-      label: "我心爱的蒙德呀，依然屹立如初 · C6 苍牙之誓4层（暴击伤害提高80%）",
-      source: {
-        characterId: "Varka",
-        kind: "character",
-        minimumSourceAscension: 4,
-        minimumSourceConstellation: 6
-      },
-      target: "critDamage",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.8 }
-    }
+    ...varkaConstellationActionEffects
   ],
   characterId: "Varka",
   metrics: [
@@ -524,11 +443,8 @@ export const varkaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "法尔伽的四风将起与苍噬按7.0固定数据拆分为对应元素段与风元素段：四风将起分别读取 skill[13] 与 skill[14]，苍噬分别读取 skill[15]×2 与 skill[16]×2。对应元素段由队伍按火、水、雷、冰优先级自动判定，不可能出现的低优先级元素段按0结算；由于当前单个动作只能拥有一种最终元素，双元素总伤害暂以两个独立指标展示，避免把不同元素增伤与抗性错误合并。晓风的行军会依据实际右手元素人数与双风条件自动应用原本伤害100%/140%/220%档位，并按最终攻击力提供最高25%的风元素与对应元素伤害加成；风帜的先引默认按4层加入30%伤害加成。C1默认计算歌中的佳酿首击的200%原本伤害；C2的800%攻击力风元素追加攻击只随两个动作的风元素段各结算一次，且不继承C1原本伤害倍率、风帜的先引或战技/重击限定增伤；C3提高战技等级，C4按所选反应元素同时提供20%风元素与对应元素伤害加成，C5提高爆发等级，C6在4层苍牙之誓下自动提供80%暴击伤害。C1增加一次四风将起可用次数、C6交替免费施放四风将起与苍噬均改变动作次数而非单次公式；在完整循环与跨动作合计建立前，不重复计入单次指标。",
+    "法尔伽的四风将起与苍噬按固定数据拆分为对应元素段与风元素段：四风将起分别读取 skill[13] 与 skill[14]，苍噬分别读取 skill[15]×2 与 skill[16]×2。对应元素段由队伍按火、水、雷、冰优先级自动判定，不可能出现的低优先级元素段按0结算；双元素伤害保持两个独立指标，分别使用对应增伤与抗性。晓风的行军按已确认的中文原文，分别判断双风与任意两名同元素火／水／雷／冰队友：满足0／1／2项时，自身倍率为100%／140%／220%；同元素人数不受右手转化优先级限制。该口径尚无独立游戏内实测证据。风帜的先引与C6共用本人可达扩散／星扩散后的四层准备，突破四后提供适用动作30%伤害加成，C6另提供本人80%暴伤；无合格反应条件不叠层。C1默认首击200%，可改回100%；C2独立800%攻击风伤只合入风元素分支一次，不继承C1倍率、A4或战技/重击限定增伤。C3/E+3和C5/Q+3累计生效。C4按本人反应资格自动给予全队20%风伤及对应元素增伤，多元素可保留，风伤不重复。C1/C6额外施放机会暂未计入，不推算普攻频率或合计额外操作。",
   label: varkaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: varkaConstellationProjection.talentLevelConstellationBonuses
 }

@@ -1,14 +1,19 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { bennettConstellationProjection, bennettConstellations } from "./constellations.js"
 import { bennettDefinition } from "./definition.js"
 
 export const BENNETT_BURST_FIELD_EFFECT_ID = "bennett.burst.field"
+const fieldAttackHp = {
+  kind: "recipient_hp_fraction", comparison: "above", threshold: 0.7, waivedAtSourceConstellation: 1,
+  label: "受益角色当前生命值高于 70%（1 命解除）"
+} as const
 
 export const bennettCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "bennett.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
-    { id: "bennett.kit.normal-infusion", label: "美妙旅程六命近战火附魔", kind: "normal_attack_infusion", elements: ["pyro"], recipient: "on_field", sourceFieldPresence: "any", sustained: true, minimumSourceConstellation: 6 },
+    ...bennettConstellationProjection.capabilities,
     { id: "bennett.kit.self-aura", label: "美妙旅程领域为前台施加火附着", kind: "self_aura", elements: ["pyro"], recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     { id: "bennett.kit.healing", label: "领域治疗当前场上角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("bennett", 6),
@@ -190,6 +195,9 @@ export const bennettCombatCoverage: CharacterCombatCoverage = {
     {
       activation: "active",
       id: "bennett.burst.field.attack_bonus",
+      recipientHpRequirement: fieldAttackHp,
+      requiresRecipientOnField: true,
+      recipientSnapshotStat: "attack",
       label: "美妙旅程 · 领域基础加攻",
       requiredActiveEffectIds: [BENNETT_BURST_FIELD_EFFECT_ID],
       source: { characterId: "Bennett", kind: "character" },
@@ -208,45 +216,12 @@ export const bennettCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "active",
-      id: "bennett.constellation.1.grand_expectation.field_attack_bonus",
-      label: "冒险憧憬 · C1 领域追加20%基础攻击力",
-      requiredActiveEffectIds: [BENNETT_BURST_FIELD_EFFECT_ID],
-      source: { characterId: "Bennett", kind: "character", minimumSourceConstellation: 1 },
-      target: "flatAttack",
-      value: { kind: "source_base_attack", multiplier: { kind: "fixed", value: 0.2 } }
-    },
-    {
-      activation: "active",
-      id: "bennett.constellation.2.impasse_conqueror.energy_recharge",
-      label: "踏破绝境 · C2 生命值低于70%时的元素充能效率",
-      source: { characterId: "Bennett", kind: "character", minimumSourceConstellation: 2 },
-      target: "energyRecharge",
-      targetFilter: {
-        actionIds: [
-          "bennett.burst.initial_hit",
-          "bennett.skill.passion_overload.press",
-          "bennett.skill.passion_overload.hold_level_one.first_hit",
-          "bennett.normal.auto.first_hit"
-        ]
-      },
-      value: { kind: "fixed", value: 0.3 }
-    },
-    {
-      activation: "active",
-      id: "bennett.constellation.6.pyro_infusion",
-      label: "美妙旅程领域内 · C6 火元素伤害加成",
-      requiredActiveEffectIds: [BENNETT_BURST_FIELD_EFFECT_ID],
-      source: { characterId: "Bennett", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["pyro"] },
-      value: { kind: "fixed", value: 0.15 }
-    }
+    ...bennettConstellationProjection.actionEffects
   ],
   characterId: "Bennett",
-  effects: [
-    {
+  constellations: bennettConstellations,
+  effects: (["normal_attack", "charged_attack", "plunging_attack"] as const).map(target => ({
+      ...(target === "normal_attack" ? {} : { activation: "automatic" as const }),
       durationChecks: [
         { expectedCoefficient: 12, talentLevel: 1 },
         { expectedCoefficient: 12, talentLevel: 10 }
@@ -260,14 +235,14 @@ export const bennettCombatCoverage: CharacterCombatCoverage = {
       },
       eligibleWeaponTypes: ["claymore", "polearm", "sword"],
       element: "pyro",
-      id: "bennett.constellation.6.pyro_infusion",
-      label: "美妙旅程领域内 · C6 普通攻击火元素附魔",
+      id: target === "normal_attack" ? "bennett.constellation.6.pyro_infusion" :
+        `bennett.constellation.6.pyro_infusion.${target}`,
+      label: `美妙旅程领域内 · C6 ${target === "normal_attack" ? "普通攻击" : target === "charged_attack" ? "重击" : "下落攻击"}火元素附魔`,
       minimumSourceConstellation: 6,
       requiredActiveEffectIds: ["bennett.burst.field"],
       sourceCharacterId: "Bennett",
-      target: "normal_attack"
-    }
-  ],
+      target
+  })),
   metrics: [
     {
       characterId: "Bennett",
@@ -301,6 +276,7 @@ export const bennettCombatCoverage: CharacterCombatCoverage = {
           { expectedValue: 0.108, talentLevel: 10 }
         ]
       },
+      sourceHealingCapabilityId: "bennett.kit.healing",
       recipientRequirements: [
         { kind: "recipient_in_source_area", label: "受治疗角色位于美妙旅程领域内" },
         {
@@ -337,13 +313,8 @@ export const bennettCombatCoverage: CharacterCombatCoverage = {
       },
       recipientRequirements: [
         { kind: "recipient_in_source_area", label: "受益角色位于美妙旅程领域内" },
-        {
-          comparison: "above",
-          kind: "recipient_hp_fraction",
-          label: "受益角色当前生命值高于 70%（1 命解除）",
-          threshold: 0.7,
-          waivedAtSourceConstellation: 1
-        }
+        fieldAttackHp,
+        { kind: "recipient_on_field", label: "领域加攻仅给予当前场上角色" }
       ],
       scalingStat: "base_attack",
       sourceActionId: "bennett.burst.field",
@@ -358,11 +329,8 @@ export const bennettCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The burst initial hit, one Passion Overload press hit, and a Level-one hold first hit are verified as baseline direct actions. One uninfused normal first hit is separately verified as baseline Physical damage. Long-press later hits and explosions remain unmodeled. C2's self-only 30% Energy Recharge below 70% HP is an explicit current-action snapshot; it is intentionally not inferred from a health timeline. The metric profile verifies Inspiration Field's one-tick healing and flat attack contribution, including source C1 and C5 changes plus selected-recipient eligibility. C6's field-gated Pyro infusion is implemented for currently declared eligible melee normal attacks, and its 15% Pyro Damage Bonus is an explicit current-action snapshot for any current Pyro action in the field; charged/plunging infusion targets and their action metrics remain unmodeled.",
+    "The burst initial hit, one Passion Overload press hit, and a Level-one hold first hit are verified as baseline direct actions. One uninfused normal first hit is separately verified as baseline Physical damage. Long-press later hits and explosions remain unmodeled. C2's self-only 30% Energy Recharge below 70% HP is an explicit current-action snapshot; it is intentionally not inferred from a health timeline. The metric profile verifies Inspiration Field's one-tick healing and flat attack contribution, including source C1 and C5 changes plus selected-recipient eligibility. C6's selected field supplies Pyro infusion to explicitly infusible melee normal, charged and plunging events only for the actual foreground recipient; overlapping infusions are rejected without guessing priority. The separate 15% Pyro bonus uses its reviewed foreground/stat-capture eligibility. This adds no public action metrics.",
   label: bennettDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: bennettConstellationProjection.talentLevelConstellationBonuses
 }

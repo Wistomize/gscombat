@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { sethosConstellationProjection, sethosConstellations } from "./constellations.js"
 import { sethosDefinition } from "./definition.js"
 
 export const sethosCombatCoverage: CharacterCombatCoverage = {
+  constellations: sethosConstellations,
   capabilities: [
     { id: "sethos.kit.aimed-shot-energy-spend", label: "黑鸢的谜喻 · 瞄准加速可分别支付元素能量", kind: "energy_spend",
       energySpend: { withinSeconds: 18, count: 2 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false, minimumSourceAscension: 1 },
@@ -67,6 +69,12 @@ export const sethosCombatCoverage: CharacterCombatCoverage = {
                 { expectedCoefficient: 2.42208, talentLevel: 10 }
               ],
               stat: "elementalMastery"
+            },
+            {
+              coefficientParameterId: "scorching-sandshade-elemental-mastery-flat-ratio",
+              minimumSourceAscension: 4,
+              snapshotChecks: [{ expectedCoefficient: 7, talentLevel: 1 }],
+              stat: "elementalMastery"
             }
           ]
         }
@@ -90,46 +98,20 @@ export const sethosCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 7,
           source: "talent",
           talentSlot: "normal"
+        },
+        {
+          groupId: "passive2",
+          id: "scorching-sandshade-elemental-mastery-flat-ratio",
+          parameterIndex: 1,
+          source: "talent",
+          talentSlot: "passive"
         }
       ],
       status: "verified",
       talentSlot: "normal"
     }
   ],
-  actionEffects: [
-    {
-      activation: "automatic",
-      id: "sethos.constellation.1.seal_of_the_forbidden_rite.shadowpiercing_shot.crit_rate",
-      label: "C1 · 封龛谒灵歌：贯影箭暴击率 +15%",
-      source: { characterId: "Sethos", kind: "character", minimumSourceConstellation: 1 },
-      target: "critRate",
-      targetFilter: {
-        actionIds: ["sethos.normal.royal_reed_archery.shadowpiercing_shot"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.15 }
-    },
-    {
-      activation: "active",
-      exclusivity: { group: "sethos-c2-electro-damage-bonus-stacks", variant: "one-stack" },
-      id: "sethos.constellation.2.secret_rite_papyrus.one_stack.electro_damage_bonus",
-      label: "寂秘纸草经 · C2 当前1层（雷元素伤害加成提高15%，每层独立计时）",
-      source: { characterId: "Sethos", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
-      targetFilter: { elements: ["electro"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.15 }
-    },
-    {
-      activation: "active",
-      exclusivity: { group: "sethos-c2-electro-damage-bonus-stacks", variant: "two-stacks" },
-      id: "sethos.constellation.2.secret_rite_papyrus.two_stacks.electro_damage_bonus",
-      label: "寂秘纸草经 · C2 当前2层（雷元素伤害加成提高30%，每层独立计时）",
-      source: { characterId: "Sethos", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
-      targetFilter: { elements: ["electro"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.3 }
-    }
-  ],
+  actionEffects: sethosConstellationProjection.actionEffects,
   characterId: "Sethos",
   metrics: [
     {
@@ -144,11 +126,8 @@ export const sethosCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Ancient Rite: The Thundering Sand's skill damage remains a verified baseline C0 attack-scaling Electro hit. The selected C0 metric is one fixed Shadowpiercing Shot from Royal Reed Archery, modeled as its two base terms before shared damage multipliers: 140% ATK + 134.56% Elemental Mastery at talent level 1, and 252% ATK + 242.208% Elemental Mastery at level 10. C1 automatically adds 15% Crit Rate only to this action. C2 supplies two mutually exclusive manually selected snapshots: one current independent stack gives 15% Electro damage bonus, and two give 30%. It does not infer the three possible triggers, individual stack expiration, Energy consumption, reduced charge time, how the shot was reached, a target aura, reactions, passives, other constellations, external effects, timing, or rotation behavior.",
+    "贯影箭按有效普攻等级计算攻击与精通两项倍率，突破四且热砂炫影额度已准备时，同段基础另加700%最终精通（passive2[1]，不把15秒刷新间隔误作倍率）。C1只给贯影箭命中15%暴击；C2突破一可连续扣能、或本人E可触发列明反应时自动两层30%雷伤，否则已准备Q一层15%，不由旧手选覆盖。C4复用敌人数，至少两名时默认此前已穿透，全队前后台获得80精通；不把本次伤害乘敌人数。C3普攻／C5爆发加级累计；C6回能、蓄力时间及完整循环不折算单箭伤害。",
   label: sethosDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "normal", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: sethosConstellationProjection.talentLevelConstellationBonuses
 }

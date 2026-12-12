@@ -1,13 +1,14 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { xianyunConstellationProjection, xianyunConstellations } from "./constellations.js"
 import { xianyunDefinition } from "./definition.js"
 
 export const xianyunCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "xianyun.kit.healing", label: "元素爆发治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("xianyun", 4),
-    { ...declareSkillCastCapability("xianyun", 4, {"initialUses":2}), id: "xianyun.kit.extra-skill-charge", minimumSourceConstellation: 1 },
+    ...xianyunConstellationProjection.capabilities,
     { id: "xianyun.kit.plunge-access", label: "竹星协助当前前台提高跳跃能力", kind: "plunge_access", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     ...declareWeaponHitCapabilities(xianyunDefinition),
     declareHitCapability("xianyun.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["anemo"]),
@@ -75,6 +76,7 @@ export const xianyunCombatCoverage: CharacterCombatCoverage = {
     },
     {
       attackKind: "plunge",
+      plungeImpactDamagePartIds: ["third-skyladder-driftcloud-wave"],
       characterId: "Xianyun",
       damageKind: "direct",
       damageParts: [
@@ -135,60 +137,20 @@ export const xianyunCombatCoverage: CharacterCombatCoverage = {
       exclusivity: { group: "xianyun-consider-the-adeptus-plunge-base-damage", variant: "base" },
       id: "xianyun.passive.consider_the_adeptus_in_her_realm.plunge_base_damage",
       label: "细想应是洞中仙 · 下落攻击坠地冲击基础伤害提升",
+      requiresRecipientOnField: true,
       source: { characterId: "Xianyun", kind: "character", minimumSourceAscension: 4 },
       target: "baseDamageFlat",
-      targetFilter: { attackKinds: ["plunge"] },
+      targetFilter: { attackKinds: ["plunge"], plungeImpactOnly: true },
       value: {
         kind: "source_final_attack",
         maximumValue: { kind: "fixed", value: 9000 },
         multiplier: { kind: "fixed", value: 2 }
       }
     },
-    {
-      activation: "maximum_reachable",
-      exclusivity: { group: "xianyun-consider-the-adeptus-plunge-base-damage", variant: "c2" },
-      id: "xianyun.constellation.2.consider_the_adeptus_in_her_realm.plunge_base_damage",
-      label: "鹤唳远人间 · C2 下落攻击坠地冲击基础伤害提升",
-      source: {
-        characterId: "Xianyun",
-        kind: "character",
-        minimumSourceAscension: 4,
-        minimumSourceConstellation: 2
-      },
-      target: "baseDamageFlat",
-      targetFilter: { attackKinds: ["plunge"] },
-      value: {
-        kind: "source_final_attack",
-        maximumValue: { kind: "fixed", value: 18000 },
-        multiplier: { kind: "fixed", value: 4 },
-        sourceAttackSnapshotEffectIds: ["xianyun.constellation.2.white_clouds_at_dawn.self_attack_percent"]
-      }
-    },
-    {
-      activation: "active",
-      id: "xianyun.constellation.2.white_clouds_at_dawn.self_attack_percent",
-      label: "鹤唳远人间 · C2 施放步天梯后闲云攻击力提高20%",
-      requiredActiveEffectIds: ["xianyun.constellation.2.consider_the_adeptus_in_her_realm.plunge_base_damage"],
-      source: { characterId: "Xianyun", kind: "character", minimumSourceConstellation: 2 },
-      target: "attackPercent",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "automatic",
-      id: "xianyun.constellation.6.they_call_her_cloud_retainer.third_skyladder.crit_damage",
-      label: "知是留云僊 · C6 三次步天梯后的闲云冲击波暴击伤害提高70%",
-      source: { characterId: "Xianyun", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["xianyun.skill.white_clouds_at_dawn.third_skyladder.driftcloud_wave"],
-        attackKinds: ["plunge"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.7 }
-    }
+    ...xianyunConstellationProjection.actionEffects
   ],
   characterId: "Xianyun",
+  constellations: xianyunConstellations,
   metrics: [
     {
       characterId: "Xianyun",
@@ -231,6 +193,23 @@ export const xianyunCombatCoverage: CharacterCombatCoverage = {
       target: "friendly_recipient"
     },
     {
+      characterId: "Xianyun",
+      id: "xianyun.constellation.4.white-clouds-at-dawn.third-skyladder.party-healing",
+      includeHealingBonus: true,
+      kind: "healing",
+      label: "奥妙烹黍珠 / C4 三次步天梯冲击波命中后单名队员治疗量",
+      minimumSourceConstellation: 4,
+      ratio: 1.5,
+      recipientRequirements: [
+        { kind: "recipient_in_source_area", label: "受治疗角色为冲击波命中时附近的队伍角色" }
+      ],
+      scalingStat: "attack",
+      sourceActionId: "xianyun.skill.white_clouds_at_dawn.third_skyladder.driftcloud_wave",
+      sourceHealingCapabilityId: "xianyun.constellation.4.mystery-millet-gourmet.party-healing",
+      status: "verified",
+      target: "friendly_recipient"
+    },
+    {
       actionId: "xianyun.skill.white_clouds_at_dawn.third_skyladder.driftcloud_wave",
       characterId: "Xianyun",
       id: "xianyun.skill.white_clouds_at_dawn.third_skyladder.driftcloud_wave",
@@ -242,11 +221,8 @@ export const xianyunCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected Xianyun profile reports Stars Gather at Dusk's cast heal and one three-Skyladder Driftcloud Wave. The heal is Xianyun's Attack × burst[3] + burst[2], followed by source Healing Bonus and recipient Incoming Healing Bonus; C3 adds three Burst levels. The Driftcloud Wave uses skill[3] and Plunging Attack classification. Consider, the Adeptus in Her Realm contributes 200% of Xianyun's final Attack capped at 9,000, while C2 replaces it with 400% capped at 18,000 and includes C2's 20% self Attack snapshot after Skyladder. C5 raises the Skill coefficient, and C6 automatically adds the full three-Skyladder 70% Crit DMG to this selected wave. C6's cooldown bypass changes how many waves fit into sixteen seconds rather than the value of this one hit. One first normal hit and one first Skyladder remain verified lower-level actions. Starwicker periodic healing/coordinated damage, C4's triggered party heal, complete eight-use cadence, target count, reactions, external effects, and rotation behavior remain outside these metrics.",
+    "The selected Xianyun profile reports Stars Gather at Dusk's cast heal, one three-Skyladder Driftcloud Wave, and the independent C4 heal triggered when that wave hits. The burst heal is Xianyun's Attack × burst[3] + burst[2]; the C4 heal is 150% of final Attack for one selected nearby teammate. Both then apply source Healing Bonus and recipient Incoming Healing Bonus, but they remain separate metrics. C3 adds three Burst levels. The Driftcloud Wave uses skill[3] and Plunging Attack classification. Consider, the Adeptus in Her Realm contributes 200% of Xianyun's final Attack capped at 9,000, while C2 replaces it with 400% capped at 18,000 and includes C2's 20% self Attack snapshot after Skyladder. Because the C4 metric sources the three-Skyladder action, its final Attack uses that same cumulative C2 snapshot; the burst heal does not assume a prior Skill. C5 raises the Skill coefficient, and C6 automatically adds the full three-Skyladder 70% Crit DMG to this selected wave. C6's cooldown bypass changes how many waves fit into sixteen seconds rather than the value of this one hit. One first normal hit and one first Skyladder remain verified lower-level actions. Starwicker periodic healing/coordinated damage, C4's one/two-Skyladder heal tiers, complete eight-use cadence, target count, reactions, external effects, and rotation behavior remain outside these metrics.",
   label: xianyunDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: xianyunConstellationProjection.talentLevelConstellationBonuses
 }

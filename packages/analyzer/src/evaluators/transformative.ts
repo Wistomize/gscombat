@@ -49,7 +49,8 @@ export function evaluateDeclaredTransformativeScenarioAction(
   } = input
   const fieldContext = input.fieldContext ?? resolveFieldContext(action, build, teammates)
   shared.assertDeclaredTransformativeAction(action)
-  const resolvedActionParameters = resolveActionScenarioParameters(action, actionParameters, build.constellation)
+  const resolvedActionParameters = resolveActionScenarioParameters(action, actionParameters, build.constellation,
+    { build, teammates, fieldContext, activeEffectIds, gameData, enemyCount }, input.constellationObserver)
   const {
     baseStats,
     primaryDifferentElementTeammateCount,
@@ -61,8 +62,10 @@ export function evaluateDeclaredTransformativeScenarioAction(
     sourceFinalElementalMasteryByBuildId,
     sourceElementalMasteryBeforeShareByBuildId,
     sourceFinalHpByBuildId,
+    sourcePanelCritRateByBuildId,
     teamUniqueElementCount
   } = shared.resolveScenarioActionEffectContext({
+    constellationObserver: input.constellationObserver,
     ...(input.preparation ? { preparation: input.preparation } : {}),
     action,
     fieldContext,
@@ -78,6 +81,7 @@ export function evaluateDeclaredTransformativeScenarioAction(
     teammates
   })
   const actionEffects = resolveCombatActionEffects({
+    constellationObserver: input.constellationObserver,
     targetFrozen: input.targetFrozen ?? false,
     action,
     fieldContext,
@@ -94,6 +98,7 @@ export function evaluateDeclaredTransformativeScenarioAction(
     sourceFinalDefenseByBuildId,
     sourceFinalAttackByBuildId,
     sourceFinalHpByBuildId,
+    sourcePanelCritRateByBuildId,
     sourceFinalElementalMasteryByBuildId,
     sourceElementalMasteryBeforeShareByBuildId,
     ...(primaryDifferentElementTeammateCount === null ? {} : { primaryDifferentElementTeammateCount }),
@@ -109,7 +114,9 @@ export function evaluateDeclaredTransformativeScenarioAction(
     buffs,
     artifactStatDeltas,
     resolvedActionParameters,
-    actionEffects
+    actionEffects,
+    input.preparation,
+    { builds: [build, ...teammates], gameData }
   )
   const scenarioStats: ResolvedDeclaredScenarioStats = {
     ...stats.scenario,

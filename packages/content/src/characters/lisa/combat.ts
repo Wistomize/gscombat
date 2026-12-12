@@ -2,8 +2,10 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { lisaDefinition } from "./definition.js"
+import { lisaConstellationProjection, lisaConstellations } from "./constellations.js"
 
 export const lisaCombatCoverage: CharacterCombatCoverage = {
+  constellations: lisaConstellations,
   capabilities: [
     { id: "lisa.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("lisa", 6),
@@ -19,8 +21,8 @@ export const lisaCombatCoverage: CharacterCombatCoverage = {
           coefficientParameterId: "violet-arc-point-press-damage",
           id: "violet-arc-point-press",
           snapshotChecks: [
-            { expectedCoefficient: 3.2, talentLevel: 1 },
-            { expectedCoefficient: 5.76, talentLevel: 10 }
+            { expectedCoefficient: 0.8, talentLevel: 1 },
+            { expectedCoefficient: 1.44, talentLevel: 10 }
           ]
         }
       ],
@@ -32,7 +34,7 @@ export const lisaCombatCoverage: CharacterCombatCoverage = {
         {
           groupId: "skill",
           id: "violet-arc-point-press-damage",
-          parameterIndex: 0,
+          parameterIndex: 5,
           source: "talent",
           talentSlot: "skill"
         }
@@ -72,6 +74,18 @@ export const lisaCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "skill"
     }
   ],
+  actionEffects: [
+    ...lisaConstellationProjection.actionEffects,
+    {
+      activation: "automatic", id: "lisa.passive.static_electricity.enemy_defense_reduction",
+      label: "静电场力 · A4 蔷薇的雷光已命中，敌人防御力降低15%",
+      source: { characterId: "Lisa", kind: "character", minimumSourceAscension: 4 },
+      lifecycle: { kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "burst_cast", sourceFieldPresence: "on_field" },
+        explanation: "用户确认Q命中后的10秒减防已准备；敌方减益允许前后台伤害使用。" },
+      target: "enemyDefenseReduction", value: { kind: "fixed", value: 0.15 }
+    }
+  ],
   characterId: "Lisa",
   metrics: [
     {
@@ -86,11 +100,8 @@ export const lisaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One Violet Arc held hit against a target with exactly three Conductive stacks is the selected C0, no-reaction, attack-scaling Electro damage metric. It uses skill[3], the complete three-stack held-hit multiplier: 487.2% ATK at talent level 1 and 876.96% at level 10. It does not infer how the three stacks were generated. Elemental aura and reactions, burst behavior, passives, constellations, external buffs, timing, and rotation behavior remain unmodeled.",
+    "Maintains one no-reaction Violet Arc held hit with exactly three Conductive stacks, using skill[3] (487.2% at level 1, 876.96% at level 10) and cumulative C5 skill levels. C2 supplies 25% personal defense only during the held action; C6 prepares the same three stacks rather than multiplying them again. A4's prepared burst hit reduces enemy defense by 15% for all applicable foreground/background damage. The lower-level tap action uses skill[5] (80%/144%). Energy, interruption resistance, multiple-target lightning counts and rotation history are not single-hit damage multipliers; the six ranks record these boundaries.",
   label: lisaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: lisaConstellationProjection.talentLevelConstellationBonuses
 }

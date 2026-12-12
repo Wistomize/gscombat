@@ -90,7 +90,12 @@ function resolveChoiceActionElements(action: CombatActionMetadata, scenario: Eva
   const windows = resolveActiveElementOverrideWindows({ activeEffectIds, gameData,
     primary: scenario.primary, teammates: scenario.teammates, targetAction: action })
   if (windows.length === 0) return [action.element]
-  const parameters = resolveActionScenarioParameters(action, scenario.conditions.actionParameters, scenario.primary.constellation)
+  const parameters = resolveActionScenarioParameters(action, scenario.conditions.actionParameters, scenario.primary.constellation, {
+    build: scenario.primary, teammates: scenario.teammates, gameData, activeEffectIds,
+    fieldContext: resolveFieldContext(action, scenario.primary, scenario.teammates,
+      scenario.conditions.onFieldBuildId, scenario.conditions.onFieldCurrentHpFraction),
+    enemyCount: scenario.conditions.enemyCount
+  })
   return [...new Set(action.timeline.damageEvents.flatMap((event) => {
     if ((event.minimumSourceConstellation !== undefined && scenario.primary.constellation < event.minimumSourceConstellation) ||
       (event.maximumSourceConstellation !== undefined && scenario.primary.constellation > event.maximumSourceConstellation)) return []
@@ -117,8 +122,18 @@ export function describeWeaponChoices(scenario: EvaluationScenario, gameData?: G
   const effectiveElements = resolveChoiceActionElements(action, scenario, gameData)
   const recipientElement = gameData ? resolveBuildElement(scenario.primary, gameData) : null
   const fieldContext = { ...(evaluationKind === "support"
-    ? resolveSupportFieldContext(scenario.primary.buildId, scenario.conditions.onFieldBuildId)
-    : resolveFieldContext(action, scenario.primary, scenario.teammates, scenario.conditions.onFieldBuildId)),
+    ? resolveSupportFieldContext(
+        scenario.primary.buildId,
+        scenario.conditions.onFieldBuildId,
+        scenario.conditions.onFieldCurrentHpFraction
+      )
+    : resolveFieldContext(
+        action,
+        scenario.primary,
+        scenario.teammates,
+        scenario.conditions.onFieldBuildId,
+        scenario.conditions.onFieldCurrentHpFraction
+      )),
     targetIsSlime: scenario.conditions.targetIsSlime ?? false, arrowHitsWeakPoint: scenario.conditions.arrowHitsWeakPoint ?? false }
   for (const effects of choicesByGroup.values()) {
     // Support source panels consume self-owned stats, not party damage or independent damage events.

@@ -65,8 +65,12 @@ const ActiveEffectSourceBuildIdsSchema = Type.Record(
 )
 
 export const ScenarioConditionsSchema = Type.Object({
+  /** Shared current party resource snapshot; omitted uses the reviewed 80-point preparation. */
+  partyCurrentNightsoulPoints: Type.Optional(Type.Integer({ minimum: 0, maximum: 100000 })),
   /** Actual active party member; off-field metrics otherwise leave the active teammate unknown. */
   onFieldBuildId: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+  /** Shared current-HP ratio of the actual active party member; omitted means full HP. */
+  onFieldCurrentHpFraction: Type.Optional(Type.Number({ maximum: 1, minimum: 0 })),
   weaponEffectChoices: Type.Optional(Type.Record(Type.String({ minLength: 1, maxLength: 100 }),
     Type.Record(Type.String({ minLength: 1, maxLength: 100 }), Type.String({ minLength: 1, maxLength: 100 })))),
   activeEffectIds: Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { maxItems: 40, uniqueItems: true }),
@@ -118,9 +122,12 @@ export type MetricSourceContext = Type.Static<typeof MetricSourceContextSchema>
 
 /** Team state supplied to a typed character metric without binding it to a main-damage conversion. */
 export const MetricEvaluationContextSchema = Type.Object({
+  partyCurrentNightsoulPoints: Type.Optional(ScenarioConditionsSchema.properties.partyCurrentNightsoulPoints),
   weaponEffectChoices: Type.Optional(ScenarioConditionsSchema.properties.weaponEffectChoices),
   /** Actual active member shared by support equipment and damage scenarios; omitted means unknown. */
   onFieldBuildId: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+  /** Shared current-HP ratio of the actual active member; omitted means full HP. */
+  onFieldCurrentHpFraction: Type.Optional(Type.Number({ maximum: 1, minimum: 0 })),
   /** Explicit active support-metric snapshots, such as party recipient equipment effects. */
   activeEffectIds: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 100 }), { maxItems: 40, uniqueItems: true })),
   /** Selects a concrete equipped source build when an active metric effect has multiple eligible holders. */

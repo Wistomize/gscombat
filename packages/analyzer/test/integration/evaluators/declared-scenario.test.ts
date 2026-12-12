@@ -161,8 +161,13 @@ describe("declared direct scenario actions", () => {
       (effect) => effect.id === "weapon.a-thousand-floating-dreams.2-different-element-teammates.damage-bonus"
     )
 
-    expect(r1.stats.elementalMastery).toBeCloseTo(r1CoreStats.elementalMastery + 32)
-    expect(r5.stats.elementalMastery).toBeCloseTo(r5CoreStats.elementalMastery + 64)
+    // The real party includes an ascended Dendro Traveler: A1 now prepares 60 mastery for foreground Nahida.
+    for (const output of [r1, r5]) expect(output.appliedEffects).toContainEqual(expect.objectContaining({
+      id: "traveler.dendro.passive.verdant_overgrowth.foreground.elemental_mastery",
+      sourceId: dendroTraveler.buildId, value: 60
+    }))
+    expect(r1.stats.elementalMastery).toBeCloseTo(r1CoreStats.elementalMastery + 32 + 60)
+    expect(r5.stats.elementalMastery).toBeCloseTo(r5CoreStats.elementalMastery + 64 + 60)
     expect(r1SameElementEffect).toMatchObject({ value: 32 })
     expect(r1DifferentElementEffect).toMatchObject({ value: 0.2 })
     expect(r5SameElementEffect).toMatchObject({ value: 64 })
@@ -182,6 +187,8 @@ describe("declared direct scenario actions", () => {
       label: `${characterId}千夜浮梦 R${refinement} 测试配置`,
       weapon: { ascension: 6, level: 90, refinement, weaponId: "AThousandFloatingDreams" }
     })
+    const nahidaHolder = createAThousandFloatingDreamsBuild("Nahida", "test.nahida.a-thousand-floating-dreams.r1", 1)
+    const monaHolder = createAThousandFloatingDreamsBuild("Mona", "test.mona.a-thousand-floating-dreams.r5", 5)
     const coreStats = resolveCoreCombatStats(xianglingNationalBuiltinBuild, gameData)
     const evaluation = evaluateDeclaredDirectScenarioAction({
       action,
@@ -189,22 +196,31 @@ describe("declared direct scenario actions", () => {
       buffs: [],
       enemy,
       gameData,
-      teammates: [
-        createAThousandFloatingDreamsBuild("Nahida", "test.nahida.a-thousand-floating-dreams.r1", 1),
-        createAThousandFloatingDreamsBuild("Mona", "test.mona.a-thousand-floating-dreams.r5", 5)
-      ]
+      teammates: [nahidaHolder, monaHolder]
     })
     const partyEffects = evaluation.appliedEffects.filter(
       (effect) => effect.id === "weapon.a-thousand-floating-dreams.other-party.elemental-mastery"
     )
 
-    expect(evaluation.stats.elementalMastery).toBeCloseTo(coreStats.elementalMastery + 88)
+    const monaC2Effects = evaluation.appliedEffects.filter(
+      (effect) => effect.id === "mona.constellation.2.lunar_chain.charged_hit.party_elemental_mastery"
+    )
+
+    // Mona keeps the fixture's cumulative constellations; C2 is separate from both weapon contributions.
+    expect(monaHolder.constellation).toBe(xianglingNationalBuiltinBuild.constellation)
+    expect(monaHolder.constellation).toBeGreaterThanOrEqual(2)
+    expect(monaC2Effects).toMatchObject([
+      { sourceId: monaHolder.buildId, target: "elementalMastery", value: 80 }
+    ])
+    expect(partyEffects).toHaveLength(2)
     expect(partyEffects).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ sourceId: "test.nahida.a-thousand-floating-dreams.r1", value: 40 }),
         expect.objectContaining({ sourceId: "test.mona.a-thousand-floating-dreams.r5", value: 48 })
       ])
     )
+    expect(partyEffects.reduce((total, effect) => total + effect.value, 0)).toBeCloseTo(40 + 48)
+    expect(evaluation.stats.elementalMastery).toBeCloseTo(coreStats.elementalMastery + 40 + 48 + 80)
   })
 
   it("derives Key's three reachable Grand Hymn stacks and party share despite a legacy one-stack selection", () => {
@@ -554,9 +570,14 @@ describe("declared direct scenario actions", () => {
     }
     const makhairaEffectId = "weapon.makhaira-aquamarine.after-10s.other-party.source-em-to-flat-attack"
     const wanderingEvenstarEffectId = "weapon.wandering-evenstar.after-10s.other-party.source-em-to-flat-attack"
-    const makhairaFinalElementalMastery = resolveCoreCombatStats(makhairaHolder, gameData).elementalMastery + 40
+    const makhairaCoreElementalMastery = resolveCoreCombatStats(makhairaHolder, gameData).elementalMastery
+    const wanderingEvenstarCoreElementalMastery = resolveCoreCombatStats(wanderingEvenstarHolder, gameData).elementalMastery
+    const floatingDreamsPartyElementalMastery = 40
+    const monaC2PartyElementalMastery = 80
+    const makhairaFinalElementalMastery =
+      makhairaCoreElementalMastery + floatingDreamsPartyElementalMastery + monaC2PartyElementalMastery
     const wanderingEvenstarFinalElementalMastery =
-      resolveCoreCombatStats(wanderingEvenstarHolder, gameData).elementalMastery + 40
+      wanderingEvenstarCoreElementalMastery + floatingDreamsPartyElementalMastery + monaC2PartyElementalMastery
     const teammates = [makhairaHolder, wanderingEvenstarHolder, aThousandFloatingDreamsHolder]
     const baseline = evaluateDeclaredDirectScenarioAction({
       action,
@@ -578,10 +599,29 @@ describe("declared direct scenario actions", () => {
     const makhairaEffect = snapshot.appliedEffects.find((effect) => effect.id === makhairaEffectId)
     const wanderingEvenstarEffect = snapshot.appliedEffects.find((effect) => effect.id === wanderingEvenstarEffectId)
 
+    expect(wanderingEvenstarHolder.constellation).toBe(xianglingNationalBuiltinBuild.constellation)
+    expect(wanderingEvenstarHolder.constellation).toBeGreaterThanOrEqual(2)
+    for (const evaluation of [baseline, snapshot]) {
+      expect(evaluation.appliedEffects.filter(
+        (effect) => effect.id === "weapon.a-thousand-floating-dreams.other-party.elemental-mastery"
+      )).toMatchObject([
+        { sourceId: aThousandFloatingDreamsHolder.buildId, target: "elementalMastery", value: 40 }
+      ])
+      expect(evaluation.appliedEffects.filter(
+        (effect) => effect.id === "mona.constellation.2.lunar_chain.charged_hit.party_elemental_mastery"
+      )).toMatchObject([
+        { sourceId: wanderingEvenstarHolder.buildId, target: "elementalMastery", value: 80 }
+      ])
+    }
     expect(makhairaEffect).toMatchObject({ sourceId: makhairaHolder.buildId, target: "flatAttack" })
     expect(wanderingEvenstarEffect).toMatchObject({ sourceId: wanderingEvenstarHolder.buildId, target: "flatAttack" })
     expect(makhairaEffect?.value).toBeCloseTo(makhairaFinalElementalMastery * 0.24 * 0.3)
     expect(wanderingEvenstarEffect?.value).toBeCloseTo(wanderingEvenstarFinalElementalMastery * 0.48 * 0.3)
+    // The original equipment contribution is unchanged; C2 adds EM before each holder's own conversion.
+    expect(makhairaEffect!.value - (makhairaCoreElementalMastery + floatingDreamsPartyElementalMastery) * 0.24 * 0.3)
+      .toBeCloseTo(monaC2PartyElementalMastery * 0.24 * 0.3)
+    expect(wanderingEvenstarEffect!.value - (wanderingEvenstarCoreElementalMastery + floatingDreamsPartyElementalMastery) * 0.48 * 0.3)
+      .toBeCloseTo(monaC2PartyElementalMastery * 0.48 * 0.3)
     expect(snapshot.stats.flatAttack).toBeCloseTo(baseline.stats.flatAttack)
     expect(snapshot.stats.flatAttack - resolveCoreCombatStats(xianglingNationalBuiltinBuild, gameData).flatAttack).toBeCloseTo(
       makhairaFinalElementalMastery * 0.24 * 0.3 + wanderingEvenstarFinalElementalMastery * 0.48 * 0.3
@@ -1017,23 +1057,7 @@ describe("declared direct scenario actions", () => {
       enemy,
       gameData
     })
-    const neferAction = requireAction("nefer.skill.senet_strategy.phantom_performance.second_hit")
-    const { intrinsicEffects: _neferEffects, ...neferWithoutEffects } = neferAction
-    const neferBuild = createBuild("Nefer", "FavoniusCodex")
-    const neferBaseline = evaluateDeclaredDirectScenarioAction({
-      action: neferWithoutEffects,
-      build: neferBuild,
-      buffs: [],
-      enemy,
-      gameData
-    })
-    const nefer = evaluateDeclaredDirectScenarioAction({
-      action: neferAction,
-      build: neferBuild,
-      buffs: [],
-      enemy,
-      gameData
-    })
+    // Nefer's party-gated mastery is now a formal effect, covered by constellation-nefer.test.ts.
     const xiaoAction = requireAction("xiao.burst.bane_of_all_evil.high_plunge")
     const xiaoBuild = createBuild("Xiao", "FavoniusLance")
     const xiaoAtStart = evaluateDeclaredDirectScenarioAction({
@@ -1131,7 +1155,6 @@ describe("declared direct scenario actions", () => {
 
     expect(nahida.stats.damageBonus - nahidaBaseline.stats.damageBonus).toBeCloseTo(0.8)
     expect(nahida.stats.critRate - nahidaBaseline.stats.critRate).toBeCloseTo(0.24)
-    expect(nefer.stats.elementalMastery - neferBaseline.stats.elementalMastery).toBeCloseTo(100)
     expect(xiaoAtCap.stats.damageBonus - xiaoAtStart.stats.damageBonus).toBeCloseTo(0.2)
     expect(zhongliBeforeA4.parts[0]?.terms?.[1]).toEqual({ coefficient: 0, stat: "hp" })
     expect(zhongliAtA4.parts[0]?.terms?.[1]).toEqual({ coefficient: 0.33, stat: "hp" })
@@ -1141,8 +1164,8 @@ describe("declared direct scenario actions", () => {
     expect(mavuikaBeforeA4.stats.damageBonus).toBeCloseTo(mavuikaBeforeA4WithoutA4.stats.damageBonus)
     expect(
       travelerAtHighElementalMastery.stats.damageBonus - travelerAtHighElementalMasteryWithoutA4.stats.damageBonus
-    ).toBeCloseTo(0.15)
-    for (const evaluation of [nefer, nahida, xiaoAtCap, zhongliAtA4, mavuikaAt200, travelerAtHighElementalMastery]) {
+    ).toBeCloseTo(travelerAtHighElementalMastery.stats.elementalMastery * 0.0015)
+    for (const evaluation of [nahida, xiaoAtCap, zhongliAtA4, mavuikaAt200, travelerAtHighElementalMastery]) {
       expect(evaluation.rotation.dpr).toBeCloseTo(evaluation.result.expectedDamage)
     }
   })
@@ -1243,13 +1266,17 @@ describe("declared direct scenario actions", () => {
       gameData
     })
 
-    expect(baseline.parts).toEqual([{ coefficient: 0.087696, id: "exquisite-throw" }])
-    expect(baseline.result.trace[0]?.formula).toMatchObject({ kind: "scaling", stat: "hp" })
+    expect(baseline.parts).toEqual([
+      { id: "exquisite-throw", terms: [{ coefficient: 0.087696, stat: "hp" }] },
+      { id: "c2-additional-water-arrow", terms: [{ coefficient: 0, stat: "hp" }] }
+    ])
+    expect(baseline.rotation.events[0]?.trace.find(step => step.kind === "scaling_terms"))
+      .toMatchObject({ terms: [{ stat: "hp", coefficient: 0.087696 }] })
     expect(baseline.rotation.events).toMatchObject([{ hitCount: 3, id: expect.stringContaining("exquisite-throw") }])
     expect(baseline.rotation.events[0]?.trace).toEqual(
       expect.arrayContaining([expect.objectContaining({ hitCount: 3, kind: "hit_count" })])
     )
-    expect(baseline.rotation.dpr).toBeCloseTo(baseline.result.expectedDamage * 3)
+    expect(baseline.rotation.dpr).toBeCloseTo(baseline.result.expectedDamage)
     expect(buffed.rotation.dpr).toBeGreaterThan(baseline.rotation.dpr)
   })
 
@@ -1281,7 +1308,9 @@ describe("declared direct scenario actions", () => {
 
     expect(fullConsumption.parts).toEqual([{ coefficient: 0.149184, id: "mademoiselle-crabaletta" }])
     expect(fullConsumption.stats.actionParameters).toEqual({ "hp-consumption-participant-count": 4 })
-    expect(fullConsumption.result.trace[0]?.formula).toMatchObject({ kind: "scaling", stat: "hp" })
+    expect(fullConsumption.rotation.events[0]?.trace.find(step => step.kind === "scaling"))
+      .toMatchObject({ stat: "hp", coefficient: expect.closeTo(0.149184 * 1.4) })
+    expect(fullConsumption.result.expectedDamage).toBeCloseTo(fullConsumption.rotation.dpr)
     expect(fullConsumption.rotation.dpr).toBeCloseTo(noConsumption.rotation.dpr * 1.4)
   })
 
@@ -1304,22 +1333,8 @@ describe("declared direct scenario actions", () => {
       gameData
     })
     const fullStacks = evaluateDeclaredDirectScenarioAction({ action, build, buffs: [], enemy, gameData })
-    const fullStacksWithoutA4 = evaluateDeclaredDirectScenarioAction({
-      action: { ...action, intrinsicEffects: [] },
-      build,
-      buffs: [],
-      enemy,
-      gameData
-    })
     const preA4FullStacks = evaluateDeclaredDirectScenarioAction({
       action,
-      build: { ...build, ascension: 3 },
-      buffs: [],
-      enemy,
-      gameData
-    })
-    const preA4FullStacksWithoutA4 = evaluateDeclaredDirectScenarioAction({
-      action: { ...action, intrinsicEffects: [] },
       build: { ...build, ascension: 3 },
       buffs: [],
       enemy,
@@ -1328,12 +1343,16 @@ describe("declared direct scenario actions", () => {
 
     expect(fullStacks.parts).toEqual([{ coefficient: 0.14467, id: "equitable-judgment-tick" }])
     expect(fullStacks.stats.actionParameters).toEqual({ "past-draconic-glories-stack-count": 3 })
-    expect(fullStacks.result.trace[0]?.formula).toMatchObject({ kind: "scaling", stat: "hp" })
+    expect(fullStacks.rotation.events[0]?.trace.find(step => step.kind === "scaling"))
+      .toMatchObject({ stat: "hp", coefficient: expect.closeTo(0.14467 * 1.6) })
+    expect(fullStacks.result.expectedDamage).toBeCloseTo(fullStacks.rotation.dpr)
     expect(fullStacks.rotation.dpr).toBeCloseTo(noStacks.rotation.dpr * 1.6)
-    expect(fullStacks.stats.damageBonus).toBeCloseTo(fullStacksWithoutA4.stats.damageBonus + 0.3)
-    expect(fullStacks.rotation.dpr).toBeCloseTo(fullStacksWithoutA4.rotation.dpr * 1.3)
-    expect(preA4FullStacks.stats.damageBonus).toBeCloseTo(preA4FullStacksWithoutA4.stats.damageBonus)
-    expect(preA4FullStacks.rotation.dpr).toBeCloseTo(preA4FullStacksWithoutA4.rotation.dpr)
+    // A4 now belongs to the shared character effect, not an action-local intrinsic bonus.
+    const a4Id = "neuvillette.passive.discipline_of_the_supreme_arbitration.hydro_damage_bonus"
+    expect(fullStacks.appliedEffects.find(effect => effect.id === a4Id)?.value).toBe(0.3)
+    expect(fullStacks.stats.damageBonus).toBeCloseTo(0.3)
+    expect(preA4FullStacks.appliedEffects.some(effect => effect.id === a4Id)).toBe(false)
+    expect(preA4FullStacks.stats.damageBonus).toBeCloseTo(0)
   })
 
   it("resolves Ganyu's C0 level-two Frostflake Arrow as separate arrow and bloom events without reaction", () => {
@@ -1407,7 +1426,9 @@ describe("declared direct scenario actions", () => {
     )
 
     expect(hydro.parts).toEqual([{ coefficient: 0.15624, id: "sharkys-surging-bite" }])
-    expect(hydro.stats.actionParameters).toEqual({ "wave-momentum-stack-count": 3 })
+    // The old C6 count survives input compatibility, but cannot multiply this single-bite metric.
+    expect(hydro.stats.actionParameters).toEqual({ "wave-momentum-stack-count": 3, "c6-c1-sharkys-surging-bite-count": 3 })
+    expect(hydro.rotation.events).toHaveLength(1)
     expect(hydro.rotation.events[0]?.trace.some((entry) => entry.kind === "amplifying_reaction")).toBe(false)
     expect(vaporize.rotation.events[0]?.trace).toEqual(
       expect.arrayContaining([expect.objectContaining({ kind: "amplifying_reaction", reaction: "vaporize_forward" })])
@@ -1605,7 +1626,7 @@ describe("declared direct scenario actions", () => {
     expect(unrelatedC6.stats.critDamage).toBeCloseTo(c0.stats.critDamage)
   })
 
-  it("applies Klee's explicitly pre-existing C2 target defense reduction only after it is selected", () => {
+  it("prepares Klee's C2 enemy debuff automatically while validating legacy explicit selections", () => {
     const action = requireAction("klee.normal.charged_attack.single_hit")
     const c0Build = {
       ...raidenNationalBuiltinBuild,
@@ -1618,18 +1639,14 @@ describe("declared direct scenario actions", () => {
     }
     const c2Build = { ...c0Build, buildId: "test.klee.c2", constellation: 2 }
     const c2EffectId = "klee.constellation.2.sparkling_burst.enemy_defense_reduction"
-    const baseline = evaluateDeclaredDirectScenarioAction({ action, build: c2Build, buffs: [], enemy, gameData })
+    const baseline = evaluateDeclaredDirectScenarioAction({ action, build: { ...c0Build, constellation: 1 }, buffs: [], enemy, gameData })
+    const automatic = evaluateDeclaredDirectScenarioAction({ action, build: c2Build, buffs: [], enemy, gameData })
 
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
-        action,
-        activeEffectIds: [c2EffectId],
-        build: c0Build,
-        buffs: [],
-        enemy,
-        gameData
-      })
-    ).toThrow(`Active effect ${c2EffectId} requires Klee constellation 2`)
+    // The retained ID is now automatic: a legacy selection cannot unlock the lower-rank effect.
+    const locked = evaluateDeclaredDirectScenarioAction({
+      action, activeEffectIds: [c2EffectId], build: c0Build, buffs: [], enemy, gameData
+    })
+    expect(locked.appliedEffects.some(effect => effect.id === c2EffectId)).toBe(false)
 
     const debuffed = evaluateDeclaredDirectScenarioAction({
       action,
@@ -1648,6 +1665,7 @@ describe("declared direct scenario actions", () => {
     )
     expect(defenseTrace).toMatchObject({ defenseReduction: 0.23, kind: "defense" })
     expect(debuffed.result.expectedDamage).toBeGreaterThan(baseline.result.expectedDamage)
+    expect(debuffed.result.expectedDamage).toBeCloseTo(automatic.result.expectedDamage)
   })
 
   it("applies Yae Miko's C6 defense ignore only to the declared level-three Sesshou Sakura bolt", () => {
@@ -2100,10 +2118,10 @@ describe("declared direct scenario actions", () => {
     })
 
     expect(evaluation.parts).toEqual([
-      { coefficient: 3.36, id: "first-hit" },
-      { coefficient: 3.824, id: "second-hit" }
+      { id: "first-hit", terms: [{ coefficient: expect.closeTo(3.36 * 1.5), stat: "attack" }] },
+      { id: "second-hit", terms: [{ coefficient: expect.closeTo(3.824 * 1.5), stat: "attack" }] }
     ])
-    expect(evaluation.stats.talentMultiplier).toBeCloseTo(7.184)
+    expect(evaluation.stats.talentMultiplier).toBeNull()
     expect(evaluation.rotation.events).toHaveLength(2)
     expect(evaluation.rotation.events.every((event) => event.ownerId === xingqiuNationalBuiltinBuild.buildId)).toBe(true)
     expect(evaluation.rotation.dpr).toBeCloseTo(evaluation.result.expectedDamage)
@@ -2128,13 +2146,9 @@ describe("declared direct scenario actions", () => {
     })
 
     expect(baseline.parts).toEqual([
-      { coefficient: 3.36, id: "first-hit" },
-      { coefficient: 3.824, id: "second-hit" }
+      { id: "first-hit", terms: [{ coefficient: expect.closeTo(3.36 * 1.5), stat: "attack" }] },
+      { id: "second-hit", terms: [{ coefficient: expect.closeTo(3.824 * 1.5), stat: "attack" }] }
     ])
-    expect(baseline.result.trace.find((entry) => entry.stage === "amplifying_reaction")?.formula).toMatchObject({
-      baseMultiplier: 2,
-      reaction: "vaporize_forward"
-    })
     expect(baseline.rotation.events).toHaveLength(2)
     expect(baseline.rotation.events.map((event) => event.trace.find((entry) => entry.kind === "amplifying_reaction"))).toEqual(
       expect.arrayContaining([

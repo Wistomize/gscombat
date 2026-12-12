@@ -1,10 +1,12 @@
 import { raidenNationalBuiltinBuild, raidenNationalBuiltinScenario } from "@gscombat/content"
 import type { CharacterBuild } from "@gscombat/contracts"
+import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 import { afterAll, describe, expect, it } from "vitest"
 
 import { buildApp } from "../../src/app.js"
 
 const app = buildApp()
+const gameData = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
 
 interface TeamEffectEvaluation {
   readonly appliedEffects: readonly {
@@ -55,6 +57,7 @@ async function evaluateSkirkWithTeammates(teammates: readonly CharacterBuild[]):
 
 afterAll(async () => {
   await app.close()
+  gameData.close()
 })
 
 describe("Escoffier damage metric and team effects API integration", () => {
@@ -89,7 +92,13 @@ describe("Escoffier damage metric and team effects API integration", () => {
 
       expect(response.statusCode, response.body).toBe(200)
       const { analysis, evaluation } = response.json()
-      expect(evaluation.stats.talentMultiplier).toBeCloseTo(constellation >= 3 ? 2.55 : 2.16)
+      // Pure Hydro/Cryo with Skirk adds E+1 on top of Escoffier's own cumulative C3.
+      expect(evaluation.stats.talentMultiplier).toBeCloseTo(
+        gameData.getCharacterSkillParameter("Escoffier", "skill", 1, constellation >= 3 ? 14 : 11)!
+      )
+      expect(evaluation.appliedEffects).toContainEqual(expect.objectContaining({
+        id: "skirk.passive.mutual_weapons_mentorship.skill_level", sourceId: skirk.buildId, target: "talentLevel", value: 1
+      }))
       expect(evaluation.stats.resistanceReduction).toBeCloseTo(0.55)
       expect(evaluation.rotation.events).toHaveLength(1)
       expect(evaluation.rotation.events[0].expectedDamage).toBeGreaterThan(0)

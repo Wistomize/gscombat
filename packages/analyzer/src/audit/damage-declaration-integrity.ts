@@ -29,6 +29,14 @@ export function validateReactionDeclarations(
   action: CombatActionMetadata,
   issues: CombatRegistryIntegrityIssue[]
 ): void {
+  if (action.plungeImpactDamagePartIds !== undefined) {
+    const ids = action.plungeImpactDamagePartIds
+    if (action.attackKind !== "plunge" || new Set(ids).size !== ids.length ||
+      ids.some((id) => !action.damageParts?.some((part) => part.id === id))) {
+      issues.push({ actionId: action.id, characterId, code: "invalid-plunge-impact-part",
+        message: `Action ${action.id} must link unique ground-impact IDs to its own plunge damage parts` })
+    }
+  }
   const expectedKind = action.evaluator === "declared_direct" ? "direct"
     : action.evaluator === "declared_special_reaction" ? "special_reaction"
     : action.evaluator === "declared_transformative" ? "transformative" : undefined
@@ -168,7 +176,9 @@ export function validateDeclaredDirectDamageParts(
         const hasInvalidFixedCoefficient =
           term.fixedCoefficient !== undefined &&
           (!Number.isFinite(term.fixedCoefficient) || term.fixedCoefficient < 0)
-        if (hasInvalidAscension || hasInvalidConstellation || hasInvalidFixedCoefficient) {
+        const hasInvalidStatMultiplier = term.coefficientMultiplierStat !== undefined &&
+          term.coefficientMultiplierStat !== "healingBonus"
+        if (hasInvalidAscension || hasInvalidConstellation || hasInvalidFixedCoefficient || hasInvalidStatMultiplier) {
           issues.push({
             actionId: action.id,
             characterId,
@@ -332,6 +342,7 @@ function hasMatchingReviewedTermSources(
   for (const declaredTerm of declaredTerms) {
     const termIndex = remainingTerms.findIndex(
       (reviewedTerm) =>
+        reviewedTerm.coefficientMultiplierStat === declaredTerm.coefficientMultiplierStat &&
         reviewedTerm.coefficientMultiplierParameterId === declaredTerm.coefficientMultiplierParameterId &&
         reviewedTerm.coefficientMultiplierScenarioParameterId === declaredTerm.coefficientMultiplierScenarioParameterId &&
         reviewedTerm.coefficientParameterId === declaredTerm.coefficientParameterId &&
@@ -355,6 +366,7 @@ function hasMatchingReviewedTermSource(
 ): boolean {
   if (declaredTerm.fixedCoefficient !== undefined) {
     return (
+      reviewedTerm.coefficientMultiplierStat === declaredTerm.coefficientMultiplierStat &&
       reviewedTerm.fixedCoefficient === declaredTerm.fixedCoefficient &&
       reviewedTerm.coefficientMultiplierParameterId === declaredTerm.coefficientMultiplierParameterId &&
       reviewedTerm.coefficientMultiplierScenarioParameterId === declaredTerm.coefficientMultiplierScenarioParameterId &&
@@ -377,6 +389,7 @@ function hasMatchingReviewedTermSource(
     return false
   }
   return (
+    declaredTerm.coefficientMultiplierStat === reviewedTerm.coefficientMultiplierStat &&
     multiplierParameterId === reviewedTerm.coefficientMultiplierParameterId &&
     declaredTerm.coefficientMultiplierScenarioParameterId === reviewedTerm.coefficientMultiplierScenarioParameterId &&
     declaredTerm.minimumSourceAscension === reviewedTerm.minimumSourceAscension &&
@@ -417,6 +430,7 @@ function hasMatchingScalingTermPairs(
 }
 
 function getScalingTermPairKey(term: {
+  readonly coefficientMultiplierStat?: string
   readonly coefficientMultiplierParameterId?: string
   readonly coefficientMultiplierScenarioParameterId?: string
   readonly coefficientParameterId?: string
@@ -426,6 +440,7 @@ function getScalingTermPairKey(term: {
   readonly stat: string
 }): string {
   return JSON.stringify([
+    term.coefficientMultiplierStat ?? null,
     term.coefficientParameterId ?? null,
     term.fixedCoefficient ?? null,
     term.coefficientMultiplierParameterId ?? null,

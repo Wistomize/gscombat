@@ -2,8 +2,10 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { arlecchinoDefinition } from "./definition.js"
+import { arlecchinoBloodfireActionId, arlecchinoConstellations, arlecchinoConstellationProjection } from "./constellations.js"
 
 export const arlecchinoCombatCoverage: CharacterCombatCoverage = {
+  constellations: arlecchinoConstellations,
   healingReception: "own_kit_only",
   capabilities: [
     { id: "arlecchino.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
@@ -116,15 +118,6 @@ export const arlecchinoCombatCoverage: CharacterCombatCoverage = {
       element: arlecchinoDefinition.element,
       evaluator: "declared_direct",
       id: "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.hydro_aura_vaporize",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "the-balemoon-alone-shall-know-pyro-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 唯有厄月知晓",
-          snapshotChecks: [{ expectedCoefficient: 0.4, talentLevel: 1 }],
-          target: "damageBonus"
-        }
-      ],
       kind: "damage",
       parameterReferences: [
         {
@@ -140,22 +133,15 @@ export const arlecchinoCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 11,
           source: "talent",
           talentSlot: "normal"
-        },
-        {
-          groupId: "passive3",
-          id: "the-balemoon-alone-shall-know-pyro-damage-bonus",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scenarioParameters: [
         {
           defaultValue: 100,
           id: "bond-of-life-percent",
-          label: "命中前生命之契（生命值上限百分比）",
+          label: "命中前生命之契（至少30%，生命值上限百分比）",
           maximumValue: 200,
-          minimumValue: 0
+          minimumValue: 30
         }
       ],
       status: "verified",
@@ -193,15 +179,6 @@ export const arlecchinoCombatCoverage: CharacterCombatCoverage = {
       element: arlecchinoDefinition.element,
       evaluator: "declared_direct",
       id: "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.cryo_aura_melt",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "the-balemoon-alone-shall-know-pyro-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 唯有厄月知晓",
-          snapshotChecks: [{ expectedCoefficient: 0.4, talentLevel: 1 }],
-          target: "damageBonus"
-        }
-      ],
       kind: "damage",
       parameterReferences: [
         {
@@ -217,81 +194,39 @@ export const arlecchinoCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 11,
           source: "talent",
           talentSlot: "normal"
-        },
-        {
-          groupId: "passive3",
-          id: "the-balemoon-alone-shall-know-pyro-damage-bonus",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scenarioParameters: [
         {
           defaultValue: 100,
           id: "bond-of-life-percent",
-          label: "命中前生命之契（生命值上限百分比）",
+          label: "命中前生命之契（至少30%，生命值上限百分比）",
           maximumValue: 200,
-          minimumValue: 0
+          minimumValue: 30
         }
       ],
       status: "verified",
       talentSlot: "normal"
+    },
+    {
+      characterId: "Arlecchino", damageKind: "direct", element: "pyro", evaluator: "declared_direct",
+      fieldPresence: "on_field", id: arlecchinoBloodfireActionId, kind: "damage", talentSlot: "passive",
+      status: "verified",
+      damageParts: [{ id: "balemoon-bloodfire", scalingTerms: [{ fixedCoefficient: 9, stat: "attack" }] }],
+      parameterReferences: [{ groupId: "constellation2", id: "balemoon-bloodfire-attack-ratio", path: [0], source: "raw" }],
+      timeline: { duration: 1, damageEvents: [{ at: 0, id: "balemoon-bloodfire", damagePartId: "balemoon-bloodfire",
+        minimumSourceAscension: 1, minimumSourceConstellation: 2, snapshot: "hit" }] }
     }
   ],
   actionEffects: [
+    ...arlecchinoConstellationProjection.actionEffects,
     {
-      activation: "automatic",
-      id: "arlecchino.constellation.1.all_reprisals_and_arrears_are_mine_to_bear.masque.bond_bonus",
-      label: "「所有的仇与债皆由我偿…」· C1 赤死之宴生命之契倍率提高100%",
-      source: { characterId: "Arlecchino", kind: "character", minimumSourceConstellation: 1 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: [
-          "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.hydro_aura_vaporize",
-          "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.cryo_aura_melt"
-        ]
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 1 },
-        coefficientMultiplierScenarioParameterId: "bond-of-life-percent",
-        coefficientMultiplierScenarioParameterScale: 0.01,
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "attack"
-      }
-    },
-    {
-      activation: "automatic",
-      id: "arlecchino.constellation.6.from_henceforth_we_shall_delight_in_new_life.burst.bond_base_damage",
-      label: "「自此以后，我们将共飨新生。」· C6 狂宴之邀追加生命之契700%攻击力倍率",
-      source: { characterId: "Arlecchino", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: { actionIds: ["arlecchino.burst.balemoon_rising.aoe"] },
-      value: {
-        coefficient: { kind: "fixed", value: 7 },
-        coefficientMultiplierScenarioParameterId: "bond-of-life-percent",
-        coefficientMultiplierScenarioParameterScale: 0.01,
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "attack"
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "arlecchino.constellation.6.from_henceforth_we_shall_delight_in_new_life.after_skill.normal_burst.crit_rate",
-      label: "「自此以后，我们将共飨新生。」· C6 施放万相化灰后普通攻击与元素爆发暴击率提升10%",
-      source: { characterId: "Arlecchino", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: { recipientSourceRelation: "source", talentSlots: ["normal", "burst"] },
-      value: { kind: "fixed", value: 0.1 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "arlecchino.constellation.6.from_henceforth_we_shall_delight_in_new_life.after_skill.normal_burst.crit_damage",
-      label: "「自此以后，我们将共飨新生。」· C6 施放万相化灰后普通攻击与元素爆发暴击伤害提升70%",
-      source: { characterId: "Arlecchino", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { recipientSourceRelation: "source", talentSlots: ["normal", "burst"] },
-      value: { kind: "fixed", value: 0.7 }
+      activation: "automatic", id: "arlecchino.passive.the_balemoon_alone_may_know.pyro_damage_bonus",
+      label: "唯厄月可知晓 · 战斗中本人40%火元素伤害加成",
+      source: { characterId: "Arlecchino", kind: "character" }, target: "damageBonus",
+      targetFilter: { recipientSourceRelation: "source", elements: ["pyro"] },
+      value: { kind: "talent_parameter", parameter: { groupId: "passive3",
+        id: "the-balemoon-alone-shall-know-pyro-damage-bonus", parameterIndex: 0, source: "talent", talentSlot: "passive" } }
     }
   ],
   characterId: "Arlecchino",
@@ -301,7 +236,7 @@ export const arlecchinoCombatCoverage: CharacterCombatCoverage = {
       characterId: "Arlecchino",
       id: "arlecchino.burst.balemoon_rising.aoe",
       kind: "damage",
-      label: "狂宴之邀 / 范围伤害（C6 按当前生命之契自动追加倍率）",
+      label: "厄月将升 / 单次范围伤害（C6 按当前生命之契追加倍率）",
       sourceActionId: "arlecchino.burst.balemoon_rising.aoe",
       status: "verified",
       target: "enemy"
@@ -311,7 +246,7 @@ export const arlecchinoCombatCoverage: CharacterCombatCoverage = {
       characterId: "Arlecchino",
       id: "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.hydro_aura_vaporize",
       kind: "damage",
-      label: "赤月之形 / 第一段普攻（生命之契100%）·水底蒸发",
+      label: "红死之宴 / 强化第一段普攻·水底蒸发",
       sourceActionId: "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.hydro_aura_vaporize",
       status: "verified",
       target: "enemy"
@@ -321,18 +256,20 @@ export const arlecchinoCombatCoverage: CharacterCombatCoverage = {
       characterId: "Arlecchino",
       id: "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.cryo_aura_melt",
       kind: "damage",
-      label: "赤月之形 / 第一段普攻（生命之契100%）·冰底融化",
+      label: "红死之宴 / 强化第一段普攻·冰底融化",
       sourceActionId: "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.cryo_aura_melt",
       status: "verified",
       target: "enemy"
+    },
+    {
+      actionId: arlecchinoBloodfireActionId, characterId: "Arlecchino", id: arlecchinoBloodfireActionId,
+      kind: "damage", label: "厄月血火 / 回收血偿勒令·结单次伤害（无反应）",
+      minimumSourceConstellation: 2, sourceActionId: arlecchinoBloodfireActionId, status: "verified", target: "enemy"
     }
   ],
   detail:
-    "One Balemoon Rising AoE hit and one All Is Ash Spike remain verified baseline Pyro actions. The selected core hit is one first normal-attack hit while Masque of the Red Death is active: Attack × (auto[0] + (auto[11] + C1 100%) × pre-hit Bond of Life ratio). The scenario defaults to 100%, while typed equipment effects such as Crimson Moon's Semblance may raise the bounded action-state value. The innate 40% Pyro bonus is included. At C6, the maximum-reachable post-Skill snapshot automatically adds 10% Crit Rate and 70% Crit DMG to Normal Attack and Burst, while Balemoon Rising receives Attack × Bond-of-Life ratio × 700% in the same base-damage stage. Hydro-aura Vaporize and Cryo-aura Melt are mutually exclusive alternatives for the selected normal hit. Bond consumption, charged and plunging attacks, timing, and rotation behavior remain excluded.",
+    "Masque's first normal hit uses ATK × (auto[0] + (auto[11] + C1 1.0) × pre-hit Bond ratio), with an approved 30–200% input and 100% default; Q retains 0–200%. Existing equipment may raise the bounded action parameter. One source-owned innate 40% Pyro bonus applies to all own Pyro damage, without duplicating the former normal intrinsic. C6 retains its prepared post-E normal/burst hit crit and Q's 7 × ATK × Bond same-hit addition. C2 Bloodfire is one separately selectable, on-field, ascension-one-gated 900% ATK passive Pyro hit with recovery/cooldown ready; it is not skill/burst damage and never inherits C6 normal/burst crit. No healing amount, Bond consumption history, hit-frequency cooldown reductions or full rotation is inferred. Stable existing action IDs remain unchanged.",
   label: arlecchinoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "normal", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: arlecchinoConstellationProjection.talentLevelConstellationBonuses
 }

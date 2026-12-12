@@ -5,7 +5,7 @@ export const lohenDefinition: CharacterDefinition = {
     characterId: "Lohen",
     label: "洛恩",
     primaryActionLabels: {
-      "lohen.skill.bone_chilling_heart.single_hit": "镂骨彻心 / 单次命中（争胜100、无反应）"
+      "lohen.skill.bone_chilling_heart.single_hit": "镂骨彻心 / 四段合计（无反应）"
     },
     weaponType: "polearm"
   },

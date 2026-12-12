@@ -1,7 +1,7 @@
 import { getCombatActionEffectDefinition } from "@gscombat/content"
 import { AnalysisInputError } from "../core/errors.js"
 import type { ScalingStat } from "@gscombat/calculator"
-import { getBuildFieldPresence } from "../core/field-presence.js"
+import { canReceiveOnFieldStatEffect, getBuildFieldPresence, meetsHpThreshold } from "../core/field-presence.js"
 import { resolveCombatEffectLifecycle } from "../scenario/effect-lifecycle.js"
 import { isWeaponChoiceSelected, resolveAutomaticWeaponVariant, resolveWeaponAuraVariant } from "./weapon-state.js"
 import {
@@ -19,7 +19,9 @@ import type { CharacterBuild } from "@gscombat/contracts"
 import { countArtifactSet, getArtifactSetCounts } from "../core/artifact-stats.js"
 import {
   resolveBuildElement,
+  resolvePrimaryDifferentElementTeammateCount,
   resolvePrimaryDifferentElementOrRegionPartyCount,
+  resolvePrimarySameElementTeammateCount,
   resolveTeamRegionCount
 } from "../core/build-variant.js"
 
@@ -53,6 +55,12 @@ interface EligibleActionEffect {
 interface EligibleStatActionEffect {
   readonly effect: CombatActionStatEffect
   readonly source: CharacterBuild
+}
+
+function rejectObservedEffect(effect: CombatActionEffect, input: ResolveCombatActionEffectCandidatesInput,
+  reason: string, status: "condition_unmet" | "metric_irrelevant" = "condition_unmet"): [] {
+  input.constellationObserver?.effect(effect.id, input.primary.buildId, status, reason)
+  return []
 }
 
 function listPartyEffects(input: {
@@ -112,8 +120,8 @@ function createAdditionalDamageEventAction(
 /**
  * Resolves automatic equipment effects and optional fixed maximum-reachable stats owned by a metric source itself.
  *
- * This intentionally excludes selected active snapshots, party-owned artifact effects, source-stat-dependent character
- * effects, and effects that read team burst costs. Character stats are opt-in because declared damage scenarios already
+ * Party-owned effects and conversions requiring another source snapshot remain excluded. Standalone support may pass
+ * selected own-character stat snapshots. Character stats are opt-in because declared damage scenarios already
  * apply them through the main current-action effect pipeline. Enemy-count conditions require explicit source context.
  */
 export function resolveSelfAutomaticEquipmentEffects(
@@ -124,13 +132,17 @@ export function resolveSelfAutomaticEquipmentEffects(
       (isSelfAutomaticEquipmentEffect(effect) &&
         !(input.excludePreparedWeaponChoiceStats && isSelfPreparedWeaponChoiceStatEffect(effect))) ||
       (input.includeMaximumReachableCharacterStatEffects === true &&
-        isSelfMaximumReachableCharacterStatEffect(effect, input.primary))
+        isSelfMaximumReachableCharacterStatEffect(effect, input.primary, input.activeEffectIds?.includes(effect.id),
+          input.constellationObserver))
   )
   const candidateInput: ResolveCombatActionEffectCandidatesInput = {
     action: input.action,
+    ...(input.constellationObserver ? { constellationObserver: input.constellationObserver } : {}),
+    ...(input.resolvedActionParameters ? { resolvedActionParameters: input.resolvedActionParameters } : {}),
     targetFrozen: input.fieldContext?.targetFrozen ?? false,
     ...(input.fieldContext === undefined ? {} : { fieldContext: input.fieldContext }),
-    activeEffectIds: [],
+    activeEffectIds: input.activeEffectIds ?? [],
+    ...(input.activeEffectSourceBuildIds ? { activeEffectSourceBuildIds: input.activeEffectSourceBuildIds } : {}),
     baseEnergyRecharge: input.baseEnergyRecharge,
     ...(input.gameData === undefined ? {} : { gameData: input.gameData }),
     ...(input.enemyCount === undefined ? {} : { enemyCount: input.enemyCount }),
@@ -145,23 +157,32 @@ export function resolveSelfAutomaticEquipmentEffects(
     primary: input.primary,
     teammates: input.teammates ?? []
   }
-  const activeEffectIds = selectSelfMaximumReachableCharacterEffectIds(candidates, candidateInput)
-  return resolveCombatActionEffectsForCandidates({ ...candidateInput, activeEffectIds }, candidates)
+  const activeEffectIds = [...new Set([...selectSelfMaximumReachableCharacterEffectIds(candidates, candidateInput),
+    ...(input.activeEffectIds ?? []).filter((id) => candidates.some((effect) => effect.id === id))])]
+  const activeEffectSourceBuildIds = Object.fromEntries(Object.entries(input.activeEffectSourceBuildIds ?? {})
+    .filter(([id]) => activeEffectIds.includes(id)))
+  return resolveCombatActionEffectsForCandidates({ ...candidateInput, activeEffectIds, activeEffectSourceBuildIds }, candidates)
 }
 
-/** Resolves only a source character's maximum-reachable maximum-HP state for final-HP conversions. */
-export function resolveSelfMaximumReachableCharacterHpEffects(
+/** Resolves non-recursive character HP, including selected self states and qualified party contributions. */
+export function resolveSourceCharacterHpEffects(
   input: ResolveSelfAutomaticEquipmentEffectsInput
 ): ResolvedCombatActionEffects {
   const candidates = listPartyEffects(input).filter(
     (effect) =>
-      isSelfMaximumReachableCharacterStatEffect(effect, input.primary) &&
-      (effect.target === "hpFlat" || effect.target === "hpPercent")
+      (effect.target === "hpFlat" || effect.target === "hpPercent") && effect.source.kind === "character" &&
+      (isSelfMaximumReachableCharacterStatEffect(effect, input.primary, input.activeEffectIds?.includes(effect.id),
+        input.constellationObserver) ||
+        (effect.source.characterId !== input.primary.characterId &&
+          ["fixed", "refinement_table", "talent_parameter"].includes(effect.value.kind)))
   )
   const candidateInput: ResolveCombatActionEffectCandidatesInput = {
+    constellationObserver: input.constellationObserver,
     action: input.action,
+    ...(input.resolvedActionParameters ? { resolvedActionParameters: input.resolvedActionParameters } : {}),
     ...(input.fieldContext === undefined ? {} : { fieldContext: input.fieldContext }),
-    activeEffectIds: [],
+    activeEffectIds: input.activeEffectIds ?? [],
+    ...(input.activeEffectSourceBuildIds ? { activeEffectSourceBuildIds: input.activeEffectSourceBuildIds } : {}),
     baseEnergyRecharge: input.baseEnergyRecharge,
     ...(input.gameData === undefined ? {} : { gameData: input.gameData }),
     ...(input.enemyCount === undefined ? {} : { enemyCount: input.enemyCount }),
@@ -176,8 +197,13 @@ export function resolveSelfMaximumReachableCharacterHpEffects(
     primary: input.primary,
     teammates: input.teammates ?? []
   }
-  const activeEffectIds = selectSelfMaximumReachableCharacterEffectIds(candidates, candidateInput)
-  return resolveCombatActionEffectsForCandidates({ ...candidateInput, activeEffectIds }, candidates)
+  const selfCandidates = candidates.filter(effect => effect.source.kind === "character" &&
+    effect.source.characterId === input.primary.characterId)
+  const activeEffectIds = [...new Set([...selectSelfMaximumReachableCharacterEffectIds(selfCandidates, candidateInput),
+    ...(input.activeEffectIds ?? []).filter(id => candidates.some(effect => effect.id === id))])]
+  const activeEffectSourceBuildIds = Object.fromEntries(Object.entries(input.activeEffectSourceBuildIds ?? {})
+    .filter(([id]) => activeEffectIds.includes(id)))
+  return resolveCombatActionEffectsForCandidates({ ...candidateInput, activeEffectIds, activeEffectSourceBuildIds }, candidates)
 }
 
 /**
@@ -198,30 +224,35 @@ export function resolveSelfMaximumReachableEquipmentStatEffects(
   return resolveCombatActionEffectsForCandidates(input, candidates)
 }
 
-/** Resolves explicitly selected defense snapshots while assembling a source build's final defense snapshot. */
+/** Resolves character DEF and selected snapshots; automatic self equipment is assembled separately. */
 export function resolveCombatActionDefenseEffects(
   input: ResolveCombatActionEffectsInput
 ): ResolvedCombatActionEffects {
   const candidates = listPartyEffects(input).filter(
     (effect) =>
-      !isSelfPreparedWeaponChoiceStatEffect(effect) &&
-      (effect.activation !== "automatic" || isAutomaticPartyEquipmentStatEffect(effect)) &&
-      (effect.target === "defenseFlat" || effect.target === "defensePercent")
+      !isSelfMaximumReachableEquipmentStatEffect(effect) &&
+      (effect.activation !== "automatic" || effect.source.kind === "character" ||
+        isAutomaticPartyEquipmentStatEffect(effect)) &&
+      (effect.target === "defenseFlat" || effect.target === "defensePercent") &&
+      (effect.source.kind !== "character" ||
+        ["fixed", "refinement_table", "talent_parameter", "source_base_attack", "final_hp"].includes(effect.value.kind))
   )
   return resolveCombatActionEffectsForCandidates(input, candidates)
 }
 
-/** Resolves explicitly selected attack snapshots while assembling a source build's final attack snapshot. */
+/** Resolves selected and non-recursive automatic character ATK before final-stat conversions. */
 export function resolveCombatActionAttackEffects(
   input: ResolveCombatActionEffectsInput
 ): ResolvedCombatActionEffects {
   const candidates = listPartyEffects(input).filter(
     (effect) =>
-      !isSelfPreparedWeaponChoiceStatEffect(effect) &&
+      (effect.target === "attackPercent" || effect.target === "baseAttackFlat" || effect.target === "flatAttack") &&
+      effect.statResolutionStage !== "post_source_attack_share" &&
+      (effect.source.kind !== "character" ||
+        ["fixed", "refinement_table", "talent_parameter", "source_base_attack", "final_hp"].includes(effect.value.kind)) &&
+      !isSelfMaximumReachableEquipmentStatEffect(effect) &&
       (effect.activation !== "automatic" || isAutomaticPartyEquipmentStatEffect(effect) ||
-        (input.activeEffectIds.includes(effect.id) && effect.source.kind === "character" &&
-          effect.targetFilter?.recipientSourceRelation === "source")) &&
-      (effect.target === "attackPercent" || effect.target === "baseAttackFlat" || effect.target === "flatAttack")
+        effect.source.kind === "character")
   )
   return resolveCombatActionEffectsForCandidates(input, candidates)
 }
@@ -255,7 +286,7 @@ export function resolveCombatActionCharacterElementalMasteryEffects(
       effect.source.kind === "character" &&
       ((effect.target === "elementalMastery" &&
         effect.value.kind !== "final_elemental_mastery" &&
-        effect.value.kind !== "source_final_defense") ||
+        (effect.value.kind !== "source_final_defense" || input.sourceFinalDefenseByBuildId !== undefined)) ||
         effect.target === "sourceFinalHpToElementalMastery")
   )
   return resolveCombatActionEffectsForCandidates(input, candidates)
@@ -295,6 +326,30 @@ export type {
   SourceStatSnapshotSelectionInput
 } from "./source-selection.js"
 
+/** Evaluates preparation and recipient eligibility only. The caller owns the declared damage/metric scope. */
+export function selectEligibleActionEffects(
+  input: ResolveCombatActionEffectCandidatesInput,
+  candidates: readonly CombatActionEffect[]
+): readonly EligibleActionEffect[] {
+  const eligibleCandidates = candidates.flatMap(effect => resolveEligibleActionEffect(effect, input))
+  const priorities = new Map<string, { score: number; variant: string }>()
+  for (const { effect, source } of eligibleCandidates) {
+    const exclusive = effect.exclusivity
+    if (exclusive?.automaticPriority === undefined || effect.activation !== "automatic") continue
+    const score = exclusive.automaticPriority === "refinement" ? source.weapon.refinement : exclusive.automaticPriority
+    const current = priorities.get(exclusive.group)
+    if (!current || score > current.score || (score === current.score && exclusive.variant < current.variant)) {
+      priorities.set(exclusive.group, { score, variant: exclusive.variant })
+    }
+  }
+  return eligibleCandidates.filter(({ effect }) => {
+    const selected = effect.exclusivity?.automaticPriority === undefined || effect.activation !== "automatic" ||
+      effect.exclusivity.variant === priorities.get(effect.exclusivity.group)?.variant
+    if (!selected) rejectObservedEffect(effect, input, "本档已被同组自动互斥效果替代，不重复叠加。")
+    return selected
+  })
+}
+
 /** Resolves an explicitly supplied effect registry for isolated coverage and integration verification. */
 export function resolveCombatActionEffectsForCandidates(
   input: ResolveCombatActionEffectCandidatesInput,
@@ -306,15 +361,26 @@ export function resolveCombatActionEffectsForCandidates(
   // Explicit candidate declarations can override maintained IDs in isolated integration callers.
   const definitions = new Map(candidates.map((effect) => [effect.id, effect]))
   const qualifiedParents: CombatActionEffect[] = []
-  const hasQualifiedDependencies = (effect: CombatActionEffect, visiting = new Set<string>()): boolean => {
+  const hasQualifiedDependencies = (
+    effect: CombatActionEffect,
+    context = input,
+    visiting = new Set<string>()
+  ): boolean => {
     if (visiting.has(effect.id)) return false
     const next = new Set(visiting).add(effect.id)
     return effect.requiredActiveEffectIds?.every((id) => {
-      if (!input.activeEffectIds.includes(id)) return false
+      if (!context.activeEffectIds.includes(id)) return false
       const parent = definitions.get(id) ?? getCombatActionEffectDefinition(id)
       // Legacy field-state IDs have no stat declaration; source eligibility is checked by their dependent effects.
       if (!parent) return true
-      if (!hasQualifiedDependencies(parent, next) || resolveEligibleActionEffect(parent, input).length === 0) return false
+      const sourceSnapshotParent = parent.value.kind === "source_final_attack" &&
+        parent.value.sourceAttackSnapshotEffectIds?.includes(effect.id) === true
+      const parentContext = sourceSnapshotParent ? resolveSourceSnapshotParentRecipient(context) : context
+      if (!parentContext || !hasQualifiedDependencies(parent, parentContext, next)) return false
+      const eligibleParents = resolveEligibleActionEffect(parent, { ...parentContext, constellationObserver: undefined })
+      if (!eligibleParents.some(({ source }) => !sourceSnapshotParent || source.buildId === context.primary.buildId)) {
+        return false
+      }
       qualifiedParents.push(parent)
       return true
     }) ?? true
@@ -341,9 +407,13 @@ export function resolveCombatActionEffectsForCandidates(
       }
       return false
     })
-    .filter((effect) => hasQualifiedDependencies(effect))
-    .filter((effect) =>
-      isCombatActionEffectApplicable(
+    .filter((effect) => {
+      const qualified = hasQualifiedDependencies(effect)
+      if (!qualified) rejectObservedEffect(effect, input, "所需领域、前置效果或其来源资格不满足。")
+      return qualified
+    })
+    .filter((effect) => {
+      const applicable = isCombatActionEffectApplicable(
         effect,
         input.action,
         input.effectiveElements,
@@ -354,20 +424,10 @@ export function resolveCombatActionEffectsForCandidates(
         input.candidateEventId,
         input.candidateDamagePartId
       )
-    )
-    .flatMap((effect) => resolveEligibleActionEffect(effect, input))
-  const priorities = new Map<string, { score: number; variant: string }>()
-  for (const { effect, source } of eligibleCandidates) {
-    const exclusive = effect.exclusivity
-    if (exclusive?.automaticPriority === undefined || effect.activation !== "automatic") continue
-    const score = exclusive.automaticPriority === "refinement" ? source.weapon.refinement : exclusive.automaticPriority
-    const current = priorities.get(exclusive.group)
-    if (!current || score > current.score || (score === current.score && exclusive.variant < current.variant)) {
-      priorities.set(exclusive.group, { score, variant: exclusive.variant })
-    }
-  }
-  const eligibleEffects = eligibleCandidates.filter(({ effect }) => effect.exclusivity?.automaticPriority === undefined ||
-    effect.activation !== "automatic" || effect.exclusivity.variant === priorities.get(effect.exclusivity.group)?.variant)
+      if (!applicable) rejectObservedEffect(effect, input, "本次动作、伤害类别、元素或反应不在效果适用范围。", "metric_irrelevant")
+      return applicable
+    })
+  const eligibleEffects = selectEligibleActionEffects(input, eligibleCandidates)
   assertExclusiveActionEffectsAreCompatible([
     ...qualifiedParents.filter((effect) => !effect.weaponChoice),
     ...eligibleEffects.flatMap(({ effect }) => effect.weaponChoice ? [] : [effect])
@@ -389,7 +449,7 @@ export function resolveCombatActionEffectsForCandidates(
     energyRechargeValues.set(effect.id, resolveEffectValue(effect, input, input.baseEnergyRecharge, source))
   }
   const finalEnergyRecharge = input.baseEnergyRecharge + sumValues(energyRechargeValues.values())
-  const appliedEffects = eligibleEffects.map(({ effect, source }) => {
+  const appliedEffects: AppliedCombatActionEffect[] = eligibleEffects.map(({ effect, source }) => {
     const finalHpMaximumValue = resolveFinalHpMaximumValue(effect, source)
     const scalingSnapshot = resolveSpecialReactionBaseDamageScalingSnapshot(effect, input, source)
     return {
@@ -425,6 +485,9 @@ export function resolveCombatActionEffectsForCandidates(
             : energyRechargeValues.get(effect.id) ?? resolveEffectValue(effect, input, finalEnergyRecharge, source)
     }
   })
+  const levelSources = eligibleEffects.flatMap(({ effect, source }) => resolveEffectTalentLevelSources(effect, input, source))
+  const uniqueLevelSources = new Map(levelSources.map((entry) => [`${entry.id}:${entry.sourceId}`, entry]))
+  appliedEffects.push(...uniqueLevelSources.values())
   const finalHpToDamageBonuses = listFinalHpSourcedDamageBonuses(appliedEffects, "finalHpToDamageBonus")
   const finalHpToOwnElementDamageBonuses = listFinalHpSourcedDamageBonuses(
     appliedEffects,
@@ -436,6 +499,15 @@ export function resolveCombatActionEffectsForCandidates(
     attackPercent: sumEffectTarget(appliedEffects, "attackPercent"),
     baseAttackFlat: sumEffectTarget(appliedEffects, "baseAttackFlat"),
     baseDamageFlat: sumEffectTarget(appliedEffects, "baseDamageFlat"),
+    baseDamageFlatHitQuotas: statEffects.flatMap(({ effect, source }) => {
+      if (effect.target !== "baseDamageFlat" || !effect.hitQuota) return []
+      const { count, groupId, nonConsuming } = effect.hitQuota
+      const attackKind = input.action.attackKind ?? (input.action.talentSlot === "normal" ? "normal" : undefined)
+      return [{ count, groupId: groupId ?? effect.id, effectId: effect.id, sourceId: source.buildId,
+        value: appliedEffects.find(entry => entry.id === effect.id && entry.sourceId === source.buildId)!.value,
+        consumes: !(nonConsuming && source.constellation >= nonConsuming.minimumSourceConstellation &&
+          attackKind !== undefined && nonConsuming.attackKinds.includes(attackKind)) }]
+    }),
     flatAttack: sumEffectTarget(appliedEffects, "flatAttack"),
     critDamage: sumEffectTarget(appliedEffects, "critDamage"),
     critRate: sumEffectTarget(appliedEffects, "critRate"),
@@ -458,6 +530,7 @@ export function resolveCombatActionEffectsForCandidates(
     enemyResistanceReduction: sumEffectTarget(appliedEffects, "enemyResistanceReduction"),
     energyRecharge: sumEffectTarget(appliedEffects, "energyRecharge"),
     elementalMastery: sumEffectTarget(appliedEffects, "elementalMastery"),
+    healingBonus: sumEffectTarget(appliedEffects, "healingBonus"),
     finalHpToFlatAttack: sumEffectTarget(appliedEffects, "finalHpToFlatAttack"),
     finalHpToElementalMastery: sumEffectTarget(appliedEffects, "finalHpToElementalMastery"),
     finalElementalMasteryToFlatAttack: sumEffectTarget(appliedEffects, "finalElementalMasteryToFlatAttack"),
@@ -480,7 +553,9 @@ function resolveSpecialReactionBaseDamageScalingSnapshot(
     return value === undefined ? undefined : { scalingStat: "defense", scalingStatValue: value }
   }
   if (effect.value.kind === "source_final_attack") {
-    const value = input.sourceFinalAttackByBuildId?.get(source.buildId)
+    const snapshots = effect.value.sourceAttackSnapshot === "after_share"
+      ? input.sourceAttackAfterShareByBuildId : input.sourceFinalAttackByBuildId
+    const value = snapshots?.get(source.buildId)
     return value === undefined ? undefined : { scalingStat: "attack", scalingStatValue: value }
   }
   if (effect.value.kind === "final_elemental_mastery") {
@@ -555,18 +630,25 @@ function selectSelfMaximumReachableCharacterEffectIds(
   return [...selectedIds]
 }
 
-function isSelfMaximumReachableCharacterStatEffect(effect: CombatActionEffect, source: CharacterBuild): boolean {
+function isSelfMaximumReachableCharacterStatEffect(
+  effect: CombatActionEffect, source: CharacterBuild, selected = false,
+  observer?: ResolveSelfAutomaticEquipmentEffectsInput["constellationObserver"]
+): boolean {
   if (!isCombatActionStatEffect(effect)) return false
   if (
-    (effect.activation !== "maximum_reachable" && effect.activation !== "automatic") ||
     effect.source.kind !== "character" ||
     effect.source.characterId !== source.characterId ||
     (effect.source.travelerElement !== undefined &&
-      (source.variant?.kind !== "traveler" || source.variant.element !== effect.source.travelerElement)) ||
-    effect.targetFilter?.recipientSourceRelation === "not_source" ||
-    !["fixed", "refinement_table", "talent_parameter"].includes(effect.value.kind)
+      (source.variant?.kind !== "traveler" || source.variant.element !== effect.source.travelerElement))
   ) return false
-  return [
+  if (effect.targetFilter?.recipientSourceRelation === "not_source") {
+    observer?.effect(effect.id, source.buildId, "metric_irrelevant",
+      "原来源属性筛选排除了只给其他队友的效果；它不改变本人的来源属性。", effect.target)
+    return false
+  }
+  if (!(["fixed", "refinement_table", "talent_parameter", "team_region_count", "qualified_provider_count_lookup", "action_parameter_lookup"].includes(effect.value.kind) ||
+    (effect.value.kind === "final_hp" && ["finalHpToFlatAttack", "finalHpToElementalMastery"].includes(effect.target)))) return false
+  if (![
     "attackPercent",
     "baseAttackFlat",
     "critDamage",
@@ -576,10 +658,19 @@ function isSelfMaximumReachableCharacterStatEffect(effect: CombatActionEffect, s
     "elementalMastery",
     "energyRecharge",
     "finalHpToFlatAttack",
+    "finalHpToElementalMastery",
     "flatAttack",
+    "healingBonus",
     "hpFlat",
     "hpPercent"
-  ].includes(effect.target)
+  ].includes(effect.target)) return false
+  if (effect.activation !== "maximum_reachable" && effect.activation !== "automatic" && !selected) {
+    // Retain the original source-panel rejection, not a new activation decision or a guessed historical state.
+    observer?.effect(effect.id, source.buildId, "condition_unmet",
+      "原来源属性筛选未启用这项显式状态；不将未准备的属性加成计入本次来源。", effect.target)
+    return false
+  }
+  return true
 }
 
 function isSelfMaximumReachableEquipmentStatEffect(effect: CombatActionEffect): boolean {
@@ -678,11 +769,35 @@ function isCombatActionEffectCompatibleWithAdditionalDamageEvent(
   return (
     !filter ||
     ((!filter.actionIds || event.inheritedActionEffectIds?.includes(effect.id) === true) &&
+      !filter.plungeImpactOnly &&
       !filter.amplifyingReactionKinds &&
       !filter.reactionKinds &&
       (!filter.attackKinds || event.attackKind !== undefined) &&
       (!filter.talentSlots || event.talentSlot !== undefined))
   )
+}
+
+/** Qualifies the parent share for its original recipient, without changing the snapshot owner's field presence. */
+function resolveSourceSnapshotParentRecipient(
+  input: ResolveCombatActionEffectCandidatesInput
+): ResolveCombatActionEffectCandidatesInput | undefined {
+  const ownerId = input.actionOwnerBuildId ?? input.fieldContext?.actionOwnerBuildId
+  if (ownerId === input.primary.buildId) return input
+  const recipient = input.teammates.find((build) => build.buildId === ownerId)
+  if (!recipient) return undefined
+  const teammates = [input.primary, ...input.teammates].filter((build) => build.buildId !== recipient.buildId)
+  // Source-relative identity hints must not follow the source into the parent's recipient context.
+  const { primaryElement: _sourceElement, primaryDifferentElementTeammateCount: _sourceDifferentCount,
+    primarySameElementTeammateCount: _sourceSameCount, ...context } = input
+  const element = input.gameData ? resolveBuildElement(recipient, input.gameData) : null
+  const differentCount = input.gameData
+    ? resolvePrimaryDifferentElementTeammateCount(recipient, teammates, input.gameData) : null
+  const sameCount = input.gameData
+    ? resolvePrimarySameElementTeammateCount(recipient, teammates, input.gameData) : null
+  return { ...context, primary: recipient, teammates,
+    ...(element === null ? {} : { primaryElement: element }),
+    ...(differentCount === null ? {} : { primaryDifferentElementTeammateCount: differentCount }),
+    ...(sameCount === null ? {} : { primarySameElementTeammateCount: sameCount }) }
 }
 
 function resolveEligibleActionEffect(
@@ -691,31 +806,40 @@ function resolveEligibleActionEffect(
 ): readonly EligibleActionEffect[] {
   const fieldContext = input.fieldContext ?? {
     actionOwnerBuildId: input.actionOwnerBuildId ?? input.primary.buildId,
+    ...(input.action.statCaptureFieldPresence ? { actionOwnerStatCaptureFieldPresence: input.action.statCaptureFieldPresence } : {}),
+    ...(input.action.snapshotStats ? { actionOwnerSnapshotStats: input.action.snapshotStats } : {}),
     onFieldBuildId: input.action.fieldPresence === "off_field" ? null : input.actionOwnerBuildId ?? input.primary.buildId
   }
-  if (effect.requiresRecipientOnField && getBuildFieldPresence(fieldContext, input.primary.buildId) !== "on_field") return []
-  if (!hasRequiredActiveEffects(effect, input.activeEffectIds)) return []
+  if (effect.requiresRecipientOnField &&
+    !canReceiveOnFieldStatEffect(fieldContext, input.primary.buildId, effect.recipientSnapshotStat)) {
+    return rejectObservedEffect(effect, input, "受益者不是真实前台，也没有此属性的合法施放快照。")
+  }
+  if (!hasRequiredActiveEffects(effect, input.activeEffectIds)) return rejectObservedEffect(effect, input, "所需前置效果未选择。")
   if (
     effect.deterministicSnapshotActivation !== undefined &&
     !isCombatActionEffectDeterministicallyActive(effect, input.action)
   ) {
-    return []
+    return rejectObservedEffect(effect, input, "本次动作不满足已声明的准备条件。")
   }
-  if (!matchesEffectCondition(effect, input)) return []
+  if (!matchesEffectCondition(effect, input)) return rejectObservedEffect(effect, input, "已声明的队伍或动作条件不满足。")
   if (effect.targetFilter?.recipientNativeElements) {
     const element = input.primaryElement ?? (input.gameData ? resolveBuildElement(input.primary, input.gameData) : undefined)
-    if (!element || element === "physical" || !effect.targetFilter.recipientNativeElements.includes(element)) return []
+    if (!element || element === "physical" || !effect.targetFilter.recipientNativeElements.includes(element)) {
+      return rejectObservedEffect(effect, input, "当前受益角色的元素不在适用范围。", "metric_irrelevant")
+    }
   }
   if (effect.target === "finalHpToOwnElementDamageBonus") {
     const effectiveElements = input.effectiveElements ?? [input.action.element]
     if (input.primaryElement === undefined || !effectiveElements.some((element) => element === input.primaryElement)) {
-      return []
+      return rejectObservedEffect(effect, input, "本次伤害不是角色对应元素。", "metric_irrelevant")
     }
   }
   const isSelectedActiveEffect = input.activeEffectIds.includes(effect.id)
   const hasQualifiedDefault = effect.lifecycle?.kind === "conditional" &&
     effect.lifecycle.preparation === "qualified_or_selected"
-  if (effect.activation !== "automatic" && !isSelectedActiveEffect && !hasQualifiedDefault && !effect.weaponChoice) return []
+  if (effect.activation !== "automatic" && !isSelectedActiveEffect && !hasQualifiedDefault && !effect.weaponChoice) {
+    return rejectObservedEffect(effect, input, "该效果需要选择，本次未开启。")
+  }
   const selectedSourceBuildId = input.activeEffectSourceBuildIds?.[effect.id]
   const effectSource = effect.source
   const selectedTeammateSource = input.teammates.find((build) => build.buildId === selectedSourceBuildId)
@@ -745,9 +869,15 @@ function resolveEligibleActionEffect(
     if (effect.activation !== "automatic" && isSelectedActiveEffect) {
       throw new AnalysisInputError("invalid_effect_selection", `Active effect ${effect.id} requires its source build in the configured team`)
     }
-    return []
+    return rejectObservedEffect(effect, input, "当前队伍没有匹配的效果来源。")
   }
   const qualified = sources.flatMap((source) => {
+    const hp = effect.recipientHpRequirement
+    if (hp && (hp.waivedAtSourceConstellation === undefined || source.constellation < hp.waivedAtSourceConstellation)) {
+      // A reviewed cast snapshot may survive off field. Never lend it the current actor's HP.
+      const fraction = fieldContext.onFieldBuildId === input.primary.buildId ? fieldContext.onFieldCurrentHpFraction : undefined
+      if (!meetsHpThreshold(fraction ?? 1, hp)) return rejectObservedEffect(effect, input, hp.label)
+    }
     if (effect.weaponRecipientChoice) {
       const choice = effect.weaponRecipientChoice
       const recipientId = fieldContext.weaponEffectChoices?.[source.buildId]?.[choice.group] ??
@@ -767,21 +897,28 @@ function resolveEligibleActionEffect(
       ...(input.activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds: input.activeEffectSourceBuildIds })
     })) return []
     const lifecycle = resolveCombatEffectLifecycle({
+      ...(input.constellationObserver?.effectCapabilities
+        ? { observeEquipmentCapabilities: true } : {}),
       targetFrozen: input.targetFrozen ?? false,
       enemyCount: input.enemyCount ?? 1,
       ...(effect.lifecycle === undefined ? {} : { lifecycle: effect.lifecycle }),
       ...(effect.requiresSourceOnField === undefined ? {} : { requiresSourceOnField: effect.requiresSourceOnField }),
       ...(effect.requiresRecipientOnField === undefined ? {} : { requiresRecipientOnField: effect.requiresRecipientOnField }),
+      ...(effect.recipientSnapshotStat === undefined ? {} : { recipientSnapshotStat: effect.recipientSnapshotStat }),
       source, recipient: input.primary, builds: [input.primary, ...input.teammates], fieldContext,
       ...(input.gameData === undefined ? {} : { gameData: input.gameData }),
       activeEffectIds: input.activeEffectIds,
       selected: isSelectedActiveEffect && (selectedSourceBuildId === undefined || selectedSourceBuildId === source.buildId),
       ...(input.activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds: input.activeEffectSourceBuildIds })
     })
-    if (!lifecycle.eligible) return []
+    if (!lifecycle.eligible) return rejectObservedEffect(effect, input, lifecycle.reason)
+    if (lifecycle.equipmentCapabilities?.length) input.constellationObserver?.effectCapabilities?.(
+      effect.id, source.buildId, lifecycle.equipmentCapabilities)
     if (effect.source.kind === "character") {
       const requiredAscension = effect.source.minimumSourceAscension
-      if (requiredAscension !== undefined && source.ascension < requiredAscension) return []
+      if (requiredAscension !== undefined && source.ascension < requiredAscension) {
+        return rejectObservedEffect(effect, input, `来源未达到突破${requiredAscension}。`)
+      }
       const requiredConstellation = effect.source.minimumSourceConstellation
       if (requiredConstellation !== undefined && source.constellation < requiredConstellation) {
         if (effect.activation !== "automatic" && isSelectedActiveEffect) {
@@ -790,15 +927,15 @@ function resolveEligibleActionEffect(
               `but source build has constellation ${source.constellation}`
           )
         }
-        return []
+        return rejectObservedEffect(effect, input, `来源未解锁C${requiredConstellation}。`)
       }
     }
     const recipientSourceRelation = effect.targetFilter?.recipientSourceRelation
     if (recipientSourceRelation === "not_source" && source.buildId === input.primary.buildId) {
-      return []
+      return rejectObservedEffect(effect, input, "效果仅给予其他队友，不给予来源本人。", "metric_irrelevant")
     }
     if (recipientSourceRelation === "source" && source.buildId !== input.primary.buildId) {
-      return []
+      return rejectObservedEffect(effect, input, "效果仅给予来源本人，不给予本次受益角色。", "metric_irrelevant")
     }
     if (
       (effect.target === "finalHpToFlatAttack" ||
@@ -846,6 +983,16 @@ export {
 
 function matchesEffectCondition(effect: CombatActionEffect, input: ResolveCombatActionEffectCandidatesInput): boolean {
   if (!effect.condition) return true
+  if (effect.condition.kind === "on_field_hp_fraction") {
+    const fieldContext = input.fieldContext ?? {
+      actionOwnerBuildId: input.actionOwnerBuildId ?? input.primary.buildId,
+      onFieldBuildId: input.action.kind === "damage" && input.action.fieldPresence !== "off_field"
+        ? input.actionOwnerBuildId ?? input.primary.buildId
+        : null
+    }
+    if (fieldContext.onFieldBuildId !== input.primary.buildId) return false
+    return meetsHpThreshold(fieldContext.onFieldCurrentHpFraction ?? 1, effect.condition)
+  }
   if (effect.condition.kind === "hexerei_secret_rite") {
     return hasHexereiSecretRite([input.primary, ...input.teammates].map((build) => build.characterId))
   }
@@ -1012,6 +1159,7 @@ import {
   listFinalHpSourcedDamageBonuses,
   resolveAdditionalDamageEvent,
   resolveEffectValue,
+  resolveEffectTalentLevelSources,
   resolveExpectedAdditionalDamageEventCoefficient,
   resolveFinalHpMaximumValue,
   resolveMatchedActionAdditiveDamageTerm,

@@ -1,14 +1,18 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { razorConstellations, razorConstellationProjection } from "./constellations.js"
 import { razorDefinition } from "./definition.js"
 
 export const razorCombatCoverage: CharacterCombatCoverage = {
+  constellations: razorConstellations,
   capabilities: [
     { id: "razor.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "razor.kit.self-aura", label: "雷牙期间自身雷附着", kind: "self_aura", elements: ["electro"], recipient: "self", sourceFieldPresence: "on_field", sustained: true },
     declareSkillCastCapability("razor", 5),
-    { ...declareSkillCastCapability("razor", 5, {"cooldownMultiplier":0.8}), id: "razor.kit.passive-skill-cooldown", minimumSourceAscension: 1 },
+    { ...declareSkillCastCapability("razor", 5, { cooldownMultiplier: 0.82 }), id: "razor.kit.passive-skill-cooldown", minimumSourceAscension: 1 },
+    { id: "razor.kit.passive-skill-reset", label: "觉醒 · 已准备E→Q→E", kind: "skill_reset",
+      minimumSourceAscension: 1, recipient: "self", sourceFieldPresence: "any", sustained: false },
     ...declareWeaponHitCapabilities(razorDefinition),
     declareHitCapability("razor.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["electro"]),
   ],
@@ -183,6 +187,16 @@ export const razorCombatCoverage: CharacterCombatCoverage = {
   characterId: "Razor",
   actionEffects: [
     {
+      activation: "active",
+      id: "razor.passive.hunger.low_energy.energy_recharge",
+      label: "饥饿 · 自身元素能量低于 50%（元素充能效率提高 30%）",
+      selectionMode: "optional",
+      source: { characterId: "Razor", kind: "character", minimumSourceAscension: 4 },
+      target: "energyRecharge",
+      targetFilter: { recipientSourceRelation: "source" },
+      value: { kind: "fixed", value: 0.3 }
+    },
+    {
       activation: "automatic",
       id: "razor.locked_passive.surging_thunder.wolf_spirit.attack_additive_damage",
       label: "魔女的前夜礼·苍雷奔涌 · 雷狼伤害追加雷泽70%攻击力",
@@ -217,49 +231,7 @@ export const razorCombatCoverage: CharacterCombatCoverage = {
         scalingStat: "attack"
       }
     },
-    {
-      activation: "active",
-      id: "razor.constellation.1.wolf_instinct.elemental_orb_or_particle.damage_bonus",
-      label: "狼性 · C1 获取元素晶球或元素微粒后伤害提高（10%，8秒）",
-      source: { characterId: "Razor", kind: "character", minimumSourceConstellation: 1 },
-      target: "damageBonus",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.1 }
-    },
-    {
-      activation: "active",
-      id: "razor.constellation.2.suppression.low_hp_target.crit_rate",
-      label: "压制 · C2 攻击生命值低于30%的敌人（暴击率提高10%）",
-      source: { characterId: "Razor", kind: "character", minimumSourceConstellation: 2 },
-      target: "critRate",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.1 }
-    },
-    {
-      activation: "active",
-      id: "razor.constellation.4.claw_and_thunder_press.enemy_defense_reduction",
-      label: "目标减防已生效：利爪与苍雷点按命中后 · C4 防御力降低（15%，7秒；不作用于触发命中）",
-      source: { characterId: "Razor", kind: "character", minimumSourceConstellation: 4 },
-      target: "enemyDefenseReduction",
-      value: { kind: "fixed", value: 0.15 }
-    },
-    {
-      activation: "active",
-      id: "razor.constellation.6.lupus_fulguris.charged_claymore.lightning_strike",
-      label: "天狼 · C6 大剑充能完毕后的下一次普通攻击（100%攻击力雷元素落雷，10秒充能）",
-      source: { characterId: "Razor", kind: "character", minimumSourceConstellation: 6 },
-      target: "additionalDamageEvent",
-      targetFilter: { attackKinds: ["normal"], recipientSourceRelation: "source" },
-      value: {
-        canCrit: true,
-        coefficient: { kind: "fixed", value: 1 },
-        element: "electro",
-        expectedTriggerProbability: 1,
-        kind: "additional_damage_event",
-        reactionPolicy: "none",
-        scalingStat: "attack"
-      }
-    }
+    ...razorConstellationProjection.actionEffects
   ],
   metrics: [
     {
@@ -274,11 +246,8 @@ export const razorCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected core action is Razor's fourth Physical normal hit while Lightning Fang is active; the Wolf Within strike remains a separate verified action. Surging Thunder adds 70% of Razor's Attack to the wolf strike, while its Hexerei Sigil-overflow lightning is an optional independent 150% Attack event. C1, C2, and C4 remain explicit snapshots; chain timing, Sigil generation, and rotation behavior are not inferred.",
+    "The selected core action is Razor's fourth Physical normal hit while Lightning Fang is active; the Wolf Within strike remains a separate verified action. Surging Thunder adds 70% of Razor's Attack to the wolf strike. Its Hexerei Sigil-overflow lightning and C6 charged-claymore lightning remain optional independent events. C1 pickup damage, C4 enemy defense reduction and upgraded C6 consumed-Sigil CRIT bonuses use reviewed prepared windows; C2 low-target-HP CRIT remains an explicit hit-only choice. Upgraded C6 requires Razor's own homework, not two Hexerei members. A1 uses an 18% skill cooldown reduction and one prepared burst reset for equipment opportunities only. A4 requires ascension four and an explicit, default-off choice that Razor's own energy is below 50%, providing 30% self-only recharge on or off field; burst use does not imply low current energy. Sigil generation history and rotation behavior remain unmodeled.",
   label: razorDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: razorConstellationProjection.talentLevelConstellationBonuses
 }

@@ -60,6 +60,7 @@ export const reviewedMultiScalingEvidence = [
         coefficientParameterId: "c6-duststalker-bolt-elemental-mastery-ratio",
         explanation: "The reviewed C6 Duststalker Bolt term reads passive2[1] as a fixed Elemental Mastery ratio.",
         groupId: "passive2",
+        minimumSourceAscension: 4,
         parameterIndex: 1,
         snapshotChecks: [{ expectedCoefficient: 2.5, talentLevel: 1 }],
         stat: "elementalMastery",
@@ -91,6 +92,7 @@ export const reviewedMultiScalingEvidence = [
         coefficientParameterId: "c6-duststalker-bolt-elemental-mastery-ratio",
         explanation: "The Aggravate branch preserves passive2[1] as the C6 Duststalker Bolt Elemental Mastery term.",
         groupId: "passive2",
+        minimumSourceAscension: 4,
         parameterIndex: 1,
         snapshotChecks: [{ expectedCoefficient: 2.5, talentLevel: 1 }],
         stat: "elementalMastery",
@@ -104,29 +106,18 @@ export const reviewedMultiScalingEvidence = [
     damagePartId: "c6-stellar-duststalker-bolt",
     source: {
       sourcePath: "libs/gi/sheets/src/Characters/Cyno/index.tsx",
-      upstreamCommit: "21c98eb60355160274a8c4cecfc5671e2151a073",
+      upstreamCommit: "98aafa1f135f086524b611c7d5b5bfb78d98bb6d",
       upstreamRepository: "https://github.com/frzyc/genshin-optimizer"
     },
     terms: [
       {
         coefficientParameterId: "c6-stellar-duststalker-bolt-attack-ratio",
-        explanation: "The reviewed Stellar-Superconduct replacement reads passive1[2] as its Attack term.",
+        explanation: "Starsame reads passive1[2] as its only initial Attack term. A4's passive2[2] is a post-reaction flat addition, not part of this scaling term.",
         groupId: "passive1",
         parameterIndex: 2,
         snapshotChecks: [{ expectedCoefficient: 2, talentLevel: 1 }],
         stat: "attack",
         symbol: "c6StellarDuststalkerBolt.atk",
-        talentSlot: "passive"
-      },
-      {
-        coefficientParameterId: "c6-stellar-duststalker-bolt-elemental-mastery-ratio",
-        explanation: "At ascension 4+, passive2[2] supplies the Stellar-Superconduct base Elemental Mastery term.",
-        groupId: "passive2",
-        minimumSourceAscension: 4,
-        parameterIndex: 2,
-        snapshotChecks: [{ expectedCoefficient: 6, talentLevel: 1 }],
-        stat: "elementalMastery",
-        symbol: "c6StellarDuststalkerBolt.em",
         talentSlot: "passive"
       }
     ]

@@ -1,3 +1,4 @@
+import { neferConstellations, neferConstellationProjection } from "./constellations.js"
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
@@ -105,6 +106,7 @@ export const neferCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "skill"
     },
     {
+      attackKind: "charged",
       characterId: "Nefer",
       damageKind: "direct",
       damageParts: [
@@ -210,27 +212,7 @@ export const neferCombatCoverage: CharacterCombatCoverage = {
       element: neferDefinition.element,
       evaluator: "declared_direct",
       id: "nefer.skill.senet_strategy.phantom_performance.second_hit",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "a1-veil-elemental-mastery-bonus",
-          kind: "flat",
-          label: "固有天赋 · 月下的豪赌",
-          minimumSourceAscension: 1,
-          scenarioParameterMultiplier: {
-            parameterId: "a1-veil-stack-count",
-            values: [
-              { multiplier: 0, parameterValue: 0 },
-              { multiplier: 0, parameterValue: 1 },
-              { multiplier: 0, parameterValue: 2 },
-              { multiplier: 1, parameterValue: 3 },
-              { multiplier: 1, parameterValue: 4 },
-              { multiplier: 2, parameterValue: 5 }
-            ]
-          },
-          snapshotChecks: [{ expectedCoefficient: 100, talentLevel: 1 }],
-          target: "elementalMastery"
-        }
-      ],
+      legacyAutomaticEffectIds: ["nefer.constellation.2.observation_feeds_strategy.veil_stack_count"],
       kind: "damage",
       parameterReferences: [
         {
@@ -281,27 +263,26 @@ export const neferCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 10,
           source: "talent",
           talentSlot: "skill"
-        },
-        {
-          groupId: "passive1",
-          id: "a1-veil-elemental-mastery-bonus",
-          parameterIndex: 2,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scenarioParameters: [
         {
           allowedValues: [0, 1, 2, 3, 4, 5],
           defaultValue: 3,
+          effectiveWhen: {
+            minimumSourceAscension: 1,
+            minimumMoonsignLevel: "ascendant_gleam",
+            triggerCapability: { kind: "reaction_trigger", recipient: "source", provider: "party", reactionFamily: "bloom" }
+          },
           id: "a1-veil-stack-count",
-          label: "A1 幻戏帷幕层数（已满足月兆·满辉；C2 自动补足至5层）",
-          maximumValue: 5,
-          minimumValue: 0
+          label: "幻戏帷幕总层数（突破一、满辉且队伍可产核时生效）",
+          maximumValue: 3,
+          minimumValue: 0,
+          rangeBySourceConstellation: [{ minimumSourceConstellation: 2, defaultValue: 5, maximumValue: 5 }]
         }
       ],
       status: "verified",
-      talentSlot: "skill",
+      talentSlot: "normal",
       tracePresentation: {
         focusEventId: "phantom-performance-shade-third-hit",
         focusLabel: "幻影第三次月绽放伤害",
@@ -373,6 +354,17 @@ export const neferCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
+      activation: "automatic",
+      exclusivity: { group: "nefer-full-veil-elemental-mastery", variant: "a1", automaticPriority: 0 },
+      id: "nefer.passive.wager_of_moonlight.full_veil.elemental_mastery",
+      label: "月下的豪赌 · 合格帷幕满3层，元素精通提高100点",
+      source: { characterId: "Nefer", kind: "character", minimumSourceAscension: 1 },
+      target: "elementalMastery",
+      targetFilter: { actionIds: ["nefer.skill.senet_strategy.phantom_performance.second_hit"], recipientSourceRelation: "source" },
+      value: { kind: "action_parameter_lookup", parameterId: "a1-veil-stack-count",
+        values: [0, 0, 0, 100, 100, 100].map((value, parameterValue) => ({ parameterValue, value })) }
+    },
+    {
       activation: "maximum_reachable",
       id: "nefer.passive.moonsign_benediction.dusklit_eaves.lunar_bloom_base_damage_bonus",
       label: "月兆祝赐·暮檐 · 月绽放基础伤害加成",
@@ -403,39 +395,9 @@ export const neferCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "maximum_reachable",
-      actionParameterId: "a1-veil-stack-count",
-      id: "nefer.constellation.2.observation_feeds_strategy.veil_stack_count",
-      label: "C2 观局得谋 · 幻戏帷幕满层额外2层",
-      source: { characterId: "Nefer", kind: "character", minimumSourceConstellation: 2 },
-      target: "actionParameter",
-      targetFilter: {
-        actionIds: ["nefer.skill.senet_strategy.phantom_performance.second_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 2 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "nefer.constellation.4.delusion_ensnares_reason.dendro_resistance_reduction",
-      label: "C4 妄念迷心 · 暗影舞状态下草元素抗性降低",
-      source: { characterId: "Nefer", kind: "character", minimumSourceConstellation: 4 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["dendro"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "maximum_reachable",
-      condition: { kind: "moonsign_level", minimum: "ascendant_gleam" },
-      id: "nefer.constellation.6.turning_tides.lunar_bloom_elevation",
-      label: "决胜于逆转之时 · C6 满辉月绽放反应伤害擢升15%",
-      source: { characterId: "Nefer", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionElevation",
-      targetFilter: { recipientSourceRelation: "source", specialReactionKinds: ["lunar_bloom"] },
-      value: { kind: "fixed", value: 0.15 }
-    }
+    ...neferConstellationProjection.actionEffects
   ],
+  constellations: neferConstellations,
   characterId: "Nefer",
   metrics: [
     {
@@ -450,11 +412,8 @@ export const neferCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected Phantom Performance metric resolves the complete sequence against one enemy. Below C6 it contains two ordinary Dendro self-hits followed by three direct Lunar-Bloom shade hits. C6 replaces the second ordinary self-hit with (85% + cumulative C1 60%) × Elemental Mastery Lunar-Bloom damage and adds an ending (120% + cumulative C1 60%) × Elemental Mastery Lunar-Bloom hit. The A1 Veil input defaults to its full three-stack Ascendant-Gleam state, applying +100 Elemental Mastery and a 1.24 multiplier; C2 adds two stacks, +200 Elemental Mastery, and raises the same multiplier to 1.40. Every C1 coefficient is inside that Veil multiplier. Nefer's Moonsign Benediction contributes min(final Elemental Mastery × 0.0175%, 14%) in the Lunar-Bloom base-damage-bonus stage, C4 reduces Dendro resistance, and C6 adds the full-moonsign 15% elevation. Shadow Dance timing, Verdant Dew generation, target aura, and full rotations remain outside this single-action metric.",
+    "The selected Phantom Performance metric resolves the complete sequence against one enemy. Below C6 it contains two ordinary Dendro charged hits followed by three direct Lunar-Bloom shade hits. All talent coefficients still read the effective skill level, including C3, independently of the charged damage category. C6 replaces the second ordinary self-hit with (85% + cumulative C1 60%) × Elemental Mastery Lunar-Bloom damage and adds an ending (120% + cumulative C1 60%) × Elemental Mastery Lunar-Bloom hit. Every C1 coefficient is inside the Veil multiplier. C6 adds 15% elevation only at Ascendant Gleam. C4 prepares Shadow Dance only while Nefer is the real foreground character, reducing enemy Dendro resistance for all recipients; no off-field exit window is assumed. Veil input is the total stack count, defaulting to 3 below C2 and 5 from C2. Ascension 1, Ascendant Gleam and party core-generation capability are required; otherwise the validated input resolves as zero without modifying saved data. Full stacks grant 100 EM, replaced by 200 at C2, through the same source-stat path used by Moonsign Benediction. Shadow Dance timing, Verdant Dew generation, target aura, and full rotations remain outside this single-action metric.",
   label: neferDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: neferConstellationProjection.talentLevelConstellationBonuses
 }

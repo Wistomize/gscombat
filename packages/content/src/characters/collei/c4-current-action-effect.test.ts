@@ -14,31 +14,24 @@ function requireAction(actionId: string) {
 }
 
 describe("Collei C4 current-action effect", () => {
-  it("declares an explicit Trump-Card Kitty snapshot for teammates but not Collei herself", () => {
+  it("automatically prepares Trump-Card Kitty sharing for teammates without exposing a manual switch", () => {
     const effectId = "collei.constellation.4.gift_of_the_woods.party_elemental_mastery"
     const hyperbloom = requireAction("kuki_shinobu.skill.sanctifying_ring.grass_ring.single_hyperbloom")
     const colleiAction = requireAction("collei.skill.floral_sidewinder.outbound.spread")
     const effect = listCombatActionEffects().find((candidate) => candidate.id === effectId)
 
-    expect(effect).toEqual({
-      activation: "active",
+    expect(effect).toMatchObject({
+      activation: "automatic",
       id: effectId,
       label: "骞林馈遗 · C4 猫猫秘宝施放后附近队友元素精通（不包括柯莱）",
       source: { characterId: "Collei", kind: "character", minimumSourceConstellation: 4 },
       target: "elementalMastery",
       targetFilter: { recipientSourceRelation: "not_source" },
-      value: { kind: "fixed", value: 60 }
+      value: { kind: "fixed", value: 60 },
+      lifecycle: { preparation: "qualified", retention: "retain_on_exit" }
     })
     expect(isCombatActionEffectApplicable(effect!, hyperbloom)).toBe(true)
     expect(isCombatActionEffectApplicable(effect!, colleiAction)).toBe(true)
-    expect(listActiveCombatActionEffectOptionsForAction(hyperbloom)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: effectId,
-          recipientSourceRelation: "not_source",
-          source: { characterId: "Collei", kind: "character", minimumSourceConstellation: 4 }
-        })
-      ])
-    )
+    expect(listActiveCombatActionEffectOptionsForAction(hyperbloom).some(option => option.id === effectId)).toBe(false)
   })
 })

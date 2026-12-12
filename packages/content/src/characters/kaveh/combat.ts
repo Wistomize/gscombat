@@ -1,12 +1,15 @@
-import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities, whileSourceOnField } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { kavehConstellations, kavehConstellationProjection } from "./constellations.js"
 import { kavehDefinition } from "./definition.js"
 
 export const kavehCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     declareSkillCastCapability("kaveh", 1),
     ...declareWeaponHitCapabilities(kavehDefinition),
+    { id: "kaveh.kit.normal-infusion", label: "繁绘隅穹期间草元素普攻重击", kind: "normal_attack_infusion",
+      elements: ["dendro"], recipient: "self", sourceFieldPresence: "on_field", sustained: true },
     declareHitCapability("kaveh.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["dendro"]),
   ],
   actions: [
@@ -85,6 +88,7 @@ export const kavehCombatCoverage: CharacterCombatCoverage = {
       ],
       element: kavehDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "on_field",
       id: "kaveh.burst.painted_dome.normal_attack.first_hit",
       kind: "damage",
       parameterReferences: [
@@ -102,28 +106,19 @@ export const kavehCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
-    {
-      activation: "maximum_reachable",
-      id: "kaveh.constellation.6.pairidaeza_dreams.light_of_pairidaeza",
-      label: "天园的理想 · C6 繁绘隅穹期间普攻命中释放天园之光（61.8%攻击力草元素伤害）",
-      source: { characterId: "Kaveh", kind: "character", minimumSourceConstellation: 6 },
-      target: "additionalDamageEvent",
-      targetFilter: {
-        actionIds: ["kaveh.burst.painted_dome.normal_attack.first_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        canCrit: true,
-        coefficient: { kind: "fixed", value: 0.618 },
-        element: "dendro",
-        expectedTriggerProbability: 1,
-        kind: "additional_damage_event",
-        reactionPolicy: "none",
-        scalingStat: "attack"
-      }
+    ...kavehConstellationProjection.actionEffects,
+    { activation: "automatic", id: "kaveh.passive.a_craftsman_curious_conceptions.full_stack.elemental_mastery",
+      label: "工艺家的奇想 · A4 前台繁绘隅穹期间满4层（精通提高100点）",
+      source: { characterId: "Kaveh", kind: "character", minimumSourceAscension: 4 },
+      lifecycle: whileSourceOnField("用户确认本人前台Q期间此前命中已叠满四层；Q结束或退场时精通移除。"),
+      target: "elementalMastery", targetFilter: { recipientSourceRelation: "source" },
+      value: { kind: "talent_parameter", multiplier: 4, parameter: {
+        groupId: "passive2", id: "a4-elemental-mastery-per-stack", parameterIndex: 1, source: "talent", talentSlot: "passive"
+      } }
     }
   ],
   characterId: "Kaveh",
+  constellations: kavehConstellations,
   metrics: [
     {
       actionId: "kaveh.burst.painted_dome.normal_attack.first_hit",
@@ -137,11 +132,8 @@ export const kavehCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Artistic Ingenuity's direct hit and Painted Dome's initial burst hit remain separately verified raw actions. The selected core action is Kaveh's first Normal Attack hit while Painted Dome is active, treated as one Dendro Normal Attack. At C6 and with its three-second trigger ready, the maximum-reachable snapshot appends one independently calculated 61.8% Attack Light of Pairidaeza Dendro event. Its accompanying Dendro-Core detonation is not invented without a configured core count or ownership. Neither direct hit presets a target aura or reaction. State duration, passive Elemental Mastery stacks, Dendro-Core self-healing, timing, and rotation remain outside this metric.",
+    "The maintained metric is one on-field Dendro Normal Attack during Painted Dome. At ascension four, four prior attack stacks automatically grant 100 EM only while Kaveh remains on field; Q and its infusion end on exit. C6 adds one independently evaluated 61.8% Attack Light of Pairidaeza with the three-second trigger ready, never a fabricated core detonation. C1 automatically prepares the three-second 25% incoming-healing window for Kaveh himself, including healing from teammates. The user declined an independent A1 core-hit self-healing metric; it is not included. Burst and C4 Dendro-Core damage bonuses are not misapplied to this normal hit or to all direct Lunar-Bloom damage. Core ownership, core counts, attack frequency and rotations remain unmodeled.",
   label: kavehDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kavehConstellationProjection.talentLevelConstellationBonuses
 }

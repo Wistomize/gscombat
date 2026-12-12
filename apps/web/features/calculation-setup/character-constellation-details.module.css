@@ -1,0 +1,23 @@
+.root { margin-top: 18px; }
+.root > button { font-size: .9rem; }
+.body { margin-top: 16px; padding: 4px 0; max-width: 100%; }
+.notice { border-left: 3px solid #9b6b26; padding: 8px 12px; background: #fff9eb; line-height: 1.65; }
+.meta, .reason { color: #5c5c5c; font-size: .9rem; }
+.entry { border-top: 1px solid #d8d8d8; padding: 14px 0; }
+.entry > summary { cursor: pointer; line-height: 1.65; }
+.entry > summary > span { display: inline-block; margin-left: 12px; color: #5c5c5c; font-size: .85rem; }
+.entry h4 { margin: 18px 0 8px; }
+.entry ul { padding-left: 22px; }
+.entry li { margin: 12px 0; line-height: 1.65; }
+.entry li[data-coverage-status="unimplemented"] > strong,
+.entry li[data-coverage-status="unreviewed"] > strong { color: #965b10; }
+.entry p { margin: 6px 0; }
+.original { white-space: pre-wrap; line-height: 1.8; }
+.provenance { margin: 10px 0; font-size: .85rem; color: #5c5c5c; overflow-wrap: anywhere; }
+.provenance summary { cursor: pointer; }
+.provenance dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; }
+.provenance dd { margin: 0; }
+@media (max-width: 640px) {
+  .root > button { width: 100%; text-align: left; white-space: normal; }
+  .entry > summary > span { display: block; margin-left: 0; }
+}

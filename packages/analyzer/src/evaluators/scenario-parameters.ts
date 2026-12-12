@@ -1,11 +1,16 @@
 import type { CombatActionMetadata } from "@gscombat/content"
+import type { ConstellationObserver, ObservedCapabilityRead } from "../core/constellation-observation.js"
 import { AnalysisInputError } from "../core/errors.js"
+import { assertPreparedParameterGate, matchesPreparedParameterGate, resolvePreparedActionParameters,
+  type PreparedActionParameterContext } from "./prepared-parameters.js"
 
-/** Resolves and validates manual integer snapshot inputs declared by one target action. */
+/** Resolves manual inputs and read-only preparations into one integer snapshot map. */
 export function resolveActionScenarioParameters(
   action: CombatActionMetadata,
   selectedParameters: Readonly<Record<string, number>> | undefined,
-  sourceConstellation: number
+  sourceConstellation: number,
+  preparationContext?: PreparedActionParameterContext,
+  observer?: Pick<ConstellationObserver, "scenarioParameter" | "preparedParameter" | "parameterCapabilities">
 ): ReadonlyMap<string, number> {
   if (!Number.isInteger(sourceConstellation) || sourceConstellation < 0 || sourceConstellation > 6) {
     throw new AnalysisInputError("invalid_action_parameters", `Declared action ${action.id} requires a source constellation from 0 to 6`)
@@ -15,13 +20,23 @@ export function resolveActionScenarioParameters(
   if (definitionsById.size !== definitions.length) {
     throw new Error(`Declared action ${action.id} has duplicate scenario parameter IDs`)
   }
+  if (preparationContext && preparationContext.build.constellation !== sourceConstellation) {
+    throw new Error(`Declared action ${action.id} has inconsistent preparation source constellation`)
+  }
+  const preparedParameters = resolvePreparedActionParameters(action, preparationContext, observer)
   for (const parameterId of Object.keys(selectedParameters ?? {})) {
+    if (preparedParameters.has(parameterId)) {
+      throw new AnalysisInputError("invalid_action_parameters", `Read-only prepared parameter ${parameterId} for action ${action.id} cannot be overridden`)
+    }
     if (!definitionsById.has(parameterId)) {
       throw new AnalysisInputError("invalid_action_parameters", `Declared action ${action.id} does not declare scenario parameter ${parameterId}`)
     }
   }
 
-  const resolved = new Map<string, number>()
+  const resolved = new Map<string, number>(preparedParameters)
+  const observations = observer && preparationContext ? new Map<string, {
+    definition: ActionScenarioParameterDefinition; range: ResolvedActionScenarioParameterRange; input: number; eligible: boolean
+  }>() : undefined
   for (const definition of definitions) {
     assertScenarioParameterDefinition(action.id, definition)
     const hasSelectedValue = Object.prototype.hasOwnProperty.call(selectedParameters ?? {}, definition.id)
@@ -46,6 +61,7 @@ export function resolveActionScenarioParameters(
       )
     }
     resolved.set(definition.id, selectedValue)
+    observations?.set(definition.id, { definition, range, input: selectedValue, eligible: true })
   }
   for (const definition of definitions) {
     const maximumByParameter = definition.maximumValueByParameter
@@ -64,6 +80,38 @@ export function resolveActionScenarioParameters(
       )
     }
   }
+  // Gate only after validating all original values, including dependent bounds. Never mutate caller input.
+  for (const definition of definitions) {
+    if (!definition.effectiveWhen) continue
+    if (!preparationContext) throw new Error(`Action ${action.id} requires actual party context for effective parameters`)
+    const reads: ObservedCapabilityRead[] | undefined = observer?.parameterCapabilities ? [] : undefined
+    if (!matchesPreparedParameterGate(definition.effectiveWhen, preparationContext, reads)) {
+      resolved.set(definition.id, 0)
+      const observation = observations?.get(definition.id)
+      if (observation) observation.eligible = false
+    } else if (reads) {
+      observer?.parameterCapabilities?.(preparationContext.build.buildId, action.id, definition.id, reads)
+    }
+  }
+  if (observations && observer && preparationContext) for (const { definition, range, input, eligible } of observations.values()) {
+    const rejected = `参数“${definition.label}”的正式有效资格不满足，本次有效值置0，不改保存输入。`
+    definition.rangeBySourceConstellation?.forEach((candidate, index) => {
+      const selected = index === range.constellationRangeIndex
+      observer.scenarioParameter(preparationContext.build.buildId, action.id, definition.id,
+        "rangeBySourceConstellation", index, eligible && selected ? "applied" : "condition_unmet",
+        !eligible ? rejected : selected
+          ? `正式输入校验采用C${candidate.minimumSourceConstellation}范围${range.minimumValue}～${range.maximumValue}，默认${range.defaultValue}，本次输入${input}；后续效果调整另行解释。`
+          : "本次输入校验未采用此命座范围，使用了其他阶的有效范围。")
+    })
+    definition.minimumSourceConstellationByValue?.forEach((candidate, index) => {
+      const selected = candidate.value === input
+      observer.scenarioParameter(preparationContext.build.buildId, action.id, definition.id,
+        "minimumSourceConstellationByValue", index, eligible && selected ? "applied" : "condition_unmet",
+        !eligible ? rejected : selected
+          ? `正式输入值${input}已通过C${candidate.minimumSourceConstellation}门槛；后续效果调整不属于此输入校验。`
+          : `本次输入${input}未选用此条款限定的值${candidate.value}；后续效果调整由效果引用另行解释。`)
+    })
+  }
   return resolved
 }
 
@@ -73,6 +121,7 @@ type ActionScenarioParameterConstellationRange = NonNullable<
 >[number]
 
 interface ResolvedActionScenarioParameterRange {
+  readonly constellationRangeIndex?: number
   readonly defaultValue: number
   readonly maximumValue: number
   readonly minimumValue: number
@@ -94,6 +143,7 @@ function resolveActionScenarioParameterRange(
     }
   }
   return {
+    ...(selectedRange ? { constellationRangeIndex: definition.rangeBySourceConstellation!.indexOf(selectedRange) } : {}),
     defaultValue: selectedRange?.defaultValue ?? definition.defaultValue,
     maximumValue: selectedRange?.maximumValue ?? definition.maximumValue,
     minimumValue: selectedRange?.minimumValue ?? definition.minimumValue
@@ -104,6 +154,17 @@ function assertScenarioParameterDefinition(
   actionId: string,
   definition: NonNullable<CombatActionMetadata["scenarioParameters"]>[number]
 ): void {
+  if (definition.effectiveWhen) {
+    assertPreparedParameterGate(actionId, definition.id, definition.effectiveWhen)
+    const ranges = [definition, ...(definition.rangeBySourceConstellation ?? []).map(range => ({
+      minimumValue: range.minimumValue ?? definition.minimumValue,
+      maximumValue: range.maximumValue ?? definition.maximumValue
+    }))]
+    if (ranges.some(range => range.minimumValue > 0 || range.maximumValue < 0) ||
+      (definition.allowedValues && !definition.allowedValues.includes(0))) {
+      throw new Error(`Scenario parameter ${definition.id} for action ${actionId} must allow zero for its effective gate`)
+    }
+  }
   if (!definition.id || !Number.isInteger(definition.defaultValue) || !Number.isInteger(definition.minimumValue)) {
     throw new Error(`Scenario parameter declaration for action ${actionId} must use a non-empty integer ID and bounds`)
   }

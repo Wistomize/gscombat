@@ -2,8 +2,13 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { rosariaDefinition } from "./definition.js"
+import { rosariaConstellations, rosariaConstellationProjection } from "./constellations.js"
+import { rosariaBackstrikeEffect, rosariaPassiveEffects } from "./effects.js"
 
 export const rosariaCombatCoverage: CharacterCombatCoverage = {
+  constellations: rosariaConstellations,
+  // Source preparation remains selectable when another character receives A4; it never buffs that recipient directly.
+  scenarioEffectOptions: [{ id: rosariaBackstrikeEffect.id, label: rosariaBackstrikeEffect.label }],
   capabilities: [
     { id: "rosaria.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("rosaria", 2),
@@ -12,6 +17,7 @@ export const rosariaCombatCoverage: CharacterCombatCoverage = {
   ],
   actions: [
     {
+      attackKind: "normal",
       characterId: "Rosaria",
       damageKind: "direct",
       damageParts: [
@@ -132,17 +138,7 @@ export const rosariaCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "skill"
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "rosaria.ravaging_confession.c6.physical_resistance_shred",
-      label: "终命的圣礼命中后 · C6 物理抗性降低（10秒）",
-      source: { characterId: "Rosaria", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["physical"] },
-      value: { kind: "fixed", value: 0.2 }
-    }
-  ],
+  actionEffects: [...rosariaPassiveEffects, ...rosariaConstellationProjection.actionEffects],
   characterId: "Rosaria",
   metrics: [
     {
@@ -157,11 +153,8 @@ export const rosariaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit, both Ravaging Confession hits, and Rites of Termination's first Cryo lance hit are verified as baseline C0 attack-scaling damage. The selected core metric isolates Ravaging Confession's second hit, reading the pinned 6.7 game-data snapshot's skill[1] coefficient (1.36 at talent level one and 2.448 at level ten) as one Cryo hit with no declared target aura, elemental application, or reaction. Its first same-cast hit remains a separate action rather than an implicit total. C6 Physical resistance reduction after a Rites of Termination hit is an explicit current-action snapshot. The burst excludes its same-cast second hit, subsequent damage over time, critical-rate sharing, reactions, timing, remaining passives, other constellations, positioning and teleport constraints, external effects, and character states. No infusion is modeled.",
+    "The selected core metric remains Ravaging Confession's second Cryo hit, separate from its first hit. C3/C5 talent levels accumulate once. A1 backstrike is optional and defaults off; A4 assumes the burst is prepared and shares 15% of panel critical rate, capped at 15 percentage points, excluding hit-only critical bonuses and self sharing. C1 normal damage assumes its post-critical window is prepared and never buffs E/Q. C6 Physical resistance reduction retains its existing selected state and persists off field. Burst duration, attack speed and energy are not converted into single-hit damage or a rotation total.",
   label: rosariaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: rosariaConstellationProjection.talentLevelConstellationBonuses
 }

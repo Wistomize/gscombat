@@ -1,9 +1,14 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { jeanConstellations } from "./constellations.js"
 import { jeanDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(jeanConstellations)
+
 export const jeanCombatCoverage: CharacterCombatCoverage = {
+  constellations: jeanConstellations,
   capabilities: [
     { id: "jean.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "jean.kit.healing", label: "元素爆发初段治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "any", sustained: false },
@@ -151,17 +156,7 @@ export const jeanCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "normal"
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "jean.constellation.4.lands_of_dandelion.anemo_resistance_shred",
-      label: "蒲公英之风领域内 · C4 蒲公英的国土（风元素抗性降低，40%）",
-      source: { characterId: "Jean", kind: "character", minimumSourceConstellation: 4 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["anemo"] },
-      value: { kind: "fixed", value: 0.4 }
-    }
-  ],
+  actionEffects: [...constellationExecution.actionEffects],
   characterId: "Jean",
   metrics: [
     {
@@ -242,11 +237,8 @@ export const jeanCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Dandelion Breeze's initial hit, its entry-and-exit hit, one initial Gale Blade press hit, and one uninfused normal first hit remain verified lower-level baseline actions, but none is selected as Jean's support output. The selected cast-healing metric applies separately to each party member with no range or current-HP requirement: Jean's Attack × burst[2] + burst[3], then Jean's Healing Bonus and the selected recipient's Incoming Healing Bonus; burst[2] is 2.512 at Talent Level 1 and 4.5216 at Level 10, while burst[3] is 1540.3248 and 3388.9717. The selected field metric is one healing tick for a recipient inside Dandelion Field: Jean's Attack × burst[4] + burst[5], then the same healing modifiers; burst[4] is 0.2512 and 0.45216, while burst[5] is 154.03249 and 338.89716. C3 adds three Burst levels to both metrics. C4's Anemo resistance reduction is an explicit current-action snapshot for an Anemo action while the Dandelion Field exists; it does not infer Burst casting, field creation, duration, or timing. C6's Dandelion Field incoming-damage reduction is mitigation, not a damage, stat, shield, or healing multiplier, so it does not alter either selected output. The metrics emit no damage or reaction event and exclude party-size aggregation, field duration and tick count, entry-and-exit damage, self-cleansing, normal-attack healing, passive energy restoration, external infusions, C1/C2/C5, external effects, timing, and all other character states.",
+    "Dandelion Breeze's initial hit, one initial Gale Blade press hit, and one uninfused normal first hit remain verified lower-level baseline actions, but none is selected as Jean's support output. The selected cast-healing metric applies separately to each party member with no range or current-HP requirement: Jean's final Attack × burst[2] + burst[3], then multiplied by (1 + Jean's Healing Bonus + the selected recipient's Incoming Healing Bonus); burst[2] is 2.512 at Talent Level 1 and 4.5216 at Level 10, while burst[3] is 1540.3248 and 3388.9717. The selected field metric is one healing tick for a recipient inside Dandelion Field: Jean's final Attack × burst[4] + burst[5], then the same healing modifiers; burst[4] is 0.2512 and 0.45216, while burst[5] is 154.03249 and 338.89716. Applicable equipment and party effects enter these source stats and recipient modifiers through the shared evaluators; they are not excluded from healing. C3 adds three Burst levels to both metrics, and C5 adds three Skill levels to the maintained Gale Blade press action. C4's Anemo resistance reduction is an explicit current-action snapshot for an Anemo action while the Dandelion Field exists; it does not infer Burst casting, field creation, duration, or timing. C1's long-hold damage bonus is not applied to the maintained press action. C2's Attack Speed and Movement Speed require particle and timing simulation, while C6's Dandelion Field incoming-damage reduction is mitigation; none is converted into damage or healing. The metrics emit no damage or reaction event and exclude party-size aggregation, field duration and tick count, entry-and-exit damage, self-cleansing, normal-attack healing, passive energy restoration, and external infusions. These exclusions do not disable applicable cumulative constellations or shared stat effects.",
   label: jeanDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: [...constellationExecution.talentLevelConstellationBonuses]
 }

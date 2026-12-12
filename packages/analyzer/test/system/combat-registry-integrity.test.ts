@@ -1,5 +1,7 @@
 import {
   getCharacterCombatDefinition,
+  raidenNationalBuiltinBuild,
+  raidenNationalBuiltinScenario,
   reviewedMultiScalingEvidenceRegistry,
   type CharacterCombatCoverage,
   type CombatActionMetadata,
@@ -16,6 +18,10 @@ import {
   assertCombatRegistryIntegrity,
   validateCombatRegistryIntegrity
 } from "../../src/audit/registry-integrity.js"
+import { resolveDeclaredEventCoefficientMultiplier } from "../../src/evaluators/shared.js"
+import { normalizeScenarioEffectSelections } from "../../src/effects/effect-selection.js"
+import { resolveTeamState } from "../../src/scenario/team-state.js"
+import { resolveActionScenarioParameters } from "../../src/evaluators/scenario-parameters.js"
 
 const gameData = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
 
@@ -84,6 +90,150 @@ function createAnemoTravelerAction(
 }
 
 describe("combat registry integrity", () => {
+  it("audits fixed skill cooldown refunds and known-other-foreground capability declarations", () => {
+    const capability = requireCoverage("Traveler").capabilities!.find(entry =>
+      entry.skillCast?.cooldownReductionSeconds === 4.5)!
+    const audit = (replacement: typeof capability) => validateCombatRegistryIntegrity({ gameData, registry: [
+      { ...createCoverage("Traveler", [createAnemoTravelerAction()]), capabilities: [replacement] }
+    ] }).issues
+    expect(audit(capability)).toEqual([])
+    for (const seconds of [0, 3, 4.5]) {
+      expect(audit({ ...capability, skillCast: { ...capability.skillCast!, cooldownReductionSeconds: seconds } }))
+        .toEqual([])
+    }
+    expect(audit({ ...capability, skillCast: { ...capability.skillCast!, cooldownReductionUses: 1 } })).toEqual([])
+    const invalid = [
+      ...[-1, NaN, Infinity].map(seconds => ({ ...capability,
+        skillCast: { ...capability.skillCast!, cooldownReductionSeconds: seconds } })),
+      ...[0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1].map(uses => ({ ...capability,
+        skillCast: { ...capability.skillCast!, cooldownReductionUses: uses } })),
+      { ...capability, skillCast: { ...capability.skillCast!, cooldownReductionSeconds: 0, cooldownReductionUses: 1 } },
+      { ...capability, skillCast: { cooldownParameterIndex: capability.skillCast!.cooldownParameterIndex, cooldownReductionUses: 1 } },
+      { ...capability, kind: "healing" as const },
+      { ...capability, onFieldSourceRelation: "source" as "not_source" }
+    ]
+    for (const replacement of invalid) expect(audit(replacement)).toContainEqual(
+      expect.objectContaining({ code: "invalid-capability-preparation" }))
+  })
+
+  it("audits effective manual parameter gates and self-owned EM lookups without widening allowed targets", () => {
+    const coverage = requireCoverage("Nefer")
+    const action = coverage.actions.find(candidate => candidate.id.endsWith("phantom_performance.second_hit"))!
+    const parameter = action.scenarioParameters![0]!
+    const effect = coverage.actionEffects!.find(candidate => candidate.value.kind === "action_parameter_lookup")!
+    if (effect.target !== "elementalMastery") throw new Error("Expected Nefer's source-owned mastery lookup")
+    const valid = { ...createCoverage("Nefer", [action]), actionEffects: [effect] }
+    expect(validateCombatRegistryIntegrity({ gameData, registry: [valid] }).issues).toEqual([])
+    expect(() => resolveActionScenarioParameters(action, undefined, 0)).toThrow(/actual party context/)
+    const invalidParameters = [
+      { ...parameter, effectiveWhen: { minimumSourceAscension: 7 } },
+      { ...parameter, effectiveWhen: { minimumMoonsignLevel: "invalid" as "ascendant_gleam" } },
+      { ...parameter, effectiveWhen: { condition: { kind: "arbitrary_condition" as "hexerei_secret_rite" } } },
+      { ...parameter, effectiveWhen: { condition: { kind: "hexerei_secret_rite" as const, minimum: 1 } } },
+      { ...parameter, minimumValue: 1, allowedValues: [1, 2, 3, 4, 5] }
+    ]
+    for (const invalid of invalidParameters) {
+      const altered = { ...action, scenarioParameters: [invalid] }
+      expect(validateCombatRegistryIntegrity({ gameData, registry: [
+        { ...valid, actions: [altered] }
+      ] }).issues).toContainEqual(expect.objectContaining({ code: "invalid-action-scenario-parameter" }))
+      expect(() => resolveActionScenarioParameters(altered, undefined, 0)).toThrow()
+    }
+    expect(validateCombatRegistryIntegrity({ gameData, registry: [
+      { ...valid, actionEffects: [{ ...effect, target: "attackPercent" }] }
+    ] }).issues).toContainEqual(expect.objectContaining({ code: "invalid-action-parameter-lookup" }))
+  })
+
+  it("audits source-owned event forms and bounded final-attack coefficient bonuses", () => {
+    const coverage = requireCoverage("Durin")
+    const action = coverage.actions.find(candidate => candidate.id === "durin.burst.white_flame_dragon.single_hit")!
+    const event = action.timeline!.damageEvents[0]!
+    if (event.damagePartId === undefined) throw new Error("Expected a direct dragon event")
+    const makeCoverage = (replacement: typeof event, actionEffects = coverage.actionEffects ?? []) => ({
+      ...createCoverage("Durin", [{ ...action, timeline: { duration: 1, damageEvents: [replacement] } }]), actionEffects
+    })
+    expect(validateCombatRegistryIntegrity({ gameData, registry: [makeCoverage(event)] }).issues).toEqual([])
+    for (const ids of [[], ["missing.form"], ["durin.burst.form.white_flame_dragon", "durin.burst.form.white_flame_dragon"]]) {
+      expect(validateCombatRegistryIntegrity({ gameData, registry: [makeCoverage({ ...event, requiredActiveEffectIds: ids })] }).issues)
+        .toContainEqual(expect.objectContaining({ code: "invalid-damage-event-form" }))
+    }
+    for (const coefficientMultiplier of [
+      { kind: "source_final_attack_bonus" as const, bonusPerAttack: -1, maximumBonus: 0.75 },
+      { kind: "source_final_attack_bonus" as const, bonusPerAttack: 0.0003, maximumBonus: Infinity },
+      { kind: "source_final_attack_bonus" as const, bonusPerAttack: 0.0003, maximumBonus: 0.75, minimumSourceAscension: 7 }
+    ]) {
+      const invalid = { ...event, coefficientMultiplier }
+      expect(validateCombatRegistryIntegrity({ gameData, registry: [makeCoverage(invalid)] }).issues)
+        .toContainEqual(expect.objectContaining({ code: "invalid-damage-scaling-term" }))
+      expect(() => resolveDeclaredEventCoefficientMultiplier(invalid, action,
+        { ...raidenNationalBuiltinBuild, characterId: "Durin" }, gameData, new Map(), action.id)).toThrow(/invalid final-attack/)
+    }
+  })
+
+  it("audits finite read-only preparation, team levels and discard-only legacy selections together", () => {
+    const source = requireCoverage("Skirk")
+    const action = source.actions.find((entry) => entry.preparedParameters?.some((parameter) => parameter.kind === "qualified_provider_count"))
+    const count = action?.preparedParameters?.find((parameter) => parameter.kind === "qualified_provider_count")
+    const gated = action?.preparedParameters?.find((parameter) => parameter.kind === "gated")
+    const bonus = source.teamTalentLevelBonuses?.[0]
+    const legacyId = action?.legacyAutomaticEffectIds?.[0]
+    if (!action || !count || !gated || !bonus || !legacyId) throw new Error("Missing maintained preparation fixture")
+    const lookup = {
+      activation: "automatic" as const, id: "system.provider-count.attack", label: "同源能力人数查表",
+      source: { kind: "character" as const, characterId: source.characterId }, target: "attackPercent" as const,
+      value: { kind: "qualified_provider_count_lookup" as const, selector: count.selector, values: [0, 0.1, 0.2, 0.4] }
+    }
+    const fixture: CharacterCombatCoverage = {
+      ...createCoverage(source.characterId, [action]), actionEffects: [lookup], teamTalentLevelBonuses: [bonus]
+    }
+    expect(validateCombatRegistryIntegrity({ gameData, registry: [fixture] }).issues).toEqual([])
+    const withAction = (overrides: Partial<CombatActionMetadata>): CharacterCombatCoverage =>
+      ({ ...fixture, actions: [{ ...action, ...overrides }] })
+    const invalidDeclarations: readonly [CharacterCombatCoverage, string][] = [
+      [withAction({ preparedParameters: [...action.preparedParameters!, count] }), "duplicate-action-scenario-parameter-id"],
+      [withAction({ scenarioParameters: [{ id: count.id, label: "玩家冲突", defaultValue: 0, minimumValue: 0, maximumValue: 3 }] }),
+        "duplicate-action-scenario-parameter-id"],
+      [withAction({ preparedParameters: [{ ...count, minimumSourceConstellation: 7 }, gated] }), "invalid-action-prepared-parameter"],
+      [withAction({ preparedParameters: [count, { ...gated,
+        cases: [{ minimumSourceAscension: 4, maximumSourceAscension: 1, value: 3 }] }] }), "invalid-action-prepared-parameter"],
+      [withAction({ preparedParameters: [count, { ...gated, defaultValue: Number.POSITIVE_INFINITY }] }),
+        "invalid-action-prepared-parameter"],
+      [{ ...fixture, actionEffects: [{ ...lookup, value: { ...lookup.value, values: [0] } }] },
+        "invalid-qualified-provider-count-lookup"],
+      [{ ...fixture, actionEffects: [{ ...lookup, value: { ...lookup.value, values: [0, 0.1, Number.NaN, 0.4] } }] },
+        "invalid-qualified-provider-count-lookup"],
+      [{ ...fixture, actionEffects: [{ ...lookup, value: { ...lookup.value,
+        selector: { ...count.selector, nativeElements: ["hydro", "hydro"] } } }] }, "invalid-qualified-provider-count-lookup"],
+      [{ ...fixture, teamTalentLevelBonuses: [bonus, bonus] }, "duplicate-team-talent-level-bonus-id"],
+      [{ ...fixture, teamTalentLevelBonuses: [{ ...bonus, talentSlot: "passive" as typeof bonus.talentSlot }] },
+        "invalid-team-talent-level-bonus"],
+      [{ ...fixture, teamTalentLevelBonuses: [{ ...bonus, value: 1.5 }] }, "invalid-team-talent-level-bonus"],
+      [{ ...fixture, teamTalentLevelBonuses: [{ ...bonus, recipientSourceRelation: "other" as "source" }] },
+        "invalid-team-talent-level-bonus"],
+      [{ ...fixture, teamTalentLevelBonuses: [{ ...bonus, source: { ...bonus.source, minimumSourceConstellation: 7 } }] },
+        "invalid-team-talent-level-bonus"],
+      [withAction({ legacyAutomaticEffectIds: [legacyId, legacyId] }), "invalid-legacy-automatic-effect-id"],
+      [withAction({ legacyAutomaticEffectIds: [lookup.id] }), "invalid-legacy-automatic-effect-id"]
+    ]
+    for (const [invalid, code] of invalidDeclarations) {
+      expect(validateCombatRegistryIntegrity({ gameData, registry: [invalid] }).issues.map((issue) => issue.code)).toContain(code)
+    }
+
+    const scenario = { ...raidenNationalBuiltinScenario, conditions: {
+      ...raidenNationalBuiltinScenario.conditions, activeEffectIds: [legacyId],
+      activeEffectSourceBuildIds: { [legacyId]: raidenNationalBuiltinScenario.primary.buildId }
+    } }
+    const team = resolveTeamState(scenario.primary, scenario.teammates, gameData)
+    const normalized = normalizeScenarioEffectSelections(scenario, gameData, team)
+    expect(normalized.conditions.activeEffectIds).not.toContain(legacyId)
+    expect(normalized.conditions.activeEffectSourceBuildIds?.[legacyId]).toBeUndefined()
+    expect(scenario.conditions.activeEffectIds).toEqual([legacyId])
+    expect(scenario.conditions.activeEffectSourceBuildIds[legacyId]).toBe(scenario.primary.buildId)
+    expect(() => normalizeScenarioEffectSelections({ ...scenario, conditions: {
+      ...scenario.conditions, activeEffectIds: ["system.unknown-not-a-legacy-effect"]
+    } }, gameData, team)).toThrow(/not registered/)
+  })
+
   it("allows pure participant reactions without dummy damage parts but rejects an empty direct action", () => {
     const coverage = requireCoverage("YumemizukiMizuki")
     const reaction = coverage.actions.find((action) => action.id.endsWith("single_stellar_swirl"))!
@@ -154,7 +304,8 @@ describe("combat registry integrity", () => {
       gameData,
       registry: [
         {
-          ...huTao,
+          // Isolate invalid level mappings; do not attach real clauses owning a different mapping.
+          ...createCoverage("HuTao", huTao.actions, huTao.metrics),
           talentLevelConstellationBonuses: [
             { minimumSourceConstellation: 7, talentSlot: "skill", value: 3 },
             { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
@@ -448,6 +599,136 @@ describe("combat registry integrity", () => {
       .toHaveLength(4)
   })
 
+  it("rejects action-final Crit triggers without one stable declared-direct parent event", () => {
+    const yanfei = requireCoverage("Yanfei")
+    const action = yanfei.actions.find(
+      (entry) => entry.id === "yanfei.normal.charged_attack.three_scarlet_seals.hydro_aura_vaporize"
+    )
+    const effect = yanfei.actionEffects?.find(
+      (entry) => entry.id === "yanfei.passive.blazing_eye.three_scarlet_seals.crit_triggered_charged_attack"
+    )
+    if (!action || !effect || effect.target !== "additionalDamageEvent") {
+      throw new Error("Expected Yanfei's three-seal charged action and Blazing Eye effect")
+    }
+
+    const missingEventReport = validateCombatRegistryIntegrity({
+      gameData,
+      registry: [{
+        ...createCoverage("Yanfei", [action]),
+        actionEffects: [{
+          ...effect,
+          id: "test.yanfei.blazing-eye.missing-parent-event",
+          targetFilter: { ...effect.targetFilter, actionIds: [action.id] },
+          value: {
+            ...effect.value,
+            expectedTriggerProbability: { kind: "action_final_crit_rate", triggeringEventId: "missing-event" }
+          }
+        }]
+      }]
+    })
+    const unsupportedEvaluatorReport = validateCombatRegistryIntegrity({
+      gameData,
+      registry: [{
+        ...createCoverage("Yanfei", [{ ...action, evaluator: "declared_special_reaction" }]),
+        actionEffects: [{
+          ...effect,
+          id: "test.yanfei.blazing-eye.unsupported-parent-evaluator",
+          targetFilter: { ...effect.targetFilter, actionIds: [action.id] }
+        }]
+      }]
+    })
+
+    expect(missingEventReport.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "invalid-additional-damage-event-trigger-probability" })
+    ]))
+    expect(unsupportedEvaluatorReport.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "invalid-additional-damage-event-trigger-probability" })
+    ]))
+  })
+
+  it("rejects special, grouped, and dynamic action-final Crit parent events", () => {
+    const yanfei = requireCoverage("Yanfei")
+    const action = yanfei.actions.find(
+      (entry) => entry.id === "yanfei.normal.charged_attack.three_scarlet_seals.hydro_aura_vaporize"
+    )
+    const effect = yanfei.actionEffects?.find(
+      (entry) => entry.id === "yanfei.passive.blazing_eye.three_scarlet_seals.crit_triggered_charged_attack"
+    )
+    const damagePartId = action?.damageParts?.[0]?.id
+    if (!action || !effect || effect.target !== "additionalDamageEvent" || !damagePartId) {
+      throw new Error("Expected Yanfei's three-seal charged action, damage part, and Blazing Eye effect")
+    }
+    const baseEvent = { at: 0, damagePartId, id: damagePartId, snapshot: "hit" as const }
+    const invalidParents: readonly { action: CombatActionMetadata; label: string }[] = [
+      {
+        action: {
+          ...action,
+          timeline: {
+            damageEvents: [{ ...baseEvent, specialReaction: { kind: "lunar_bloom" as const } }],
+            duration: 1
+          }
+        },
+        label: "special-reaction parent"
+      },
+      {
+        action: {
+          ...action,
+          timeline: { damageEvents: [{ ...baseEvent, hitCount: 2 }], duration: 1 }
+        },
+        label: "grouped multi-hit parent"
+      },
+      {
+        action: {
+          ...action,
+          scenarioParameters: [{
+            allowedValues: [1, 2],
+            defaultValue: 1,
+            id: "test-parent-hit-count",
+            label: "Test parent hit count",
+            maximumValue: 2,
+            minimumValue: 1
+          }],
+          timeline: {
+            damageEvents: [{
+              ...baseEvent,
+              hitCount: { kind: "scenario_parameter", parameterId: "test-parent-hit-count" }
+            }],
+            duration: 1
+          }
+        },
+        label: "dynamic hit-count parent"
+      },
+      {
+        action: {
+          ...action,
+          timeline: {
+            damageEvents: [{ ...baseEvent, expectedTriggerProbability: 0.5 }],
+            duration: 1
+          }
+        },
+        label: "non-guaranteed parent"
+      }
+    ]
+
+    for (const invalidParent of invalidParents) {
+      const report = validateCombatRegistryIntegrity({
+        gameData,
+        registry: [{
+          ...createCoverage("Yanfei", [invalidParent.action]),
+          actionEffects: [{
+            ...effect,
+            id: `test.yanfei.blazing-eye.${invalidParent.label.replaceAll(" ", "-")}`,
+            targetFilter: { ...effect.targetFilter, actionIds: [action.id] }
+          }]
+        }]
+      })
+
+      expect(report.issues, invalidParent.label).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: "invalid-additional-damage-event-trigger-probability" })
+      ]))
+    }
+  })
+
   it("rejects intrinsic effects without a declared source or complete bounded-state lookup", () => {
     const xiao = requireCoverage("Xiao")
     const action = xiao.actions.find((entry) => entry.id === "xiao.burst.bane_of_all_evil.high_plunge")
@@ -526,7 +807,7 @@ describe("combat registry integrity", () => {
       ...travelerAction,
       id: "test.traveler.intrinsic-effect.conflicting-caps",
       intrinsicEffects: [
-        { ...travelerEffect, maximumValueParameterId: travelerEffect.coefficientParameterId }
+        { ...travelerEffect, maximumValue: 0.15, maximumValueParameterId: travelerEffect.coefficientParameterId }
       ]
     }
     const invalidLinearMultiplier = {
@@ -818,6 +1099,50 @@ describe("combat registry integrity", () => {
     })
 
     expect(report.issues.filter((issue) => issue.code === "invalid-healing-metric-extension")).toHaveLength(3)
+
+    const strictRecipientReport = validateCombatRegistryIntegrity({
+      gameData,
+      registry: [createCoverage("Bennett", bennett.actions, [{
+        ...healingMetric,
+        id: "test.healing.valid-strict-recipient-bonus",
+        recipientIncomingHealingBonuses: [{
+          label: "Valid strict recipient bonus",
+          minimumSourceConstellation: 4,
+          recipientRequirement: {
+            comparison: "less_than",
+            kind: "recipient_hp_fraction",
+            label: "Recipient HP below 50%",
+            threshold: 0.5
+          },
+          value: 0.5
+        }]
+      }])]
+    })
+    expect(strictRecipientReport.issues.filter((issue) => issue.code === "invalid-healing-metric-extension"))
+      .toHaveLength(0)
+  })
+
+  it("validates ranked-element healing multipliers and their cumulative constellation ownership", () => {
+    const coverage = requireCoverage("Jahoda")
+    const metric = coverage.metrics?.find(entry => entry.kind === "healing")
+    if (!metric || metric.kind !== "healing") throw new Error("Expected healing fixture")
+    const term = metric.sourceHealingMultipliers![1]!
+    const invalidTerms = [
+      { ...term, value: 0 }, { ...term, value: Number.NaN }, { ...term, label: " " },
+      { ...term, minimumSourceConstellation: 7 }, { ...term, minimumSourceAscension: 7 },
+      { ...term, condition: { ...term.condition, rank: 0 } },
+      { ...term, condition: { ...term.condition, rank: 1.5 } },
+      { ...term, condition: { ...term.condition, rank: 5 } },
+      { ...term, condition: { ...term.condition, priority: ["hydro", "hydro"] as const } },
+      { ...term, condition: { ...term.condition, priority: ["pyro", "electro"] as const } }
+    ]
+    for (const invalid of invalidTerms) {
+      const report = validateCombatRegistryIntegrity({ gameData, registry: [{ ...coverage,
+        metrics: [{ ...metric, sourceHealingMultipliers: [metric.sourceHealingMultipliers![0]!, invalid] }] }] })
+      expect(report.issues).toContainEqual(expect.objectContaining({ code: "invalid-healing-metric-extension" }))
+    }
+    const valid = validateCombatRegistryIntegrity({ gameData, registry: [coverage] })
+    expect(valid.issues).toEqual([])
   })
 
   it("rejects duplicate action IDs and actions assigned to a different coverage character", () => {
@@ -1025,6 +1350,47 @@ describe("combat registry integrity", () => {
     )
   })
 
+  it("validates fixed event coefficients without requiring a player-owned scenario parameter", () => {
+    const action = requireAction(requireCoverage("KamisatoAyaka"))
+    for (const multiplier of [0, 0.2, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const event = { at: 0, id: "fixed-coefficient", damagePartId: action.damageParts![0]!.id,
+        snapshot: "cast" as const, coefficientMultiplier: { kind: "fixed" as const, multiplier } }
+      const report = validateCombatRegistryIntegrity({ gameData, registry: [createCoverage("KamisatoAyaka", [{
+        ...action, timeline: { duration: 1, damageEvents: [event] }
+      }])] })
+      const resolve = () => resolveDeclaredEventCoefficientMultiplier(event, action, raidenNationalBuiltinBuild,
+        gameData, new Map(), action.id)
+      if (Number.isFinite(multiplier) && multiplier >= 0) {
+        expect(report.issues).toEqual([])
+        expect(resolve()).toBe(multiplier)
+      } else {
+        expect(report.issues).toContainEqual(expect.objectContaining({ code: "invalid-damage-scaling-term" }))
+        expect(resolve).toThrow("invalid fixed coefficient multiplier")
+      }
+    }
+  })
+
+  it("validates whole-event HP and ascension gates without accepting invalid or unreachable ranges", () => {
+    const action = requireAction(requireCoverage("KamisatoAyaka"))
+    const event = { at: 0, id: "qualified-hit", damagePartId: action.damageParts![0]!.id, snapshot: "hit" as const }
+    for (const threshold of [0, 0.5, 0.6, 1, -1, 1.1, Number.NaN]) {
+      const report = validateCombatRegistryIntegrity({ gameData, registry: [createCoverage("KamisatoAyaka", [{
+        ...action, timeline: { duration: 1, damageEvents: [{ ...event,
+          sourceOnFieldHpRequirement: { comparison: "less_than", threshold } }] }
+      }])] })
+      expect(report.issues.some(issue => issue.code === "invalid-damage-event-source-hp"))
+        .toBe(!Number.isFinite(threshold) || threshold < 0 || threshold > 1)
+    }
+    for (const [minimumSourceAscension, maximumSourceAscension, valid] of [
+      [0, 3, true], [4, 5, true], [4, 3, false], [-1, 3, false], [1, 6, false], [1.5, 3, false]
+    ] as const) {
+      const report = validateCombatRegistryIntegrity({ gameData, registry: [createCoverage("KamisatoAyaka", [{
+        ...action, timeline: { duration: 1, damageEvents: [{ ...event, minimumSourceAscension, maximumSourceAscension }] }
+      }])] })
+      expect(report.issues.some(issue => issue.code === "invalid-damage-event-source-ascension")).toBe(!valid)
+    }
+  })
+
   it("rejects timelines that no declared-direct damage evaluator can execute", () => {
     const bennett = requireCoverage("Bennett")
     const supportAction = bennett.actions.find((action) => action.kind === "support")
@@ -1093,7 +1459,7 @@ describe("combat registry integrity", () => {
   it("validates the source ownership and pinned duration values of an elemental override effect", () => {
     const chongyun = requireCoverage("Chongyun")
     const effect = chongyun.effects?.[0]
-    if (!effect) throw new Error("Expected Chongyun to declare an elemental override effect")
+    if (!effect || !effect.durationParameter) throw new Error("Expected Chongyun to declare a talent-duration elemental override effect")
     const report = validateCombatRegistryIntegrity({
       gameData,
       registry: [

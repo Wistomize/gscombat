@@ -3,6 +3,17 @@ import type { ReviewedMultiScalingEvidenceRecord } from "../evidence.js"
 /** Human-reviewed mappings for this character's multi-scaling damage parts. */
 export const reviewedMultiScalingEvidence = [
   {
+    actionId: "arlecchino.constellation.2.balemoon_bloodfire",
+    damagePartId: "balemoon-bloodfire",
+    source: {
+      sourcePath: "libs/gi/sheets/src/Characters/Arlecchino/index.tsx",
+      upstreamCommit: "f8912283ab92237ea349fe5aadd5019a3d4b1f41",
+      upstreamRepository: "https://github.com/frzyc/genshin-optimizer"
+    },
+    terms: [{ fixedCoefficient: 9, stat: "attack", symbol: "dm.constellation2.bloodfireDmg",
+      explanation: "The pinned sheet uses a 900% ATK independent Pyro custom damage node, not skill/burst/normal damage. The owning event gates ascension one and C2." }]
+  },
+  {
     actionId: "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.hydro_aura_vaporize",
     damagePartId: "masque-of-the-red-death-normal-attack-first-hit-at-full-bond",
     source: {

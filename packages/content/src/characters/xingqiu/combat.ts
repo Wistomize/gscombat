@@ -1,9 +1,25 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
-import type { CharacterCombatCoverage } from "../../combat/types.js"
+import type { CharacterCombatCoverage, CombatDamagePart, CombatActionIntegerScenarioParameter } from "../../combat/types.js"
 
 import { xingqiuDefinition } from "./definition.js"
+import { xingqiuConstellationProjection, xingqiuConstellations } from "./constellations.js"
+
+const skillParameters: readonly CombatActionIntegerScenarioParameter[] = [{
+  id: "evilsoother-prepared", label: "孤舟斩蛟 · E自身基础倍率百分数（C4自动150%）", defaultValue: 100,
+  allowedValues: [100, 150], minimumValue: 100, maximumValue: 150,
+  minimumSourceConstellationByValue: [{ minimumSourceConstellation: 4, value: 150 }]
+}]
+const skillParts: readonly [CombatDamagePart, CombatDamagePart] = [
+  { id: "first-hit", scalingTerms: [{ coefficientParameterId: "first-hit-multiplier", stat: "attack",
+    coefficientMultiplierScenarioParameterId: "evilsoother-prepared", coefficientMultiplierScenarioParameterScale: 0.01,
+    snapshotChecks: [{ expectedCoefficient: 1.68, talentLevel: 1 }, { expectedCoefficient: 3.024, talentLevel: 10 }] }] },
+  { id: "second-hit", scalingTerms: [{ coefficientParameterId: "second-hit-multiplier", stat: "attack",
+    coefficientMultiplierScenarioParameterId: "evilsoother-prepared", coefficientMultiplierScenarioParameterScale: 0.01,
+    snapshotChecks: [{ expectedCoefficient: 1.912, talentLevel: 1 }, { expectedCoefficient: 3.4416, talentLevel: 10 }] }] }
+]
 
 export const xingqiuCombatCoverage: CharacterCombatCoverage = {
+  constellations: xingqiuConstellations,
   capabilities: [
     { id: "xingqiu.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "xingqiu.kit.weapon-healing-qualification", label: "生水要诀雨帘剑消失时治疗当前角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: false, minimumSourceAscension: 1 },
@@ -15,27 +31,11 @@ export const xingqiuCombatCoverage: CharacterCombatCoverage = {
     {
       characterId: "Xingqiu",
       damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "first-hit-multiplier",
-          id: "first-hit",
-          snapshotChecks: [
-            { expectedCoefficient: 1.68, talentLevel: 1 },
-            { expectedCoefficient: 3.024, talentLevel: 10 }
-          ]
-        },
-        {
-          coefficientParameterId: "second-hit-multiplier",
-          id: "second-hit",
-          snapshotChecks: [
-            { expectedCoefficient: 1.912, talentLevel: 1 },
-            { expectedCoefficient: 3.4416, talentLevel: 10 }
-          ]
-        }
-      ],
+      damageParts: skillParts,
       element: xingqiuDefinition.element,
       evaluator: "declared_direct",
       id: "xingqiu.skill.fatal_rainscreen",
+      scenarioParameters: skillParameters,
       kind: "damage",
       parameterReferences: [
         {
@@ -53,7 +53,6 @@ export const xingqiuCombatCoverage: CharacterCombatCoverage = {
           talentSlot: "skill"
         }
       ],
-      scalingStat: "attack",
       status: "verified",
       talentSlot: "skill"
     },
@@ -61,36 +60,11 @@ export const xingqiuCombatCoverage: CharacterCombatCoverage = {
       amplifyingReaction: { bonus: 0, kind: "vaporize_forward" },
       characterId: "Xingqiu",
       damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "first-hit-multiplier",
-          id: "first-hit",
-          snapshotChecks: [
-            { expectedCoefficient: 1.68, talentLevel: 1 },
-            { expectedCoefficient: 3.024, talentLevel: 10 }
-          ]
-        },
-        {
-          coefficientParameterId: "second-hit-multiplier",
-          id: "second-hit",
-          snapshotChecks: [
-            { expectedCoefficient: 1.912, talentLevel: 1 },
-            { expectedCoefficient: 3.4416, talentLevel: 10 }
-          ]
-        }
-      ],
+      damageParts: skillParts,
       element: xingqiuDefinition.element,
       evaluator: "declared_direct",
       id: "xingqiu.skill.fatal_rainscreen.double_pyro_aura_vaporize",
-      intrinsicEffects: [
-        {
-          fixedValue: 0.2,
-          kind: "flat",
-          label: "固有天赋 · 虚实工笔",
-          minimumSourceAscension: 4,
-          target: "damageBonus"
-        }
-      ],
+      scenarioParameters: skillParameters,
       kind: "damage",
       parameterReferences: [
         {
@@ -108,7 +82,6 @@ export const xingqiuCombatCoverage: CharacterCombatCoverage = {
           talentSlot: "skill"
         }
       ],
-      scalingStat: "attack",
       status: "verified",
       talentSlot: "skill"
     },
@@ -128,15 +101,7 @@ export const xingqiuCombatCoverage: CharacterCombatCoverage = {
       element: xingqiuDefinition.element,
       evaluator: "declared_direct",
       id: "xingqiu.burst.raincutter.rain_sword.single_volley",
-      intrinsicEffects: [
-        {
-          fixedValue: 0.2,
-          kind: "flat",
-          label: "固有天赋 · 虚实工笔",
-          minimumSourceAscension: 4,
-          target: "damageBonus"
-        }
-      ],
+      fieldPresence: "any",
       kind: "damage",
       parameterReferences: [
         {
@@ -206,29 +171,12 @@ export const xingqiuCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
-    {
-      activation: "active",
-      id: "xingqiu.raincutter.c2.hydro_resistance_shred",
-      label: "古华剑·裁雨留虹的剑雨命中后 · C2 水元素抗性降低",
-      source: { characterId: "Xingqiu", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["hydro"] },
-      value: { kind: "fixed", value: 0.15 }
-    },
-    {
-      activation: "active",
-      id: "xingqiu.raincutter.c4.fatal_rainscreen.damage_bonus",
-      label: "古华剑·裁雨留虹持续期间 · C4 画雨笼山伤害提升",
-      source: { characterId: "Xingqiu", kind: "character", minimumSourceConstellation: 4 },
-      target: "damageBonus",
-      targetFilter: {
-        actionIds: [
-          "xingqiu.skill.fatal_rainscreen",
-          "xingqiu.skill.fatal_rainscreen.double_pyro_aura_vaporize"
-        ]
-      },
-      value: { kind: "fixed", value: 0.5 }
-    }
+    { activation: "automatic", id: "xingqiu.passive.blades_amidst_raindrops.hydro_damage_bonus",
+      label: "虚实工笔 · 水元素伤害加成20%",
+      source: { kind: "character", characterId: "Xingqiu", minimumSourceAscension: 4 },
+      target: "damageBonus", targetFilter: { recipientSourceRelation: "source", elements: ["hydro"] },
+      value: { kind: "fixed", value: 0.2 } },
+    ...xingqiuConstellationProjection.actionEffects
   ],
   characterId: "Xingqiu",
   metrics: [
@@ -247,18 +195,15 @@ export const xingqiuCombatCoverage: CharacterCombatCoverage = {
       characterId: "Xingqiu",
       id: "xingqiu.burst.raincutter.rain_sword.single_volley",
       kind: "damage",
-      label: "古华剑·裁雨留虹 / 一次雨帘剑齐射（手填数量）",
+      label: "古华剑·裁雨留虹 / 单轮剑雨（选择剑数）",
       sourceActionId: "xingqiu.burst.raincutter.rain_sword.single_volley",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "The two Fatal Rainscreen hits are verified as a baseline direct action. A separate double Pyro-aura action declares both hits as Hydro-on-Pyro Vaporizes; it requires two correctly timed Pyro applications with no interfering aura and does not model the setup itself. At ascension 4+, the reviewed fixed A4 20% Hydro bonus is included for both selected E and Q metrics; the pinned local passive table is empty, so this is retained as an explicit source-reviewed constant rather than a fabricated parameter reference. One Raincutter coordinated-attack volley is burst[0] Hydro damage per Rain Sword, evaluated at hit time and multiplied by a caller-selected current sword count of two or three, plus the five-sword third volley at C6. That input is a manual snapshot and does not infer its sequence or cadence. One uninfused normal first hit is separately verified as baseline Physical damage. C2 Hydro resistance reduction after a Rain Sword hit and C4 Fatal Rainscreen damage bonus while Raincutter remains active are explicit current-action snapshots. Rain Sword damage reduction/healing, Raincutter triggering and cadence, elemental infusions, the Pyro-application setup, and other conditional effects remain in progress.",
+    "画雨笼山双段火底蒸发要求两段分别具备火底，不模拟附着准备。虚实工笔20%水伤统一用于全部自身水伤。C2减水抗与C4强化按用户确认默认Q已准备；C4仅把E自身基础倍率乘1.5，不进入普通增伤，不放大外部基础加值。剑雨单轮按所选2/3/5剑计算，五剑要求C6，C1护身剑不改变剑雨数量；来源可前台或后台，其他增益仍读取同一真实前台。C3/C5累计加级，未合计触发频率、持续时间或回能，护身雨帘剑治疗不在当前指标内。",
   label: xingqiuDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: xingqiuConstellationProjection.talentLevelConstellationBonuses
 }

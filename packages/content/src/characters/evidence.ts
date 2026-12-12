@@ -10,6 +10,7 @@ export interface ReviewedMultiScalingEvidenceSnapshotCheck {
 
 /** Shared reviewed provenance for one stat-specific term in a multi-scaling damage part. */
 interface ReviewedMultiScalingEvidenceTermBase {
+  readonly coefficientMultiplierStat?: "healingBonus"
   readonly coefficientMultiplierParameterId?: string
   readonly coefficientMultiplierScenarioParameterId?: string
   readonly coefficientMultiplierSnapshotChecks?: readonly ReviewedMultiScalingEvidenceSnapshotCheck[]

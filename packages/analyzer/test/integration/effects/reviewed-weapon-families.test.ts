@@ -113,10 +113,14 @@ it("allows both Talking Stick preparations but does not infer self auras from pa
 it("applies Bell defaults only to the foreground wearer and does not borrow another member's self shield", () => {
   const holder = build("Diluc", "TheBell")
   const diona = build("Diona", "FavoniusWarbow")
-  expect(resolve(holder).damageBonus).toBe(0)
-  expect(resolve(holder, [diona]).damageBonus).toBeCloseTo(0.12)
-  expect(resolve(holder, [diona], {}, diona.buildId).damageBonus).toBe(0)
-  expect(resolve(build("Dehya", "TheBell")).damageBonus).toBeCloseTo(0.12)
+  // Character talent bonuses are independent of the shield-gated weapon contribution under test.
+  const bellBonus = (result: ReturnType<typeof resolve>) => result.appliedEffects
+    .filter((effect) => effect.id.startsWith("weapon.the-bell."))
+    .reduce((sum, effect) => sum + effect.value, 0)
+  expect(bellBonus(resolve(holder))).toBe(0)
+  expect(bellBonus(resolve(holder, [diona]))).toBeCloseTo(0.12)
+  expect(bellBonus(resolve(holder, [diona], {}, diona.buildId))).toBe(0)
+  expect(bellBonus(resolve(build("Dehya", "TheBell")))).toBeCloseTo(0.12)
 })
 
 it("counts Cloudforged payments from the wearer's real cooldown and equipped four-piece, not teammate bursts", () => {

@@ -249,6 +249,17 @@ function matchesEffectCondition(
   gameData: GameDataRepository
 ): boolean {
   if (!effect.condition) return true
+  if (effect.condition.kind === "on_field_hp_fraction") {
+    const action = getCombatActionDefinition(scenario.targetActionId)
+    const onFieldBuildId = scenario.conditions.onFieldBuildId ??
+      (action?.kind === "damage" && action.fieldPresence !== "off_field" ? scenario.primary.buildId : null)
+    if (onFieldBuildId !== scenario.primary.buildId) return false
+    const currentHpFraction = scenario.conditions.onFieldCurrentHpFraction ?? 1
+    if (effect.condition.comparison === "less_than") return currentHpFraction < effect.condition.threshold
+    return effect.condition.comparison === "at_most"
+      ? currentHpFraction <= effect.condition.threshold
+      : currentHpFraction > effect.condition.threshold
+  }
   if (effect.condition.kind === "hexerei_secret_rite") {
     return hasHexereiSecretRite([scenario.primary, ...scenario.teammates].map((build) => build.characterId))
   }
@@ -487,7 +498,7 @@ export function evaluateScenarioAnalysis(
   scenario: EvaluationScenario, gameData: GameDataRepository, options: AnalyzeScenarioOptions = {}
 ): { readonly evaluation: ScenarioEvaluation; readonly analysis: ScenarioAnalysis } {
   const preparation = new AnalysisPreparation(gameData)
-  const evaluation = evaluateScenario(scenario, gameData, {}, preparation)
+  const evaluation = evaluateScenario(scenario, gameData, { collectConstellationExplanation: true }, preparation)
   return { evaluation, analysis: analyzeWithBaseline(scenario, gameData, evaluation, options, preparation) }
 }
 

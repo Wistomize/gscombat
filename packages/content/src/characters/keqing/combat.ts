@@ -1,9 +1,18 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import type { CombatEffectLifecycle } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { keqingConstellationProjection, keqingConstellations } from "./constellations.js"
 import { keqingDefinition } from "./definition.js"
 
+const jadeStellarPreparation: CombatEffectLifecycle = {
+  kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+  trigger: { event: "burst_cast", sourceFieldPresence: "on_field" },
+  explanation: "默认已施放天街巡游且处于8秒玉衡之贵窗口；施放时即生效，包含本次Q初始伤害，只提高本人属性，退场保留。"
+}
+
 export const keqingCombatCoverage: CharacterCombatCoverage = {
+  constellations: keqingConstellations,
   capabilities: [
     { id: "keqing.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "keqing.kit.normal-infusion", label: "星斗归位雷附魔普攻重击", kind: "normal_attack_infusion", elements: ["electro"], recipient: "self", sourceFieldPresence: "on_field", sustained: true, minimumSourceAscension: 1 },
@@ -117,23 +126,26 @@ export const keqingCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "active",
-      id: "keqing.constellation.4.attunement.electro_reaction.attack_percent",
-      label: "调律 · C4 雷元素相关反应触发后攻击力（10秒）",
-      source: { characterId: "Keqing", kind: "character", minimumSourceConstellation: 4 },
-      target: "attackPercent",
+      activation: "automatic",
+      id: "keqing.passive.aristocratic_dignity.crit_rate",
+      label: "玉衡之贵 · 施放天街巡游后暴击率提高15%（8秒）",
+      lifecycle: jadeStellarPreparation,
+      source: { characterId: "Keqing", kind: "character", minimumSourceAscension: 4 },
+      target: "critRate",
       targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.25 }
+      value: { kind: "fixed", value: 0.15 }
     },
     {
-      activation: "active",
-      id: "keqing.constellation.6.tenacious_star.full_stacks.electro_damage_bonus",
-      label: "抵天雷罚 · C6 普攻、重击、元素战技、元素爆发各触发一次后（雷元素伤害加成提高24%）",
-      source: { characterId: "Keqing", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["electro"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.24 }
-    }
+      activation: "automatic",
+      id: "keqing.passive.aristocratic_dignity.energy_recharge",
+      label: "玉衡之贵 · 施放天街巡游后元素充能效率提高15%（8秒）",
+      lifecycle: jadeStellarPreparation,
+      source: { characterId: "Keqing", kind: "character", minimumSourceAscension: 4 },
+      target: "energyRecharge",
+      targetFilter: { recipientSourceRelation: "source" },
+      value: { kind: "fixed", value: 0.15 }
+    },
+    ...keqingConstellationProjection.actionEffects
   ],
   characterId: "Keqing",
   metrics: [
@@ -149,11 +161,8 @@ export const keqingCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Stellar Restoration's initial Lightning Stiletto hit and Starward Sword's initial hit remain verified baseline C0 attack-scaling Electro actions. The selected core action is exactly one Stellar Restoration recast slash after a Lightning Stiletto has already been placed: Attack × skill[1]. The pinned 6.7 snapshot gives skill[1] as 168.0% Attack at Skill Level 1 and 302.4% at Level 10, and the fixed Genshin Optimizer sheet maps its Skill slash node to that parameter. The action's sole precondition is an existing Stiletto; it does not infer placement, projectile travel, teleport position, or a rotation. It declares no target aura or reaction. The C4 reaction Attack increase is an explicit user-selected self snapshot after a confirmed Electro-related reaction and does not infer its trigger, duration, or timing. C6 separately exposes the full four independent Normal Attack, Charged Attack, Skill, and Burst stack snapshot as 24% Electro Damage Bonus for Keqing's current Electro action; it does not infer the four actions or their eight-second windows. The initial Stiletto, Charged Attack Thunderclap Slash, recast-created five-second Electro infusion, Jade-Stellar's post-burst Critical Rate and Energy Recharge, C1 recast AoEs, the burst's remaining hits, and all other passives, constellations, timing, external effects, and character states remain excluded.",
+    "星斗归位回刺斩指标只计算已放置雷楔后的单次斩击，使用最终攻击×skill[1]；Lv1为168%，Lv10为302.4%，C5累计提高E等级。雷楔初次命中与Q初段仍保留原底层动作，不合成循环。突破四后玉衡之贵默认Q窗口已准备，施放时即获得本人15%暴击率与15%充能，Q当次初段同样受益；暴击率属于面板属性而非目标限定命中暴击。C4仅在当前队伍具备刻晴本人雷元素攻击触发反应的能力时，自动准备10秒25%攻击增益，不借用队友的反应资格。C6廉贞默认普攻、重击、战技、爆发四类独立窗口均已准备，本人雷伤增加24%；C3/C5累计加级，旧显式效果ID不重复叠加。已获得的自身增益退场保留，不给队友或改变实际前台。C1起点与终点的独立50%攻击雷伤按用户决定不计入，不新增指标、不合入回刺斩，也不赋予战技伤害身份；C2概率产球不折算为单次伤害。主指标保持无反应，既有雷附魔能力不代表新增普通攻击或雷暴连斩指标。",
   label: keqingDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: keqingConstellationProjection.talentLevelConstellationBonuses
 }

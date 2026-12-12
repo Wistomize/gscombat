@@ -1,12 +1,32 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
-import type { CharacterCombatCoverage } from "../../combat/types.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
+import type { CharacterCombatCoverage, CombatActionStatEffect } from "../../combat/types.js"
 
+import { yunJinConstellations } from "./constellations.js"
 import { yunJinDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(yunJinConstellations)
+const flagEffectId = "yun_jin.burst.flying_cloud_flag_formation.base_damage_increase"
+const flagHitQuota = { count: 30, groupId: "yun_jin.flying_cloud_flag_formation" }
+// Incremental tiers reuse the shared distinct-element condition; totals match YunJin/passive2[0..3].
+const breakingConventionsEffects: readonly CombatActionStatEffect[] = [0.025, 0.025, 0.025, 0.04].map((increment, index) => ({
+  activation: "maximum_reachable",
+  condition: { kind: "team_unique_element_count", minimum: index + 1 },
+  id: `yun_jin.passive.breaking_conventions.unique_element_${index + 1}.base_damage_increase`,
+  label: `莫从恒蹊 · 第${index + 1}种队伍元素（额外${increment * 100}%防御力的普攻基础加值）`,
+  hitQuota: flagHitQuota,
+  source: { characterId: "YunJin", kind: "character", minimumSourceAscension: 4 },
+  target: "baseDamageFlat",
+  targetFilter: { attackKinds: ["normal"] },
+  value: { kind: "source_final_defense", multiplier: { kind: "fixed", value: increment } }
+}))
+
 export const yunJinCombatCoverage: CharacterCombatCoverage = {
+  constellations: yunJinConstellations,
   capabilities: [
     { id: "yun-jin.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("yun-jin", 5),
+    ...constellationExecution.capabilities,
     ...declareWeaponHitCapabilities(yunJinDefinition),
     declareHitCapability("yun-jin.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["geo"]),
   ],
@@ -122,8 +142,9 @@ export const yunJinCombatCoverage: CharacterCombatCoverage = {
   actionEffects: [
     {
       activation: "maximum_reachable",
-      id: "yun_jin.burst.flying_cloud_flag_formation.base_damage_increase",
+      id: flagEffectId,
       label: "飞云旗阵 · 普通攻击基础伤害提升",
+      hitQuota: flagHitQuota,
       source: { characterId: "YunJin", kind: "character" },
       target: "baseDamageFlat",
       targetFilter: { attackKinds: ["normal"] },
@@ -141,15 +162,8 @@ export const yunJinCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "active",
-      id: "yun_jin.constellation.2.myriad_mise_en_scene.normal_attack_damage_bonus",
-      label: "诸般切末 · C2 施放破嶂见旌仪后普通攻击伤害加成（12秒）",
-      source: { characterId: "YunJin", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
-      targetFilter: { attackKinds: ["normal"] },
-      value: { kind: "fixed", value: 0.15 }
-    }
+    ...breakingConventionsEffects,
+    ...constellationExecution.actionEffects
   ],
   characterId: "YunJin",
   metrics: [
@@ -158,19 +172,8 @@ export const yunJinCombatCoverage: CharacterCombatCoverage = {
       id: "yun_jin.burst.flying_cloud_flag_formation.base_damage_increase",
       kind: "scalar",
       label: "飞云旗阵 / 单次普通攻击基础增伤值",
-      ratioParameter: {
-        reference: {
-          groupId: "burst",
-          id: "normal-attack-flat-damage-ratio",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "burst"
-        },
-        snapshotChecks: [
-          { expectedValue: 0.3216, talentLevel: 1 },
-          { expectedValue: 0.57888, talentLevel: 10 }
-        ]
-      },
+      ratio: 0,
+      postCapActionEffectIds: [flagEffectId, ...breakingConventionsEffects.map(effect => effect.id)],
       recipientRequirements: [],
       scalingStat: "defense",
       semantic: "normal_attack_flat_damage_bonus",
@@ -196,11 +199,8 @@ export const yunJinCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One uninfused normal first hit is verified as baseline Physical damage. The selected support profile verifies Flying Cloud Flag Formation's base DEF-scaled damage increase for one Normal Attack hit, including C3 talent levels, without applying it to a fixed main DPS. C2 can be selected as an explicit current-action snapshot after Yun Jin casts Spring Spirit Summoning: Yun Jin and teammates gain 15% damage bonus only for Normal Attacks. C6 exposes its separate 12% Normal Attack Speed support scalar for Flying Cloud Flag Formation recipients; it is zero below C6 and does not model cast, duration, timing, stack consumption, or a rotation. The party-element passive increment, charged holds and temporary shield remain in progress.",
+    "One uninfused normal first hit is verified as baseline Physical damage. Flying Cloud Flag Formation reports one Normal Attack's source-DEF-scaled base-damage increase and inherits C3 Burst levels. Its support scalar references the same Q and A4 effects as damage: A4 adds 2.5/5/7.5/11.5% source final DEF for 1/2/3/4 distinct configured party elements, only after ascension four. Q and A4 share one recipient-local pool of 30 flag charges; each eligible Normal Attack hit consumes one charge within this single-target action, without removing later hits. C2 remains an explicit post-Burst snapshot that grants 15% Normal Attack Damage Bonus. At C4+, a party containing any Pyro, Hydro, Electro or Cryo teammate automatically prepares the reviewed Crystallize or Lunar-Crystallize state: Yun Jin gains 20% Defense for 12 seconds, retains it after leaving the field, and the higher source Defense flows into her own Skill/Burst damage and Flying Cloud Flag Formation. Pure Geo, Anemo and Dendro teams do not prepare it. C6 separately exposes 12% Normal Attack Speed as a support scalar, never as a damage multiplier or rotation estimate.",
   label: yunJinDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

@@ -1,9 +1,13 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { clorindeC6PursuitActionId, clorindeConstellationProjection, clorindeConstellations,
+  clorindeNightVigilActionId, clorindePactActionId } from "./constellations.js"
 import { clorindeDefinition } from "./definition.js"
+import { clorindeDarkShatteringFlameEffect } from "./effects.js"
 
 export const clorindeCombatCoverage: CharacterCombatCoverage = {
+  constellations: clorindeConstellations,
   capabilities: [
     { id: "clorinde.kit.normal-infusion", label: "夜巡雷元素普攻", kind: "normal_attack_infusion", elements: ["electro"], recipient: "self", sourceFieldPresence: "on_field", sustained: true },
     { id: "clorinde.kit.bond-of-life-gain", label: "夜巡普攻获得自身生命之契", kind: "bond_of_life_gain", recipient: "self", sourceFieldPresence: "on_field", sustained: true },
@@ -49,17 +53,18 @@ export const clorindeCombatCoverage: CharacterCombatCoverage = {
       damageKind: "direct",
       damageParts: [
         {
-          coefficientParameterId: "night-vigil-normal-attack-damage",
           id: "night-vigil-normal-attack",
-          snapshotChecks: [
-            { expectedCoefficient: 0.267632, talentLevel: 1 },
-            { expectedCoefficient: 0.52904, talentLevel: 10 }
-          ]
-        }
+          scalingTerms: [{ stat: "attack", coefficientParameterId: "night-vigil-normal-attack-damage", snapshotChecks: [
+            { expectedCoefficient: 0.38786, talentLevel: 1 },
+            { expectedCoefficient: 0.7667, talentLevel: 10 }
+          ] }]
+        },
+        { id: "c1-nightvigil-shade", scalingTerms: [{ stat: "attack", fixedCoefficient: 0.3 }] }
       ],
       element: clorindeDefinition.element,
       evaluator: "declared_direct",
-      id: "clorinde.skill.hunter_vigil.night_vigil.normal_attack",
+      fieldPresence: "on_field",
+      id: clorindeNightVigilActionId,
       intrinsicEffects: [
         {
           coefficientParameterId: "a4-lawful-remuneration-crit-rate-per-stack",
@@ -76,7 +81,7 @@ export const clorindeCombatCoverage: CharacterCombatCoverage = {
         {
           groupId: "skill",
           id: "night-vigil-normal-attack-damage",
-          parameterIndex: 0,
+          parameterIndex: 1,
           source: "talent",
           talentSlot: "skill"
         },
@@ -88,9 +93,39 @@ export const clorindeCombatCoverage: CharacterCombatCoverage = {
           talentSlot: "passive"
         }
       ],
-      scalingStat: "attack",
       status: "verified",
-      talentSlot: "normal"
+      talentSlot: "normal",
+      timeline: { duration: 1, damageEvents: [
+        { at: 0, id: "night-vigil-normal-attack", damagePartId: "night-vigil-normal-attack", snapshot: "hit" },
+        { at: 0, id: "c1-nightvigil-shade-first", damagePartId: "c1-nightvigil-shade", snapshot: "hit", minimumSourceConstellation: 1 },
+        { at: 0, id: "c1-nightvigil-shade-second", damagePartId: "c1-nightvigil-shade", snapshot: "hit", minimumSourceConstellation: 1 }
+      ] }
+    },
+    {
+      characterId: "Clorinde", id: clorindePactActionId, kind: "damage", damageKind: "direct",
+      evaluator: "declared_direct", element: "electro", fieldPresence: "on_field", talentSlot: "normal", status: "verified",
+      damageParts: [{ id: "impale-the-night-pact", scalingTerms: [{ stat: "attack",
+        coefficientParameterId: "impale-the-night-pact-damage", snapshotChecks: [
+          { expectedCoefficient: 0.25112, talentLevel: 1 },
+          { expectedCoefficient: 0.4964, talentLevel: 10 }
+        ] }] },
+        { id: "c1-nightvigil-shade", scalingTerms: [{ stat: "attack", fixedCoefficient: 0.3 }] }
+      ],
+      intrinsicEffects: [{ coefficientParameterId: "a4-lawful-remuneration-crit-rate-per-stack", kind: "flat",
+        label: "契令的酬偿 · 夜巡满两层", minimumSourceAscension: 4,
+        snapshotChecks: [{ expectedCoefficient: 0.1, talentLevel: 1 }], target: "critRate", valueMultiplier: 2 }],
+      parameterReferences: [
+        { groupId: "skill", id: "impale-the-night-pact-damage", parameterIndex: 6, source: "talent", talentSlot: "skill" },
+        { groupId: "passive2", id: "a4-lawful-remuneration-crit-rate-per-stack", parameterIndex: 2,
+          source: "talent", talentSlot: "passive" }
+      ],
+      timeline: { duration: 1, damageEvents: [
+        { at: 0, id: "impale-the-night-pact-first", damagePartId: "impale-the-night-pact", snapshot: "hit" },
+        { at: 0, id: "impale-the-night-pact-second", damagePartId: "impale-the-night-pact", snapshot: "hit" },
+        { at: 0, id: "impale-the-night-pact-third", damagePartId: "impale-the-night-pact", snapshot: "hit" },
+        { at: 0, id: "c1-nightvigil-shade-first", damagePartId: "c1-nightvigil-shade", snapshot: "hit", minimumSourceConstellation: 1 },
+        { at: 0, id: "c1-nightvigil-shade-second", damagePartId: "c1-nightvigil-shade", snapshot: "hit", minimumSourceConstellation: 1 }
+      ] }
     },
     {
       characterId: "Clorinde",
@@ -121,34 +156,21 @@ export const clorindeCombatCoverage: CharacterCombatCoverage = {
       scalingStat: "attack",
       status: "verified",
       talentSlot: "burst"
-    }
-  ],
-  actionEffects: [
-    {
-      activation: "automatic",
-      id: "clorinde.constellation.6.hence_never_shall_hope_perish.after_hunter_vigil.crit_rate",
-      label: "「为此，勿将希望弃扬」· C6 施放狩夜之巡后12秒内暴击率提升10%",
-      source: { characterId: "Clorinde", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: {
-        actionIds: ["clorinde.skill.hunter_vigil.night_vigil.normal_attack"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.1 }
     },
     {
-      activation: "automatic",
-      id: "clorinde.constellation.6.hence_never_shall_hope_perish.after_hunter_vigil.crit_damage",
-      label: "「为此，勿将希望弃扬」· C6 施放狩夜之巡后12秒内暴击伤害提升70%",
-      source: { characterId: "Clorinde", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["clorinde.skill.hunter_vigil.night_vigil.normal_attack"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.7 }
+      characterId: "Clorinde", id: clorindeC6PursuitActionId, kind: "damage", damageKind: "direct",
+      evaluator: "declared_direct", element: "electro", fieldPresence: "on_field", talentSlot: "normal", status: "verified",
+      damageParts: [{ id: "c6-glimbright-shade", scalingTerms: [{ stat: "attack", fixedCoefficient: 2 }] }],
+      intrinsicEffects: [{ coefficientParameterId: "a4-lawful-remuneration-crit-rate-per-stack", kind: "flat",
+        label: "契令的酬偿 · 夜巡满两层", minimumSourceAscension: 4,
+        snapshotChecks: [{ expectedCoefficient: 0.1, talentLevel: 1 }], target: "critRate", valueMultiplier: 2 }],
+      parameterReferences: [{ groupId: "passive2", id: "a4-lawful-remuneration-crit-rate-per-stack", parameterIndex: 2,
+        source: "talent", talentSlot: "passive" }],
+      timeline: { duration: 1, damageEvents: [{ at: 0, id: "c6-glimbright-shade", damagePartId: "c6-glimbright-shade",
+        snapshot: "hit", minimumSourceConstellation: 6 }] }
     }
   ],
+  actionEffects: [clorindeDarkShatteringFlameEffect(0), ...clorindeConstellationProjection.actionEffects],
   characterId: "Clorinde",
   metrics: [
     {
@@ -156,18 +178,21 @@ export const clorindeCombatCoverage: CharacterCombatCoverage = {
       characterId: "Clorinde",
       id: "clorinde.skill.hunter_vigil.night_vigil.normal_attack",
       kind: "damage",
-      label: "狩夜之巡 / 夜巡状态普通攻击（无反应）",
+      label: "狩夜之巡 / 强化驰猎单次射击（C1起含两次协同，无反应）",
       sourceActionId: "clorinde.skill.hunter_vigil.night_vigil.normal_attack",
       status: "verified",
       target: "enemy"
-    }
+    },
+    { actionId: clorindePactActionId, sourceActionId: clorindePactActionId, id: clorindePactActionId,
+      characterId: "Clorinde", kind: "damage", label: "狩夜之巡 / 贯夜·契令强化突进（三段，C1起含两次协同，无反应）",
+      status: "verified", target: "enemy" },
+    { actionId: clorindeC6PursuitActionId, sourceActionId: clorindeC6PursuitActionId, id: clorindeC6PursuitActionId,
+      characterId: "Clorinde", kind: "damage", label: "明烛之影 / 贯夜·契令触发单次追击（无反应）",
+      minimumSourceConstellation: 6, status: "verified", target: "enemy" }
   ],
   detail:
-    "One uninfused first normal-attack hit and one Last Lightfall hit remain verified baseline attack-scaling actions. The selected core action is exactly one Normal Attack during Hunter's Vigil's Night Vigil state: Attack × skill[0]. At Ascension 4 or above, the conventional full two-stack Lawful Remuneration state adds 20% Critical Rate. Because the action itself is inside the post-cast Night Vigil state, C6 automatically adds its twelve-second 10% Crit Rate and 70% Crit DMG bonuses. The separately triggered 200% Attack Glimbright-Shade pursuit is not part of an ordinary Night Vigil shot and remains outside this one-hit metric. The action declares no target aura or reaction and does not infer Bond of Life changes, Impale the Night, pursuit triggers, or a rotation.",
+    "强化驰猎按射击前生命之契不足100%准备，使用skill[1]；贯夜·契令按施放前生命之契至少100%准备，以skill[6]分别结算三段本体后合计。两者C1起均按1.2秒冷却已就绪，额外合计两次固定30%攻击的雷普攻协同，三段突进不重复触发三组C1。两者读取有效E等级，但伤害类别均为普攻，不吃战技专属增伤。C6明烛之影为独立200%攻击雷普攻指标，默认贯夜·契令触发、1秒冷却就绪，不并入射击或突进、不乘六次。突破一且队伍可触发雷元素相关反应时，破夜的明焰默认满三层：A1为min(60%最终攻击,1800)，C2替换为min(90%最终攻击,2700)，分别加入各次雷普攻及Q的基础区。夜巡动作在突破四后按契令的酬偿满两层增加20%暴击，C6再加10%暴击与70%暴伤。C3/C5累计提升E/Q等级，固定命座倍率不随天赋升级。保留普通首段和Q单次命中的内部动作；C4仅按本次Q授予的生命之契比例两倍转为爆发增伤，最高200%，不预存额外生命之契。所有指标不模拟循环或额外目标附着。",
   label: clorindeDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: clorindeConstellationProjection.talentLevelConstellationBonuses
 }

@@ -1,6 +1,7 @@
 import Type from "typebox"
 
 import { CharacterBuildSchema } from "./builds.js"
+import { ConstellationWarningsSchema, ConstellationExplanationSchema } from "./constellations.js"
 import { MetricEvaluationContextSchema } from "./scenarios.js"
 
 const ScalingStatSchema = Type.Union([
@@ -18,10 +19,45 @@ const HealingScalingStatSchema = Type.Union([
   Type.Literal("hp")
 ])
 
+const PartyElementSchema = Type.Union([
+  Type.Literal("pyro"), Type.Literal("hydro"), Type.Literal("electro"), Type.Literal("cryo"),
+  Type.Literal("anemo"), Type.Literal("geo"), Type.Literal("dendro")
+])
+const ActiveMoonsignLevelSchema = Type.Union([Type.Literal("nascent_gleam"), Type.Literal("ascendant_gleam")])
+
 const MetricConditionSchema = Type.Union([
   Type.Object({
-    kind: Type.Literal("recipient_in_source_area"),
+    kind: Type.Literal("party_element_rank"),
     label: Type.String(),
+    element: PartyElementSchema,
+    requiredRank: Type.Integer({ minimum: 1, maximum: 7 }),
+    actualRank: Type.Union([Type.Integer({ minimum: 1, maximum: 7 }), Type.Null()]),
+    rankedElements: Type.Array(Type.Object({ element: PartyElementSchema, count: Type.Integer({ minimum: 1, maximum: 4 }) })),
+    satisfied: Type.Boolean()
+  }),
+  Type.Object({
+    kind: Type.Literal("moonsign_level"),
+    label: Type.String(),
+    actualLevel: Type.Union([Type.Literal("none"), ActiveMoonsignLevelSchema]),
+    minimumLevel: ActiveMoonsignLevelSchema,
+    satisfied: Type.Boolean()
+  }),
+  Type.Object({
+    kind: Type.Union([Type.Literal("source_healing_capability"), Type.Literal("source_shield_capability")]),
+    capabilityId: Type.String(),
+    label: Type.String(),
+    satisfied: Type.Boolean()
+  }),
+  Type.Object({
+    kind: Type.Union([Type.Literal("recipient_in_source_area"), Type.Literal("recipient_on_field"),
+      Type.Literal("recipient_off_field"), Type.Literal("source_effect")]),
+    label: Type.String(),
+    satisfied: Type.Boolean()
+  }),
+  Type.Object({
+    kind: Type.Literal("recipient_source_relation"),
+    label: Type.String(),
+    relation: Type.Union([Type.Literal("source"), Type.Literal("not_source")]),
     satisfied: Type.Boolean()
   }),
   Type.Object({
@@ -256,6 +292,8 @@ export type SupportMetricEvaluationRequest = Type.Static<typeof SupportMetricEva
 
 /** Response returned by the support-metric endpoint with its formula tree and evaluated conditions. */
 export const SupportMetricEvaluationResponseSchema = Type.Object({
+  constellationWarnings: Type.Optional(ConstellationWarningsSchema),
+  constellationExplanation: Type.Optional(ConstellationExplanationSchema),
   engineVersion: Type.String({ minLength: 1, maxLength: 40 }),
   metric: SupportMetricResultSchema
 })

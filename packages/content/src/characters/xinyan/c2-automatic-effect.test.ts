@@ -23,9 +23,11 @@ describe("Xinyan C2 automatic effect", () => {
       label: "C2 · 开场即兴段：叛逆刮弦初段物理伤害暴击率 +100%",
       source: { characterId: "Xinyan", kind: "character", minimumSourceConstellation: 2 },
       target: "critRate",
+      critRateScope: "hit",
       targetFilter: {
         actionIds: ["xinyan.burst.riff_revolution.initial_strum"],
-        elements: ["physical"]
+        elements: ["physical"],
+        recipientSourceRelation: "source"
       },
       value: { kind: "fixed", value: 1 }
     })

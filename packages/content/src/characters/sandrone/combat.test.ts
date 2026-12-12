@@ -9,7 +9,7 @@ describe("Sandrone combat content", () => {
     )
 
     expect(action).toMatchObject({
-      damageKind: "special_reaction",
+      damageKind: "direct",
       damageParts: [
         {
           coefficientParameterId: "prism-bullet-stellar-superconduct-damage",
@@ -19,7 +19,7 @@ describe("Sandrone combat content", () => {
           ]
         }
       ],
-      evaluator: "declared_special_reaction",
+      evaluator: "declared_direct",
       parameterReferences: [
         {
           groupId: "skill",
@@ -34,10 +34,9 @@ describe("Sandrone combat content", () => {
           minimumValue: 0
         }
       ],
-      specialReaction: {
-        kind: "stellar_superconduct",
-        stellarStoredElementalApplicationsParameterId: "stored-elemental-applications"
-      }
+      timeline: { damageEvents: [{ specialReaction: {
+        kind: "stellar_superconduct", stellarStoredElementalApplicationsParameterId: "stored-elemental-applications"
+      } }] }
     })
     expect(sandroneCombatCoverage.metrics).toEqual(
       expect.arrayContaining([

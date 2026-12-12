@@ -1,4 +1,7 @@
 import { AnalysisPreparation } from "../core/analysis-preparation.js"
+import { ConstellationExplanationCollector } from "../core/constellation-explanation.js"
+import { withConstellationReads, type ConstellationReads } from "../core/constellation-reads.js"
+import type { ConstellationObserver } from "../core/constellation-observation.js"
 import { AnalysisInputError } from "../core/errors.js"
 import { resolveFieldContext } from "../core/field-presence.js"
 import {
@@ -14,6 +17,7 @@ import {
 import {
   validateCharacterBuild,
   type ArtifactStat,
+  type ConstellationExplanation,
   type EvaluationScenario
 } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
@@ -28,7 +32,7 @@ import { evaluateDeclaredDirectScenarioAction } from "../evaluators/direct.js"
 import { evaluateDeclaredSpecialReactionScenarioAction } from "../evaluators/special-reaction.js"
 import { evaluateDeclaredTransformativeScenarioAction } from "../evaluators/transformative.js"
 import type { ResolvedDeclaredScenarioStats } from "../evaluators/types.js"
-import { resolveTeamBuffs, type AppliedScenarioBuff } from "./buffs.js"
+import { getConsumedResonanceBuffStats, resolveTeamBuffs, type AppliedScenarioBuff } from "./buffs.js"
 import { resolveTeamState, type ResolvedTeamState } from "./team-state.js"
 
 export type { AppliedScenarioBuff } from "./buffs.js"
@@ -43,6 +47,7 @@ export interface ScenarioTargetEvaluation {
 }
 
 export interface ScenarioEvaluation extends ScenarioTargetEvaluation {
+  readonly constellationExplanation?: ConstellationExplanation
   /** Total expected damage of the selected core action, never a full-rotation DPR or DPS. */
   readonly actionExpectedDamage: number
   readonly appliedBuffs: readonly AppliedScenarioBuff[]
@@ -50,6 +55,8 @@ export interface ScenarioEvaluation extends ScenarioTargetEvaluation {
 }
 
 export interface ScenarioIntervention {
+  /** Enabled only by the authoritative report, never inherited by counterfactual requests. */
+  readonly collectConstellationExplanation?: boolean
   readonly transformCriticalStats?: CriticalStatsTransform
   readonly artifactStatDeltas?: Partial<Readonly<Record<ArtifactStat, number>>>
 }
@@ -74,7 +81,7 @@ function getVerifiedDamageAction(scenario: EvaluationScenario) {
         `but build has constellation ${scenario.primary.constellation}`
     )
   }
-  return action
+  return { action, selectableMetrics }
 }
 
 function assertScenarioBuildsAreValid(scenario: EvaluationScenario): void {
@@ -91,10 +98,20 @@ function evaluateVerifiedTargetAction(
   gameData: GameDataRepository,
   appliedBuffs: readonly AppliedScenarioBuff[],
   intervention: ScenarioIntervention,
-  preparation: AnalysisPreparation
+  preparation: AnalysisPreparation,
+  constellationObserver?: ConstellationObserver
 ): ScenarioTargetEvaluation {
-  const action = getVerifiedDamageAction(scenario)
-  const fieldContext = { ...resolveFieldContext(action, scenario.primary, scenario.teammates, scenario.conditions.onFieldBuildId),
+  const { action } = getVerifiedDamageAction(scenario)
+  const fieldContext = { ...resolveFieldContext(
+    action,
+    scenario.primary,
+    scenario.teammates,
+    scenario.conditions.onFieldBuildId,
+    scenario.conditions.onFieldCurrentHpFraction
+  ),
+    ...(scenario.conditions.partyCurrentNightsoulPoints === undefined ? {} : {
+      partyCurrentNightsoulPoints: scenario.conditions.partyCurrentNightsoulPoints
+    }),
     targetFrozen: scenario.conditions.targetFrozen ?? false,
     targetIsSlime: scenario.conditions.targetIsSlime ?? false,
     arrowHitsWeakPoint: scenario.conditions.arrowHitsWeakPoint ?? false,
@@ -103,6 +120,8 @@ function evaluateVerifiedTargetAction(
   if (action.evaluator === "declared_direct") {
     const artifactStatDeltas = intervention.artifactStatDeltas
     const rotationElementOverrides = resolveActiveElementOverrideWindows({
+      constellationObserver,
+      fieldContext,
       activeEffectIds: scenario.conditions.activeEffectIds,
       gameData,
       primary: scenario.primary,
@@ -110,6 +129,7 @@ function evaluateVerifiedTargetAction(
       teammates: scenario.teammates
     })
     return evaluateDeclaredDirectScenarioAction({
+      constellationObserver,
       ...(intervention.transformCriticalStats ? { transformCriticalStats: intervention.transformCriticalStats } : {}),
       preparation,
       activeEffectIds: scenario.conditions.activeEffectIds,
@@ -135,6 +155,7 @@ function evaluateVerifiedTargetAction(
   if (action.evaluator === "declared_transformative") {
     const artifactStatDeltas = intervention.artifactStatDeltas
     return evaluateDeclaredTransformativeScenarioAction({
+      constellationObserver,
       preparation,
       activeEffectIds: scenario.conditions.activeEffectIds,
       ...(scenario.conditions.activeEffectSourceBuildIds === undefined
@@ -157,6 +178,7 @@ function evaluateVerifiedTargetAction(
   if (action.evaluator === "declared_special_reaction") {
     const artifactStatDeltas = intervention.artifactStatDeltas
     return evaluateDeclaredSpecialReactionScenarioAction({
+      constellationObserver,
       ...(intervention.transformCriticalStats ? { transformCriticalStats: intervention.transformCriticalStats } : {}),
       preparation,
       activeEffectIds: scenario.conditions.activeEffectIds,
@@ -187,6 +209,16 @@ export function evaluatePreparedScenario(
   intervention: ScenarioIntervention = {},
   preparation = new AnalysisPreparation(gameData)
 ): ScenarioEvaluation {
+  return intervention.collectConstellationExplanation
+    ? withConstellationReads(scenario.primary.buildId, reads =>
+        evaluatePreparedResult(scenario, gameData, intervention, preparation, reads))
+    : evaluatePreparedResult(scenario, gameData, intervention, preparation)
+}
+
+function evaluatePreparedResult(
+  scenario: EvaluationScenario, gameData: GameDataRepository, intervention: ScenarioIntervention,
+  preparation: AnalysisPreparation, reads?: ConstellationReads
+): ScenarioEvaluation {
   if (scenario.gameDataVersion !== gameData.getManifest().gameVersion) {
     throw new AnalysisInputError("game_data_version_mismatch", `Game-data version mismatch: scenario ${scenario.gameDataVersion}`)
   }
@@ -194,11 +226,18 @@ export function evaluatePreparedScenario(
   const teamState = resolveTeamState(scenario.primary, scenario.teammates, gameData)
   validateWeaponChoices(scenario)
   const normalizedScenario = normalizeScenarioEffectSelections(scenario, gameData, teamState)
-  const action = getVerifiedDamageAction(normalizedScenario)
-  const appliedBuffs = resolveTeamBuffs(normalizedScenario, gameData, teamState, action)
-  const targetEvaluation = evaluateVerifiedTargetAction(normalizedScenario, gameData, appliedBuffs, intervention, preparation)
+  const { action, selectableMetrics } = getVerifiedDamageAction(normalizedScenario)
+  const collector = reads
+    ? new ConstellationExplanationCollector(normalizedScenario.primary, action.id,
+      normalizedScenario.conditions.activeEffectIds, reads) : undefined
+  const appliedBuffs = resolveTeamBuffs(normalizedScenario, gameData, teamState, action, collector)
+  const targetEvaluation = evaluateVerifiedTargetAction(normalizedScenario, gameData, appliedBuffs, intervention, preparation, collector)
   return {
     ...targetEvaluation,
+    ...(collector ? { constellationExplanation: collector.finishDamage(targetEvaluation.appliedEffects, action.id,
+      selectableMetrics.map(metric => metric.id), targetEvaluation.rotation.events.length > 0,
+      targetEvaluation.rotation.events.flatMap(event => event.hitCount > 0 && event.elementOverride ? [event.elementOverride.id] : []),
+      getConsumedResonanceBuffStats(targetEvaluation.rotation.events)) } : {}),
     actionExpectedDamage: targetEvaluation.rotation.dpr,
     appliedBuffs,
     appliedEffects: targetEvaluation.appliedEffects,

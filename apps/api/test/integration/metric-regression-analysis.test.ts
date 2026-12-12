@@ -1,6 +1,6 @@
 import { evaluateCombatMetric, evaluateScenario } from "@gscombat/analyzer"
 import { raidenNationalBuiltinBuild, raidenNationalBuiltinScenario } from "@gscombat/content"
-import type { AnalysisResponse, CharacterBuild, EvaluationScenario } from "@gscombat/contracts"
+import type { AnalysisResponse, CatalogResponse, CharacterBuild, EvaluationScenario } from "@gscombat/contracts"
 import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 import { afterAll, describe, expect, it } from "vitest"
 
@@ -44,6 +44,29 @@ afterAll(async () => {
 })
 
 describe("repaired metric public analysis consistency", () => {
+  it("maps Mualani's retired C6 request to one bite without exposing retired fixed inputs", async () => {
+    const primary = build("Mualani", "FavoniusCodex", 6)
+    const canonicalId = "mualani.skill.surfshark_wavebreaker.sharkys_surging_bite.full_wave_momentum"
+    const legacyId = "mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.maximum_reachable"
+    const canonical = await analyze(scenario(primary, canonicalId))
+    const legacyInput = scenario(primary, legacyId)
+    const legacy = await analyze({ ...legacyInput, conditions: { ...legacyInput.conditions,
+      actionParameters: { "c6-c1-sharkys-surging-bite-count": 3 } } })
+    expect(legacy.evaluation.rotation.events).toHaveLength(1)
+    expect(legacy.analysis.baselineExpectedDamage).toBe(canonical.analysis.baselineExpectedDamage)
+    expect(legacy.analysis.marginalSubstats).toEqual(canonical.analysis.marginalSubstats)
+    const response = await app.inject({ method: "GET", url: "/v1/catalog" })
+    expect(response.statusCode, response.body).toBe(200)
+    const catalog = response.json<CatalogResponse>()
+    const mualani = catalog.characters.find((entry) => entry.characterId === "Mualani")!
+    expect(mualani.primaryActions).toHaveLength(2)
+    expect(mualani.primaryActions.some((entry) => entry.id === legacyId)).toBe(false)
+    expect(mualani.primaryActions.find((entry) => entry.id === canonicalId)!.scenarioParameters ?? [])
+      .toEqual([])
+    const varesa = catalog.characters.find((entry) => entry.characterId === "Varesa")!
+    expect(varesa.primaryActions).toHaveLength(3)
+  })
+
   it("resolves all four legacy Mavuika no-reaction IDs and rejects a low-constellation C6 request", async () => {
     const primary = build("Mavuika", "FavoniusGreatsword", 6)
     for (const branch of ["flamestrider_crash", "scorching_ring"]) {

@@ -13,7 +13,7 @@ describe("catalog contracts", () => {
           characterId: "Xiangling",
           label: "香菱",
           primaryActionIds: ["character"],
-          primaryActions: [{ id: "character", label: "角色来源" }],
+          primaryActions: [{ fieldPresence: "any", id: "character", label: "角色来源" }],
           supportMetrics: [],
           weaponType: "polearm"
         }

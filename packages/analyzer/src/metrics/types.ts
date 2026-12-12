@@ -3,10 +3,12 @@ import type {
   CombatDamageBonusAttackType,
   CombatMetricScalingStat,
   CombatScalarMetricSemantic,
-  CombatScalarMetricUnit
+  CombatScalarMetricUnit,
+  MoonsignLevel
 } from "@gscombat/content"
 import type {
   CharacterBuild,
+  ConstellationExplanation,
   EvaluationScenario,
   MetricEvaluationContext,
   MetricFriendlyRecipientContext,
@@ -29,6 +31,8 @@ export interface EvaluateCombatMetricInput {
   readonly context?: CombatMetricEvaluationContext
   readonly gameData: GameDataRepository
   readonly metricId: string
+  /** Optional support-result observation; damage reports use the scenario analysis entry point. */
+  readonly collectConstellationExplanation?: boolean
   /** Required only for a selected damage metric; support metrics use their explicit recipient context. */
   readonly scenario?: EvaluationScenario
 }
@@ -87,8 +91,36 @@ export interface CombatMetricFormulaMaximum {
 /** Reports whether one explicitly declared source-side or recipient-side requirement was met. */
 export type CombatMetricConditionEvaluation =
   | {
-      readonly kind: "recipient_in_source_area"
+      readonly kind: "party_element_rank"
       readonly label: string
+      readonly element: Exclude<Element, "physical">
+      readonly requiredRank: number
+      readonly actualRank: number | null
+      readonly rankedElements: readonly { readonly element: Exclude<Element, "physical">; readonly count: number }[]
+      readonly satisfied: boolean
+    }
+  | {
+      readonly kind: "moonsign_level"
+      readonly label: string
+      readonly actualLevel: MoonsignLevel
+      readonly minimumLevel: Exclude<MoonsignLevel, "none">
+      readonly satisfied: boolean
+    }
+  | {
+      readonly kind: "source_healing_capability" | "source_shield_capability"
+      readonly capabilityId: string
+      readonly label: string
+      readonly satisfied: boolean
+    }
+  | {
+      readonly kind: "recipient_in_source_area" | "recipient_on_field" | "recipient_off_field" | "source_effect"
+      readonly label: string
+      readonly satisfied: boolean
+    }
+  | {
+      readonly kind: "recipient_source_relation"
+      readonly label: string
+      readonly relation: "source" | "not_source"
       readonly satisfied: boolean
     }
   | {
@@ -171,6 +203,7 @@ export interface CombatMetricSelfTarget {
 
 /** Shared resolved output fields for one source-owned metric in its explicit evaluation context. */
 interface CombatMetricEvaluationBase {
+  readonly constellationExplanation?: ConstellationExplanation
   readonly conditions: readonly CombatMetricConditionEvaluation[]
   readonly formula: CombatMetricFormula
   readonly id: string

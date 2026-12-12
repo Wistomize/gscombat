@@ -2,8 +2,10 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { thomaDefinition } from "./definition.js"
+import { thomaConstellations, thomaConstellationProjection } from "./constellations.js"
 
 export const thomaCombatCoverage: CharacterCombatCoverage = {
+  constellations: thomaConstellations,
   capabilities: [
     { id: "thoma.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("thoma", 6),
@@ -98,14 +100,15 @@ export const thomaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
+    ...thomaConstellationProjection.actionEffects,
     {
-      activation: "active",
-      id: "thoma.constellation.6.burning_heart.normal_charged_plunge_damage_bonus",
-      label: "炽烧的至心 · C6 获取或刷新烈烧佑命护盾后普通、重击与下落攻击伤害加成",
-      source: { characterId: "Thoma", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { attackKinds: ["normal", "charged", "plunge"] },
-      value: { kind: "fixed", value: 0.15 }
+      activation: "automatic", id: "thoma.passive.imbricated_armor.shield_strength",
+      label: "甲衣交叠 · A1 满5层，前台护盾强效提高25%", requiresRecipientOnField: true,
+      source: { characterId: "Thoma", kind: "character", minimumSourceAscension: 1 },
+      lifecycle: { kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "skill_cast", sourceFieldPresence: "on_field" },
+        explanation: "用户确认护盾获取/刷新叠满五层，只给真实前台25%护盾强效，不合计刷新盾量。" },
+      target: "shieldStrength", value: { kind: "fixed", value: 0.25 }
     }
   ],
   characterId: "Thoma",
@@ -141,9 +144,10 @@ export const thomaCombatCoverage: CharacterCombatCoverage = {
           { expectedValue: 0.1296, talentLevel: 10 }
         ]
       },
-      recipientRequirements: [],
+      recipientRequirements: [{ kind: "recipient_on_field", label: "受益角色必须为真实前台" }],
       scalingStat: "hp",
       semantic: "shield",
+      sourceShieldCapabilityId: "thoma.kit.retained-shield",
       sourceActionId: "thoma.skill.blazing_blessing.blazing_barrier",
       status: "verified",
       target: "friendly_recipient",
@@ -151,20 +155,12 @@ export const thomaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail: [
-    "Blazing Blessing's initial kick and Crimson Ooyoroi's initial sweep remain verified baseline C0 attack-scaling Pyro",
-    "actions for lower-level calculation, but neither is selected as a display metric: Thoma's role-correct output here is",
-    "his shield. The selected support metric calculates one initial Blazing Barrier's non-Pyro base absorption on the",
-    "current active friendly recipient as Thoma's max HP × skill[1] plus skill[2], before that recipient's Shield",
-    "Strength; C3 adds three Skill levels. C6 can be selected as an explicit current-action snapshot after a Blazing",
-    "Barrier is obtained or refreshed: Thoma and teammates gain 15% damage bonus only for normal, charged, and plunge",
-    "actions. It does not infer the shield trigger, duration, refresh, stacking, maximum absorption, or timing. It",
-    "excludes the 250% Pyro-damage absorption branch, self-Pyro application, A1's stacking increase, C1/C2/C4, all",
-    "damage actions and reactions outside that selected snapshot, external effects, and other character states."
+    "所选指标为单面E初始护盾：最终生命×有效E等级skill[1]+skill[2]，再乘受盾者护盾强效。",
+    "C3累计提高E等级；A1按用户确认满五层，真实前台获得25%强效，与其装备及其他合法强效相加。",
+    "C6默认护盾刷新后窗口已准备，全队普攻/重击/下落增伤15%。不把刷新次数或最大叠盾量合入初始盾，",
+    "非火伤盾量不乘250%火伤吸收。C1受击减冷却尚未实现，其他循环范围外条款见角色命座声明。"
   ].join(" "),
   label: thomaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: thomaConstellationProjection.talentLevelConstellationBonuses
 }

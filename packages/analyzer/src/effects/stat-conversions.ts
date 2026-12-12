@@ -15,9 +15,12 @@ export function resolveFinalHpToFlatAttack(
 /** Resolves self-owned elemental mastery derived from final maximum HP. */
 export function resolveFinalHpToElementalMastery(
   finalHp: number,
-  effects: Pick<ResolvedCombatActionEffects, "finalHpToElementalMastery">
+  effects: Pick<ResolvedCombatActionEffects, "appliedEffects" | "finalHpToElementalMastery">
 ): number {
-  return finalHp * effects.finalHpToElementalMastery
+  const conversions = effects.appliedEffects.filter((effect) => effect.target === "finalHpToElementalMastery")
+  if (conversions.length === 0) return finalHp * effects.finalHpToElementalMastery
+  return conversions.reduce((total, effect) => total + Math.min(finalHp * effect.value,
+    effect.finalHpMaximumValue ?? Infinity), 0)
 }
 
 /** Resolves a self-owned flat-attack passive from the fully assembled elemental-mastery stat stage. */

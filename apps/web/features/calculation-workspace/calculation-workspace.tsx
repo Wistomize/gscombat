@@ -11,7 +11,6 @@ import type {
 } from "@gscombat/contracts"
 import { useEffect, useMemo, useState } from "react"
 
-import { getCharacterElement } from "../../components/ui/visual-icons"
 import { loadCloudWorkspace } from "../../lib/api/workspace-api"
 import {
   hasStoredBuildLibrary,
@@ -37,7 +36,9 @@ import {
   type SupportMetricContextDraft
 } from "../calculation-setup/model"
 import { assembleEvaluationScenario } from "../calculation-setup/scenario-adapter"
+import { getPartyConditionAvailability } from "../calculation-setup/party-conditions"
 import { useIncrementalAnalysis } from "./use-incremental-analysis"
+import { useSupportRecipient } from "./use-support-recipient"
 import { DEFERRED_EQUIPMENT_ENABLED } from "./use-equipment-comparisons"
 
 interface TeamCalculationWorkspaceProps {
@@ -117,30 +118,17 @@ export function TeamCalculationWorkspace({ catalog, initialScenario }: TeamCalcu
     const build = builds.find((candidate) => candidate.buildId === buildId)
     return build ? [build] : []
   })
-  const partyElementCounts = partyBuilds.reduce(
-    (counts, build) => {
-      const element = getCharacterElement(build.characterId)
-      const configuredElement = element === "traveler" && build.variant?.kind === "traveler" ? build.variant.element : element
-      if (configuredElement !== "traveler") counts.set(configuredElement, (counts.get(configuredElement) ?? 0) + 1)
-      return counts
-    },
-    new Map<string, number>()
-  )
-  const hasCryoResonance = (partyElementCounts.get("cryo") ?? 0) >= 2
-  const hasFrozenCondition = hasCryoResonance || partyBuilds.some(build =>
-    catalog.weapons.find(weapon => weapon.weaponId === build.weapon.weaponId)?.conditionRequirements?.some(
-      requirement => requirement.condition === "targetFrozen")) || partyBuilds.some((build) => catalog.artifactSets.some((set) =>
-    set.conditionRequirements?.some((requirement) => requirement.condition === "targetFrozen" &&
-      build.artifacts.filter((piece) => piece.setId === set.setId).length >= requirement.minimumPieces)))
-  const hasGeoResonance = (partyElementCounts.get("geo") ?? 0) >= 2
+  const { hasFrozenCondition, hasGeoResonance } = getPartyConditionAvailability(partyBuilds, catalog)
   const targetBuild = partyBuilds.find((build) => build.buildId === targetBuildId)
   const targetCharacter = catalog.characters.find((character) => character.characterId === targetBuild?.characterId)
   const targetAction = targetCharacter?.primaryActions.find((action) => action.id === targetActionId)
   const selectedSupportMetric = targetCharacter?.supportMetrics.find((metric) => metric.id === supportMetricId)
+  useSupportRecipient(selectedSupportMetric, targetBuild, partyBuilds, conditions.onFieldBuildId, setSupportMetricContext)
   useEffect(() => {
     setConditions((current) => {
       if (current.onFieldBuildId === undefined) return current
       if (selectedSupportMetric && partyBuildIds.includes(current.onFieldBuildId)) return current
+      if (targetAction?.fieldPresence === "any" && partyBuildIds.includes(current.onFieldBuildId)) return current
       if (targetAction?.fieldPresence === "off_field" && current.onFieldBuildId !== targetBuildId &&
         partyBuildIds.includes(current.onFieldBuildId)) return current
       const { onFieldBuildId: _previous, ...rest } = current
@@ -167,7 +155,7 @@ export function TeamCalculationWorkspace({ catalog, initialScenario }: TeamCalcu
   }, [builds, partyBuildIds, targetActionId, selectedSupportMetric, targetBuildId, conditions, selectedCharacterEffectIds.join("|")])
   const characterEffectOptions = targetBuild
     ? scenarioEffectOptions.filter(
-        (effect) => effect.source.kind === "character" && effect.requiredActiveEffectIds === undefined
+        (effect) => effect.source.kind === "character" && effect.requiredActiveEffectIds === undefined && effect.selectionMode === undefined
       )
     : []
   const selectableEffectGroups = targetBuild
@@ -279,7 +267,7 @@ export function TeamCalculationWorkspace({ catalog, initialScenario }: TeamCalcu
   const selectSupportMetric = (metric: CatalogSupportMetric) => {
     setSupportMetricId(metric.id)
     setTargetActionId(null)
-    setSupportMetricContext(createSupportMetricContextDraft())
+    setSupportMetricContext(targetBuild ? createSupportMetricContextDraft(metric, targetBuild, partyBuilds, conditions.onFieldBuildId) : {})
     setSelectedCharacterEffectIds([])
     clearResults()
     setStatus(`已选择指标：${metric.label}`)
@@ -290,11 +278,25 @@ export function TeamCalculationWorkspace({ catalog, initialScenario }: TeamCalcu
       setError("请选择计算对象")
       return
     }
+    if (scenarioEffectOptionsStatus !== "ready") {
+      setError("当前指标的可用效果尚未加载完成")
+      return
+    }
+    if (hasUnselectedRequiredEffect) {
+      setError("请先选择所有必选 Buff")
+      return
+    }
     setError("")
     const version = incremental.invalidate()
     setSupportMetricResponse(null)
     if (selectedSupportMetric) {
-      const contextError = validateSupportMetricContext(selectedSupportMetric, targetBuild, supportMetricContext)
+      const contextError = validateSupportMetricContext(
+        selectedSupportMetric,
+        targetBuild,
+        supportMetricContext,
+        partyBuilds,
+        conditions.onFieldBuildId
+      )
       if (contextError) {
         setError(contextError)
         return
@@ -304,7 +306,15 @@ export function TeamCalculationWorkspace({ catalog, initialScenario }: TeamCalcu
         const response = await fetch("/api/backend/v1/support-metrics/evaluate", {
           body: JSON.stringify({
             build: targetBuild,
-            context: { ...createSupportMetricEvaluationContext(supportMetricContext, teammates, conditions.onFieldBuildId, conditions.targetFrozen),
+            context: { ...createSupportMetricEvaluationContext(
+              supportMetricContext,
+              teammates,
+              conditions.onFieldBuildId,
+              conditions.targetFrozen,
+              conditions.onFieldCurrentHpFraction,
+              conditions.partyCurrentNightsoulPoints
+            ),
+              activeEffectIds: selectedCharacterEffectIds,
               ...(conditions.weaponEffectChoices ? { weaponEffectChoices: conditions.weaponEffectChoices } : {}) },
             metricId: selectedSupportMetric.id
           }),
@@ -328,14 +338,6 @@ export function TeamCalculationWorkspace({ catalog, initialScenario }: TeamCalcu
     }
     if (!targetAction) {
       setError("请选择目标指标")
-      return
-    }
-    if (scenarioEffectOptionsStatus !== "ready") {
-      setError("当前指标的可用效果尚未加载完成")
-      return
-    }
-    if (hasUnselectedRequiredEffect) {
-      setError("请先选择所有必选 Buff")
       return
     }
 

@@ -23,9 +23,10 @@ describe("Shenhe C2 current-action effect", () => {
     expect(effect).toEqual({
       activation: "active",
       id: effectId,
-      label: "神女遣灵真诀领域内 · C2 当前场上角色冰元素伤害加成",
+      label: "神女遣灵真诀领域内 · C2 当前场上角色冰元素伤害暴击伤害提高15%",
+      requiresRecipientOnField: true,
       source: { characterId: "Shenhe", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
+      target: "critDamage",
       targetFilter: { elements: ["cryo"] },
       value: { kind: "fixed", value: 0.15 }
     })

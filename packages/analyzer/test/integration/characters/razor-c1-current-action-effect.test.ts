@@ -35,7 +35,7 @@ function createBuild(characterId: "Razor" | "Xiangling", buildId: string, conste
 }
 
 describe("Razor C1 current-action effect", () => {
-  it("requires C1, raises Razor's Physical and Electro damage, excludes teammates, and inherits at C6", () => {
+  it("automatically applies C1 to Razor only, inherits at C6, and does not duplicate legacy selections", () => {
     const physicalAction = requireAction("razor.burst.lightning_fang.normal.fourth_hit")
     const electroAction = requireAction("razor.burst.lightning_fang.initial_hit")
     const teammateAction = requireAction("xiangling.skill.guoba.single_flame_breath")
@@ -44,63 +44,32 @@ describe("Razor C1 current-action effect", () => {
     const razorC6 = createBuild("Razor", "test.razor.c6", 6)
     const xiangling = createBuild("Xiangling", "test.xiangling.razor-c1-teammate", 0)
 
-    expect(() =>
+    const evaluate = (
+      build: CharacterBuild,
+      action: ReturnType<typeof requireAction>,
+      teammates: readonly CharacterBuild[] = [],
+      legacySelection = false
+    ) =>
       evaluateDeclaredDirectScenarioAction({
-        action: physicalAction,
-        activeEffectIds: [effectId],
-        activeEffectSourceBuildIds: { [effectId]: razorC0.buildId },
-        build: razorC0,
+        action,
+        ...(legacySelection
+          ? { activeEffectIds: [effectId], activeEffectSourceBuildIds: { [effectId]: build.buildId } }
+          : {}),
+        build,
         buffs: [],
         enemy,
         gameData,
-        teammates: []
+        teammates
       })
-    ).toThrow(`Active effect ${effectId} requires Razor constellation 1`)
 
-    const physicalBaseline = evaluateDeclaredDirectScenarioAction({
-      action: physicalAction,
-      build: razorC1,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const physicalSnapshot = evaluateDeclaredDirectScenarioAction({
-      action: physicalAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: razorC1.buildId },
-      build: razorC1,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const electroBaseline = evaluateDeclaredDirectScenarioAction({
-      action: electroAction,
-      build: razorC1,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const electroSnapshot = evaluateDeclaredDirectScenarioAction({
-      action: electroAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: razorC1.buildId },
-      build: razorC1,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const teammateBaseline = evaluateDeclaredDirectScenarioAction({
-      action: teammateAction,
-      build: xiangling,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: [razorC1]
-    })
+    const physicalBaseline = evaluate(razorC0, physicalAction)
+    const physicalSnapshot = evaluate(razorC1, physicalAction)
+    const physicalLegacySnapshot = evaluate(razorC1, physicalAction, [], true)
+    const electroBaseline = evaluate(razorC0, electroAction)
+    const electroSnapshot = evaluate(razorC1, electroAction)
+    const electroLegacySnapshot = evaluate(razorC1, electroAction, [], true)
+    const teammateBaseline = evaluate(xiangling, teammateAction, [razorC0])
+    const teammateAutomaticSnapshot = evaluate(xiangling, teammateAction, [razorC1])
     const teammateSnapshot = evaluateDeclaredDirectScenarioAction({
       action: teammateAction,
       activeEffectIds: [effectId],
@@ -111,33 +80,29 @@ describe("Razor C1 current-action effect", () => {
       gameData,
       teammates: [razorC1]
     })
-    const c6Snapshot = evaluateDeclaredDirectScenarioAction({
-      action: physicalAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: razorC6.buildId },
-      build: razorC6,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
+    const c6Snapshot = evaluate(razorC6, physicalAction)
+    const c6LegacySnapshot = evaluate(razorC6, physicalAction, [], true)
 
-    for (const [baseline, snapshot, sourceId] of [
-      [physicalBaseline, physicalSnapshot, razorC1.buildId],
-      [electroBaseline, electroSnapshot, razorC1.buildId]
+    for (const [baseline, snapshot, legacySnapshot, sourceId] of [
+      [physicalBaseline, physicalSnapshot, physicalLegacySnapshot, razorC1.buildId],
+      [electroBaseline, electroSnapshot, electroLegacySnapshot, razorC1.buildId],
+      [physicalBaseline, c6Snapshot, c6LegacySnapshot, razorC6.buildId]
     ] as const) {
+      expect(baseline.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
       expect(snapshot.stats.damageBonus - baseline.stats.damageBonus).toBeCloseTo(0.1)
       expect(snapshot.result.expectedDamage).toBeGreaterThan(baseline.result.expectedDamage)
-      expect(snapshot.appliedEffects).toEqual(
-        expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId, target: "damageBonus", value: 0.1 })])
-      )
+      for (const evaluated of [snapshot, legacySnapshot]) {
+        expect(evaluated.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([
+          expect.objectContaining({ id: effectId, sourceId, target: "damageBonus", value: 0.1 })
+        ])
+      }
+      expect(legacySnapshot.stats.damageBonus).toBeCloseTo(snapshot.stats.damageBonus)
+      expect(legacySnapshot.result.expectedDamage).toBeCloseTo(snapshot.result.expectedDamage)
     }
-    expect(teammateSnapshot.stats.damageBonus).toBeCloseTo(teammateBaseline.stats.damageBonus)
-    expect(teammateSnapshot.result.expectedDamage).toBeCloseTo(teammateBaseline.result.expectedDamage)
-    expect(teammateSnapshot.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
-    expect(c6Snapshot.stats.damageBonus - physicalBaseline.stats.damageBonus).toBeCloseTo(0.1)
-    expect(c6Snapshot.appliedEffects).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: razorC6.buildId, value: 0.1 })])
-    )
+    for (const snapshot of [teammateAutomaticSnapshot, teammateSnapshot]) {
+      expect(snapshot.stats.damageBonus).toBeCloseTo(teammateBaseline.stats.damageBonus)
+      expect(snapshot.result.expectedDamage).toBeCloseTo(teammateBaseline.result.expectedDamage)
+      expect(snapshot.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
+    }
   })
 })

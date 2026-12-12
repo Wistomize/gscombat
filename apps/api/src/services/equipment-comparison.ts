@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { AnalysisInputError, EquipmentComparisonSession, explainArtifactPreparations, rankArtifactLoadouts,
+  getCurrentCharacterConstellationWarnings,
   type ArtifactLoadoutResult, type WeaponComparisonResult } from "@gscombat/analyzer"
 import type { AnalysisRequest, ArtifactComparisonRequest, DeferredComparisonRequest } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
@@ -19,6 +20,7 @@ function canonical(value: unknown): string {
 type CoreResult = ReturnType<EquipmentComparisonSession["core"]> & {
   computationId: string
   artifactPreparations: ReturnType<typeof explainArtifactPreparations>
+  constellationWarnings: ReturnType<typeof getCurrentCharacterConstellationWarnings>
 }
 
 interface Entry {
@@ -44,6 +46,7 @@ export class EquipmentComparisonService {
     if (!entry.core) {
       const { evaluation, analysis } = entry.session.core()
       entry.core = { evaluation, analysis, computationId: id,
+        constellationWarnings: getCurrentCharacterConstellationWarnings(this.gameData, scenario.primary),
         artifactPreparations: explainArtifactPreparations(scenario, this.gameData, evaluation.appliedEffects) }
       this.trim(id, entry)
     }

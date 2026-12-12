@@ -7,25 +7,41 @@ import { reviewedMultiScalingEvidence as characterAratakiIttoEvidence } from "..
 import { reviewedMultiScalingEvidence as characterArlecchinoEvidence } from "../characters/arlecchino/evidence.js"
 import { reviewedMultiScalingEvidence as characterBeidouEvidence } from "../characters/beidou/evidence.js"
 import { reviewedMultiScalingEvidence as characterChioriEvidence } from "../characters/chiori/evidence.js"
+import { reviewedMultiScalingEvidence as characterClorindeEvidence } from "../characters/clorinde/evidence.js"
+import { reviewedMultiScalingEvidence as characterColleiEvidence } from "../characters/collei/evidence.js"
 import { reviewedMultiScalingEvidence as characterCynoEvidence } from "../characters/cyno/evidence.js"
 import { reviewedMultiScalingEvidence as characterDehyaEvidence } from "../characters/dehya/evidence.js"
 import { reviewedMultiScalingEvidence as characterEulaEvidence } from "../characters/eula/evidence.js"
+import { reviewedMultiScalingEvidence as characterFischlEvidence } from "../characters/fischl/evidence.js"
 import { reviewedMultiScalingEvidence as characterIllugaEvidence } from "../characters/illuga/evidence.js"
+import { reviewedMultiScalingEvidence as characterIneffaEvidence } from "../characters/ineffa/evidence.js"
 import { reviewedMultiScalingEvidence as characterKachinaEvidence } from "../characters/kachina/evidence.js"
 import { reviewedMultiScalingEvidence as characterKamisatoAyatoEvidence } from "../characters/kamisato-ayato/evidence.js"
+import { reviewedMultiScalingEvidence as characterKleeEvidence } from "../characters/klee/evidence.js"
+import { reviewedMultiScalingEvidence as characterLaumaEvidence } from "../characters/lauma/evidence.js"
 import { reviewedMultiScalingEvidence as characterLaylaEvidence } from "../characters/layla/evidence.js"
+import { reviewedMultiScalingEvidence as characterLohenEvidence } from "../characters/lohen/evidence.js"
 import { reviewedMultiScalingEvidence as characterMavuikaEvidence } from "../characters/mavuika/evidence.js"
 import { reviewedMultiScalingEvidence as characterNahidaEvidence } from "../characters/nahida/evidence.js"
 import { reviewedMultiScalingEvidence as characterNeferEvidence } from "../characters/nefer/evidence.js"
+import { reviewedMultiScalingEvidence as characterNeuvilletteEvidence } from "../characters/neuvillette/evidence.js"
 import { reviewedMultiScalingEvidence as characterNoelleEvidence } from "../characters/noelle/evidence.js"
 import { reviewedMultiScalingEvidence as characterOdetteEvidence } from "../characters/odette/evidence.js"
+import { reviewedMultiScalingEvidence as characterOroronEvidence } from "../characters/ororon/evidence.js"
 import { reviewedMultiScalingEvidence as characterRaidenEvidence } from "../characters/raiden/evidence.js"
 import { reviewedMultiScalingEvidence as characterRazorEvidence } from "../characters/razor/evidence.js"
+import { reviewedMultiScalingEvidence as characterSandroneEvidence } from "../characters/sandrone/evidence.js"
+import { reviewedMultiScalingEvidence as characterSangonomiyaKokomiEvidence } from "../characters/sangonomiya-kokomi/evidence.js"
 import { reviewedMultiScalingEvidence as characterSethosEvidence } from "../characters/sethos/evidence.js"
 import { reviewedMultiScalingEvidence as characterShikanoinHeizouEvidence } from "../characters/shikanoin-heizou/evidence.js"
+import { reviewedMultiScalingEvidence as characterSkirkEvidence } from "../characters/skirk/evidence.js"
+import { reviewedMultiScalingEvidence as characterTravelerEvidence } from "../characters/traveler/evidence.js"
 import { reviewedMultiScalingEvidence as characterVaresaEvidence } from "../characters/varesa/evidence.js"
 import { reviewedMultiScalingEvidence as characterVarkaEvidence } from "../characters/varka/evidence.js"
+import { reviewedMultiScalingEvidence as characterVesnaEvidence } from "../characters/vesna/evidence.js"
 import { reviewedMultiScalingEvidence as characterWandererEvidence } from "../characters/wanderer/evidence.js"
+import { reviewedMultiScalingEvidence as characterWriothesleyEvidence } from "../characters/wriothesley/evidence.js"
+import { reviewedMultiScalingEvidence as characterXingqiuEvidence } from "../characters/xingqiu/evidence.js"
 import { reviewedMultiScalingEvidence as characterYelanEvidence } from "../characters/yelan/evidence.js"
 import { reviewedMultiScalingEvidence as characterYoimiyaEvidence } from "../characters/yoimiya/evidence.js"
 import { reviewedMultiScalingEvidence as characterYumemizukiMizukiEvidence } from "../characters/yumemizuki-mizuki/evidence.js"
@@ -38,25 +54,41 @@ export const reviewedMultiScalingEvidenceRecords: readonly ReviewedMultiScalingE
   ...characterArlecchinoEvidence,
   ...characterBeidouEvidence,
   ...characterChioriEvidence,
+  ...characterClorindeEvidence,
+  ...characterColleiEvidence,
   ...characterCynoEvidence,
   ...characterDehyaEvidence,
   ...characterEulaEvidence,
+  ...characterFischlEvidence,
   ...characterIllugaEvidence,
+  ...characterIneffaEvidence,
   ...characterKachinaEvidence,
   ...characterKamisatoAyatoEvidence,
+  ...characterKleeEvidence,
+  ...characterLaumaEvidence,
   ...characterLaylaEvidence,
+  ...characterLohenEvidence,
   ...characterMavuikaEvidence,
   ...characterNahidaEvidence,
   ...characterNeferEvidence,
+  ...characterNeuvilletteEvidence,
   ...characterNoelleEvidence,
   ...characterOdetteEvidence,
+  ...characterOroronEvidence,
   ...characterRaidenEvidence,
   ...characterRazorEvidence,
+  ...characterSandroneEvidence,
+  ...characterSangonomiyaKokomiEvidence,
   ...characterSethosEvidence,
   ...characterShikanoinHeizouEvidence,
+  ...characterSkirkEvidence,
+  ...characterTravelerEvidence,
   ...characterVaresaEvidence,
   ...characterVarkaEvidence,
+  ...characterVesnaEvidence,
   ...characterWandererEvidence,
+  ...characterWriothesleyEvidence,
+  ...characterXingqiuEvidence,
   ...characterYelanEvidence,
   ...characterYoimiyaEvidence,
   ...characterYumemizukiMizukiEvidence,

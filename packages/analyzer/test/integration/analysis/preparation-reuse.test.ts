@@ -41,7 +41,9 @@ it("prepares each source's automatic equipment once for HP, ATK, DEF and both ma
       gameData: db, buffs: scenario.externalBuffs, enemyCount: 1, activeEffectIds: scenario.conditions.activeEffectIds })
     const size = 1 + scenario.teammates.length
     expect(spy).toHaveBeenCalledTimes(size)
-    for (const map of Object.values(result)) expect(map.size).toBe(size)
+    const { sourcePanelCritRateByBuildId, ...requiredSnapshots } = result
+    expect(sourcePanelCritRateByBuildId.size).toBe(0) // No panel-CR conversion: do not prepare an unused sharing stage.
+    for (const map of Object.values(requiredSnapshots)) expect(map.size).toBe(size)
     expect(result.sourceFinalAttackByBuildId.get(scenario.primary.buildId)).toBeGreaterThan(0)
   } finally { spy.mockRestore() }
 })

@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { alhaithamConstellations, alhaithamConstellationProjection } from "./constellations.js"
 import { alhaithamDefinition } from "./definition.js"
 
 export const alhaithamCombatCoverage: CharacterCombatCoverage = {
@@ -90,6 +91,7 @@ export const alhaithamCombatCoverage: CharacterCombatCoverage = {
       ],
       element: "dendro",
       evaluator: "declared_direct",
+      fieldPresence: "on_field",
       id: "alhaitham.skill.particular_field_fetters_of_phenomena.chisel_light_mirror_projection_attack.spread",
       intrinsicEffects: [
         {
@@ -138,47 +140,11 @@ export const alhaithamCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "skill"
     }
   ],
-  actionEffects: [
-    {
-      activation: "maximum_reachable",
-      id: "alhaitham.constellation.2.debate.max_stacks.elemental_mastery",
-      label: "辩章 · C2 琢光镜产生效果叠满4层（元素精通提高200点）",
-      source: { characterId: "Alhaitham", kind: "character", minimumSourceConstellation: 2 },
-      target: "elementalMastery",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 200 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "alhaitham.constellation.4.elucidation.burst_generated_three_mirrors.dendro_damage_bonus",
-      label: "义贯 · C4 施放元素爆发产生3枚琢光镜（草元素伤害加成30%）",
-      source: { characterId: "Alhaitham", kind: "character", minimumSourceConstellation: 4 },
-      target: "damageBonus",
-      targetFilter: { elements: ["dendro"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.3 }
-    },
-    {
-      activation: "active",
-      id: "alhaitham.constellation.6.structuration.excess_mirror.crit_rate",
-      label: "正理 · C6 琢光镜已达上限时再次产生琢光镜（暴击率提升10%）",
-      source: { characterId: "Alhaitham", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.1 }
-    },
-    {
-      activation: "active",
-      id: "alhaitham.constellation.6.structuration.excess_mirror.crit_damage",
-      label: "正理 · C6 琢光镜已达上限时再次产生琢光镜（暴击伤害提升70%）",
-      source: { characterId: "Alhaitham", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.7 }
-    }
-  ],
+  actionEffects: alhaithamConstellationProjection.actionEffects,
   characterId: "Alhaitham",
+  constellations: alhaithamConstellations,
   detail:
-    "One first normal-attack hit is verified as a baseline attack-scaling Physical hit. It can receive a maintained external melee normal-attack infusion, such as Chongyun's field; Alhaitham's self infusion and A1 remain unmodeled. A second verified action models one three-mirror Chisel-Light Mirror Projection Attack under Quicken Spread as declared direct Dendro skill damage scaling on attack and elemental mastery. At ascension 4+, its capped Elemental-Mastery-derived projection damage bonus is included. A maximum-reachable C2 snapshot includes all four Debate stacks for 200 Elemental Mastery, and C4 includes the 30% Dendro damage bonus reached when the Burst generates three mirrors. At C6, the explicit excess-mirror snapshot adds 10% Crit Rate and 70% Crit DMG for six seconds after another mirror is generated while already at three mirrors. Full 1/2/3-mirror totals, duration extension, timing, ICD, and other states remain unmodeled.",
+    "The maintained projection metric is one on-field Dendro skill hit with Attack and Elemental Mastery scaling, not a three-hit mirror total; it uses Spread and the ascension-four capped EM damage bonus. C2 automatically prepares four stacks for 200 EM. One team-stable C4 choice selects 0 to 3 consumed mirrors, default zero: other teammates receive 30 EM per consumed mirror and the source receives 10% Dendro bonus per generated mirror. C6 always generates three mirrors and automatically prepares the same-source 10% CRIT Rate and 70% CRIT DMG window. These timed buffs may persist off field, but the projection action cannot. C1 hit-frequency cooldown reduction remains explicitly unimplemented. The raw first normal remains a physical baseline; self infusion, full mirror sequences, timing and rotations are not added by this batch.",
   label: alhaithamDefinition.name,
   metrics: [
     {
@@ -189,14 +155,11 @@ export const alhaithamCombatCoverage: CharacterCombatCoverage = {
         "alhaitham.skill.particular_field_fetters_of_phenomena.chisel_light_mirror_projection_attack.spread",
       characterId: "Alhaitham",
       kind: "damage",
-      label: "殊境·显象缚结 / 琢光镜投影攻击 · 蔓激化",
+      label: "共相·理式摹写 / 琢光镜光幕攻击单段 · 蔓激化",
       status: "verified",
       target: "enemy"
     }
   ],
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: alhaithamConstellationProjection.talentLevelConstellationBonuses
 }

@@ -1,3 +1,4 @@
+import { mualaniConstellations, mualaniConstellationProjection, mualaniLegacyC6ActionId } from "./constellations.js"
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
@@ -86,6 +87,7 @@ export const mualaniCombatCoverage: CharacterCombatCoverage = {
       element: mualaniDefinition.element,
       evaluator: "declared_direct",
       id: "mualani.skill.surfshark_wavebreaker.sharkys_surging_bite.full_wave_momentum",
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -119,6 +121,10 @@ export const mualaniCombatCoverage: CharacterCombatCoverage = {
           label: "浪势层数（本指标固定满层）",
           maximumValue: 3,
           minimumValue: 3
+        },
+        {
+          id: "c6-c1-sharkys-surging-bite-count", label: "旧次数参数（只作兼容，本指标始终单次）",
+          allowedValues: [3], defaultValue: 3, minimumValue: 3, maximumValue: 3
         }
       ],
       status: "verified",
@@ -139,121 +145,6 @@ export const mualaniCombatCoverage: CharacterCombatCoverage = {
           }
         ],
         duration: 1
-      }
-    },
-    {
-      characterId: "Mualani",
-      damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "sharkys-bite-base-damage",
-          id: "c6-c1-sharkys-surging-bite",
-          snapshotChecks: [
-            { expectedCoefficient: 0.0868, talentLevel: 1 },
-            { expectedCoefficient: 0.15624, talentLevel: 10 }
-          ]
-        }
-      ],
-      element: mualaniDefinition.element,
-      evaluator: "declared_direct",
-      id: "mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.maximum_reachable",
-      kind: "damage",
-      parameterReferences: [
-        {
-          groupId: "skill",
-          id: "sharkys-bite-base-damage",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "skill"
-        },
-        {
-          groupId: "skill",
-          id: "wave-momentum-damage-bonus",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "skill"
-        },
-        {
-          groupId: "skill",
-          id: "sharkys-surging-bite-damage-bonus",
-          parameterIndex: 2,
-          source: "talent",
-          talentSlot: "skill"
-        }
-      ],
-      scalingStat: "hp",
-      scenarioParameters: [
-        {
-          allowedValues: [3],
-          defaultValue: 3,
-          id: "wave-momentum-stack-count",
-          label: "浪势层数（本指标固定满层）",
-          maximumValue: 3,
-          minimumValue: 3
-        },
-        {
-          allowedValues: [0, 3],
-          defaultValue: 0,
-          id: "c6-c1-sharkys-surging-bite-count",
-          label: "C6 首次鲨鲨撕咬生命值加算触发次数（每3秒一次，最多3次）",
-          maximumValue: 0,
-          minimumValue: 0,
-          rangeBySourceConstellation: [
-            { defaultValue: 3, maximumValue: 3, minimumSourceConstellation: 6, minimumValue: 3 }
-          ]
-        }
-      ],
-      status: "verified",
-      talentSlot: "normal",
-      timeline: {
-        damageEvents: [
-          {
-            at: 0,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "c6-c1-sharkys-surging-bite-count",
-              values: [
-                { multiplier: 0, parameterValue: 0 },
-                { multiplier: 5, parameterValue: 3 }
-              ]
-            },
-            damagePartId: "c6-c1-sharkys-surging-bite",
-            elementalApplication: { icd: { kind: "none" } },
-            id: "c6-c1-sharkys-surging-bite-one",
-            snapshot: "hit"
-          },
-          {
-            at: 3,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "c6-c1-sharkys-surging-bite-count",
-              values: [
-                { multiplier: 0, parameterValue: 0 },
-                { multiplier: 5, parameterValue: 3 }
-              ]
-            },
-            damagePartId: "c6-c1-sharkys-surging-bite",
-            elementalApplication: { icd: { kind: "none" } },
-            id: "c6-c1-sharkys-surging-bite-two",
-            snapshot: "hit"
-          },
-          {
-            at: 6,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "c6-c1-sharkys-surging-bite-count",
-              values: [
-                { multiplier: 0, parameterValue: 0 },
-                { multiplier: 5, parameterValue: 3 }
-              ]
-            },
-            damagePartId: "c6-c1-sharkys-surging-bite",
-            elementalApplication: { icd: { kind: "none" } },
-            id: "c6-c1-sharkys-surging-bite-three",
-            snapshot: "hit"
-          }
-        ],
-        duration: 7
       }
     }
   ],
@@ -312,39 +203,9 @@ export const mualaniCombatCoverage: CharacterCombatCoverage = {
         scalingStat: "hp"
       }
     },
-    {
-      activation: "active",
-      id: "mualani.constellation.1.relaxed_meztli.first_surfshark_bite.hp_additive_damage",
-      label: "悠闲的「梅兹特利」… · C1 夜魂加持后的首次巨浪鲨鲨撕咬（生命值上限66%同一命中加算）",
-      source: { characterId: "Mualani", kind: "character", minimumSourceConstellation: 1 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["mualani.skill.surfshark_wavebreaker.sharkys_surging_bite.full_wave_momentum"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 0.66 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "hp"
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.hp_additive_damage",
-      label: "夏日的气息 · C6 夜魂加持期间每3秒的鲨鲨撕咬（共3次，生命值上限66%同一命中加算）",
-      source: { characterId: "Mualani", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.maximum_reachable"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 0.66 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "hp"
-      }
-    }
+    ...mualaniConstellationProjection.actionEffects
   ],
+  constellations: mualaniConstellations,
   characterId: "Mualani",
   metrics: [
     {
@@ -352,19 +213,9 @@ export const mualaniCombatCoverage: CharacterCombatCoverage = {
       characterId: "Mualani",
       id: "mualani.skill.surfshark_wavebreaker.sharkys_surging_bite.full_wave_momentum",
       kind: "damage",
-      label: "冲浪时光 / 满层鲨鲨撕咬（火底蒸发需火附着）",
+      label: "踏鲨破浪 / 本轮首次满层鲨鲨撕咬（单次，火底蒸发需火附着）",
+      legacyIds: [mualaniLegacyC6ActionId],
       sourceActionId: "mualani.skill.surfshark_wavebreaker.sharkys_surging_bite.full_wave_momentum",
-      status: "verified",
-      target: "enemy"
-    },
-    {
-      actionId: "mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.maximum_reachable",
-      characterId: "Mualani",
-      id: "mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.maximum_reachable",
-      kind: "damage",
-      minimumSourceConstellation: 6,
-      label: "夏日的气息 / C6 三次满层鲨鲨撕咬（C1生命值加算自动生效）",
-      sourceActionId: "mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.maximum_reachable",
       status: "verified",
       target: "enemy"
     },
@@ -380,11 +231,8 @@ export const mualaniCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One full three-stack Wave Momentum Sharky's Surging Bite is verified as a single-target Nightsoul-aligned Hydro normal-attack hit that scales from max HP. Its hit event has no ICD and resolves as forward Vaporize only with an explicit Pyro aura. C1 adds Max HP × 66% to the first selected Bite after entering Nightsoul's Blessing. At C6, that same C1 addend is no longer limited to one trigger: a separate maximum-reachable metric exposes three full-Wave-Momentum Bites at 0, 3, and 6 seconds. Every Bite uses five times the base Sharky's Bite coefficient (78.12% Max HP at effective Skill level 10) and then adds the C1/C6 66% Max HP term to the same hit. Boomsharka-laka's single tracking missile is also a selected HP-scaling Hydro metric; Natlan's Greatest Guide automatically adds 15%/30%/45% Max HP according to the maximum reachable Nightsoul Burst overlap in the configured party. Target-count reduction, Shark Missiles, Puffer recovery, and rotation timing remain unmodeled.",
+    "仅选择本轮首次满层巨浪鲨鲨撕咬与爆瀑飞弹两类单次指标。满层撕咬为本人前台普攻伤害，读有效E倍率的五倍，C1自动加入66%最终生命同段基础；C6只取消首次限制，同次仍只加一份66%，不再合计三次。旧C6指标ID映射到同一撕咬，旧次数参数3只兼容输入、不改变事件数。C3/C5累计提高E/Q等级，C4给Q75%普通增伤；A4按队伍可达夜魂迸发准备15%/30%/45%生命同段加值，须突破四。撕咬仅显式火附着才蒸发；不模拟飞弹多目标衰减、豚豚球资源或循环。",
   label: mualaniDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: mualaniConstellationProjection.talentLevelConstellationBonuses
 }

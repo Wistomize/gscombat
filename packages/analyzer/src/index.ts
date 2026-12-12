@@ -9,6 +9,8 @@ export { EquipmentComparisonSession } from "./analysis/equipment-session.js"
 export { listArtifactLoadoutCandidates, rankArtifactLoadouts } from "./analysis/artifact-comparison.js"
 export type { ArtifactLoadoutCandidate, ArtifactLoadoutResult } from "./analysis/artifact-comparison.js"
 export { describeWeaponChoices } from "./effects/weapon-state.js"
+export { describeExclusiveEffectOptions } from "./effects/effect-selection.js"
+export { resolveSupportFieldContext } from "./core/field-presence.js"
 export { explainArtifactPreparations } from "./scenario/artifact-preparations.js"
 export type {
   EffectiveArtifactResult,
@@ -26,6 +28,8 @@ export type {
 } from "./audit/authoring.js"
 export { createCombatCoverageReport } from "./audit/coverage.js"
 export type { CharacterCombatReadiness, CombatCoverageReport } from "./audit/coverage.js"
+export { createConstellationCoverageReport, getCharacterConstellationCoverage } from "./audit/constellations.js"
+export type { CharacterConstellationCoverage, ConstellationCoverageEntry, ConstellationCoverageReport } from "./audit/constellations.js"
 export { assertCombatRegistryIntegrity, validateCombatRegistryIntegrity } from "./audit/registry-integrity.js"
 export type {
   CombatRegistryIntegrityIssue,
@@ -82,3 +86,5 @@ export { evaluateScenario, raidenNationalBuiltinScenario } from "./scenario/eval
 export type { AppliedScenarioBuff, ScenarioEvaluation, ScenarioIntervention } from "./scenario/evaluate.js"
 export { resolveTeamState } from "./scenario/team-state.js"
 export type { ResolvedTeamState } from "./scenario/team-state.js"
+export { getCurrentCharacterConstellationWarnings } from "./audit/constellation-warnings.js"
+export { getUnconnectedConstellationExplanation } from "./core/constellation-explanation.js"

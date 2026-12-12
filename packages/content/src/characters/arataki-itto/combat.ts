@@ -2,9 +2,13 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { aratakiIttoDefinition } from "./definition.js"
+import { aratakiIttoConstellations, aratakiIttoConstellationProjection } from "./constellations.js"
 
 export const aratakiIttoCombatCoverage: CharacterCombatCoverage = {
+  constellations: aratakiIttoConstellations,
   capabilities: [
+    { id: "arataki-itto.kit.geo-construct", label: "阿丑视为岩元素创造物", kind: "geo_construct",
+      recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "arataki-itto.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("arataki-itto", 4),
     ...declareWeaponHitCapabilities(aratakiIttoDefinition),
@@ -223,20 +227,7 @@ export const aratakiIttoCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     }
   ],
-  actionEffects: [
-    {
-      activation: "automatic",
-      id: "arataki_itto.constellation.6.arataki_kesagiri.crit_damage",
-      label: "C6 · 荒泷乱舞暴击伤害 +70%",
-      source: { characterId: "AratakiItto", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["arataki_itto.burst.royal_descent.arataki_kesagiri_chain_and_final"],
-        attackKinds: ["charged"]
-      },
-      value: { kind: "fixed", value: 0.7 }
-    }
-  ],
+  actionEffects: aratakiIttoConstellationProjection.actionEffects,
   characterId: "AratakiItto",
   metrics: [
     {
@@ -279,8 +270,5 @@ export const aratakiIttoCombatCoverage: CharacterCombatCoverage = {
     "One first normal-attack hit and one initial Masatsu Zetsugi: Akaushi Burst Ushi impact are verified as baseline C0 attack-scaling hits. Royal Descent exposes a selected Arataki Kesagiri chain plus final slash with an explicit zero-to-four chain-hit input, alongside its self-only defense-to-attack conversion. At ascension 4+, A4 also adds DEF × passive2[0] (35%) once to every selected chain and final hit. C3/C5 use the shared source-mapped talent levels, and C6's unconditional +70% Crit DMG is applied only to this declared Arataki Kesagiri charged-action metric. External infusions, Ushi's taunt, duration, departure damage, reactions, and other character states remain unmodeled.",
   label: aratakiIttoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: aratakiIttoConstellationProjection.talentLevelConstellationBonuses
 }

@@ -3,7 +3,8 @@ import {
   type CombatActionMetadata,
   type CombatCoverageStatus,
   type CombatElementOverrideEffect,
-  type CombatMetricDefinition
+  type CombatMetricDefinition,
+  type CombatTeamTalentLevelBonus
 } from "@gscombat/content"
 import type { GameDataRepository } from "@gscombat/game-data"
 
@@ -23,6 +24,8 @@ export interface CharacterCombatReadiness {
   /** Maintainer-selected, character-owned outputs that can be chosen independently from raw actions. */
   readonly metrics: readonly CombatMetricDefinition[]
   readonly parameterGroups: readonly string[]
+  /** Read-only, source-owned team level declarations; never applied to the persisted Build. */
+  readonly teamTalentLevelBonuses?: readonly CombatTeamTalentLevelBonus[]
   readonly rarity: number
   /** Whether upstream static character data exists in this local snapshot. */
   readonly staticDataAvailable: boolean
@@ -76,6 +79,7 @@ export function createCombatCoverageReport(gameData: GameDataRepository): Combat
       maintainedStatus: status,
       metrics,
       parameterGroups,
+      ...(coverage?.teamTalentLevelBonuses ? { teamTalentLevelBonuses: coverage.teamTalentLevelBonuses } : {}),
       rarity: character.rarity,
       staticDataAvailable: true,
       status,

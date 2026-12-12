@@ -115,7 +115,8 @@ describe("Blackcliff Agate declared scenarios", () => {
       characterId: "Lisa",
       label: "丽莎黑岩绯玉测试配置"
     }
-    const baseline = evaluateBlackcliffAgate(primary)
+    // Keep Lisa's A4 enemy-defense reduction in both scenarios; only her weapon changes.
+    const baseline = evaluateBlackcliffAgate(primary, [], [{ ...teammate, weapon: primary.weapon }])
     const teammatePresent = evaluateBlackcliffAgate(primary, [], [teammate])
     const effectId = blackcliffStackEffectIds[0]
 

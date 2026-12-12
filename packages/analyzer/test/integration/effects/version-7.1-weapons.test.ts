@@ -84,7 +84,7 @@ describe("7.1 weapon integration", () => {
   it("evaluates Vodyanitsa's healing and constellation talent level from the 7.1 SQLite", () => {
     const source = { ...build("Vodyanitsa", "HymnOfTheMaelstrom"), constellation: 3 }
     const result = evaluateCombatMetric({ build: source, metricId: "vodyanitsa.skill.distant_song.heal", gameData: db,
-      context: { recipient: { buildId: source.buildId, currentHpFraction: 0.5, incomingHealingBonus: 0, isWithinSourceArea: true }, teammates: [] } })
+      context: { onFieldBuildId: source.buildId, recipient: { buildId: source.buildId, currentHpFraction: 0.5, incomingHealingBonus: 0, isWithinSourceArea: true }, teammates: [] } })
     expect(result.kind).toBe("healing")
     expect(result.value).toBeGreaterThan(0)
   })
@@ -93,7 +93,7 @@ describe("7.1 weapon integration", () => {
     const source = { ...build("Vodyanitsa", "HymnOfTheMaelstrom"), constellation: 4 }
     const healing = (fraction: number) => evaluateCombatMetric({
       build: source, metricId: "vodyanitsa.skill.distant_song.heal", gameData: db,
-      context: { recipient: { buildId: source.buildId, currentHpFraction: fraction,
+      context: { onFieldBuildId: source.buildId, recipient: { buildId: source.buildId, currentHpFraction: fraction,
         incomingHealingBonus: 0.2, isWithinSourceArea: true }, teammates: [] }
     })
     expect(healing(0.399).value).toBeCloseTo(healing(0.4).value * 1.5)

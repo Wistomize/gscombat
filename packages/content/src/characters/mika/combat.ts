@@ -1,12 +1,14 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { mikaConstellationProjection, mikaConstellations } from "./constellations.js"
 import { mikaDefinition } from "./definition.js"
 
 export const mikaCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "mika.kit.healing", label: "元素爆发施放时治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("mika", 5),
+    ...mikaConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(mikaDefinition),
     declareHitCapability("mika.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill"], ["cryo"]),
   ],
@@ -115,40 +117,29 @@ export const mikaCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "active",
+      activation: "automatic",
       id: "mika.passive.suppressive_barrage.maximum_detector_stacks.physical_damage_bonus",
-      label: "速射牵制 · 灵风状态下侦明效果满4层（物理伤害提高40%）",
-      source: { characterId: "Mika", kind: "character", minimumSourceAscension: 4 },
+      requiresRecipientOnField: true,
+      label: "速射牵制 · 灵风侦明已准备3层（物理伤害提高30%）",
+      source: { characterId: "Mika", kind: "character", minimumSourceAscension: 1 },
       target: "damageBonus",
       targetFilter: { elements: ["physical"] },
-      value: { kind: "fixed", value: 0.4 }
+      value: { kind: "fixed", value: 0.3 }
     },
     {
-      activation: "active",
-      id: "mika.constellation.6.companions_counsel.extra_detector_stack.physical_damage_bonus",
-      label: "依随的策援 · C6 侦明上限额外1层（满5层时额外10%物理伤害加成）",
-      source: {
-        characterId: "Mika",
-        kind: "character",
-        minimumSourceAscension: 1,
-        minimumSourceConstellation: 6
-      },
+      activation: "automatic",
+      id: "mika.passive.topographical_mapping.extra_detector_stack.physical_damage_bonus",
+      requiresRecipientOnField: true,
+      label: "地貌测绘 · 侦明上限额外1层（物理伤害提高10%）",
+      source: { characterId: "Mika", kind: "character", minimumSourceAscension: 4 },
       target: "damageBonus",
       targetFilter: { elements: ["physical"] },
       value: { kind: "fixed", value: 0.1 }
     },
-    {
-      activation: "active",
-      id: "mika.constellation.6.companions_counsel.spiritwind.physical_crit_damage",
-      requiresRecipientOnField: true,
-      label: "依随的策援 · C6 灵风状态下当前场上角色物理伤害暴击伤害提高60%",
-      source: { characterId: "Mika", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { elements: ["physical"] },
-      value: { kind: "fixed", value: 0.6 }
-    }
+    ...mikaConstellationProjection.actionEffects
   ],
   characterId: "Mika",
+  constellations: mikaConstellations,
   metrics: [
     {
       characterId: "Mika",
@@ -222,11 +213,8 @@ export const mikaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected Mika profile reports Skyfeather Song's cast heal and Starfrost Swirl's Spiritwind Normal Attack Speed. The explicit Spiritwind snapshots now also expose the conventional maximum four Detector stacks as 40% Physical Damage Bonus. At C6, the extra stack raises that maximum to 50% and the current active recipient gains 60% Physical Crit DMG. These damage effects do not change Mika's healing or speed scalar results, but they apply to eligible Physical actions evaluated with Mika in the party. Multi-target stack acquisition, duration, and rotation behavior remain explicit rather than inferred.",
+    "保留苍翎的颂愿施放治疗和灵风攻速两个指标。默认E灵风已准备、侦明达到已解锁上限：突破一3层、突破四4层，C6在突破一后再加1层，每层10%物伤；C6另提供60%物理暴伤。只给真实前台的物理伤害，不给后台或未知前台，不改变治疗或攻速数值。旧三个显式效果ID仍可接收，但与自动准备不重复。未模拟多目标叠层过程、持续时间或循环。",
   label: mikaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: mikaConstellationProjection.talentLevelConstellationBonuses
 }

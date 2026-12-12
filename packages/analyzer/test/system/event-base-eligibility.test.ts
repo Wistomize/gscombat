@@ -11,7 +11,7 @@ const weapons: Record<string, string> = {
   Wanderer: "ApprenticesNotes", Escoffier: "BeginnersProtector", YunJin: "BeginnersProtector",
   Shenhe: "BeginnersProtector", KamisatoAyato: "DullBlade", Skirk: "DullBlade", Ifa: "ApprenticesNotes",
   Kinich: "WasterGreatsword", Yoimiya: "HuntersBow", Kachina: "BeginnersProtector", Xilonen: "DullBlade",
-  Illuga: "BeginnersProtector"
+  Illuga: "BeginnersProtector", Yanfei: "ApprenticesNotes", Zhongli: "BeginnersProtector", Barbara: "ApprenticesNotes"
 }
 function build(characterId: string, constellation = 6): CharacterBuild {
   return { ...raidenNationalBuiltinBuild, artifacts: [], buildId: `event-audit.${characterId}`, characterId,
@@ -20,28 +20,35 @@ function build(characterId: string, constellation = 6): CharacterBuild {
 }
 function run(characterId: string, action: string, support?: string, constellation = 6) {
   return evaluateScenario({ ...raidenNationalBuiltinScenario, primary: build(characterId, constellation),
-    teammates: support ? [build(support, 0)] : [], targetActionId: action, externalBuffs: [],
+    // Skirk's independent C6 hits require reachable rifts; Hydro supplies Freeze without adding external flat damage.
+    teammates: [...(support ? [build(support, 0)] : []), ...(characterId === "Skirk" ? [build("Barbara", 0)] : [])],
+    targetActionId: action, externalBuffs: [],
     conditions: { activeEffectIds: [], equipmentEffectMode: "maximum_reachable", enemyCount: 1 } }, gameData)
 }
 
 describe("real event base-damage eligibility", () => {
-  it("applies Illuga's Geo base addition once to Kachina's actual C6 hit, never to its proxy", () => {
+  it("keeps Kachina C6 as one passive hit and reserves Illuga's categorized base addition for real skill hits", () => {
     const action = "kachina.constellation.6.this_time_ive_gotta_win.shield_destroyed.geo_damage"
     const s = { ...raidenNationalBuiltinScenario, primary: build("Kachina"),
       teammates: [{ ...build("Illuga", 0), weapon: {
         weaponId: "DragonsBane", level: 90, ascension: 6, refinement: 1
-      } }], targetActionId: action, externalBuffs: [],
+      } }, build("Zhongli", 0)], targetActionId: action, externalBuffs: [],
       conditions: { activeEffectIds: [], equipmentEffectMode: "maximum_reachable" as const, enemyCount: 1 } }
     const result = evaluateScenario(s, gameData)
     expect(result.rotation.events.map((event) => ({ id: event.id, damage: event.expectedDamage }))).toHaveLength(1)
     const hit = result.rotation.events[0]!
     const base = hit.trace.find((entry) => entry.kind === "scaling")
     expect(base).toMatchObject({ kind: "scaling", coefficient: 2 })
-    expect(base && "flatDamage" in base ? base.flatDamage : 0).toBeGreaterThan(0)
+    // Illuga only enhances normal/charged/plunging/skill/burst damage, not independent passive damage.
+    expect(base && "flatDamage" in base ? base.flatDamage ?? 0 : 0).toBe(0)
+    expect(hit.appliedEffectIds).not.toContain("illuga.burst.song_of_the_nightbird.single_geo_damage_bonus")
     const baseDefense = gameData.getCharacterStat("Kachina", "def", 90, 6)!
-    expect(base?.kind === "scaling" ? base.value : undefined).toBeCloseTo(baseDefense * 1.2)
-    expect(hit.appliedEffectIds).toContain("kachina.constellation.4.more_foes_more_caution.four_enemies.defense_percent")
+    expect(base?.kind === "scaling" ? base.value : undefined).toBeCloseTo(baseDefense * 1.08)
+    expect(hit.appliedEffectIds).toContain("kachina.constellation.4.more_foes_more_caution.one_enemy.defense_percent")
     expect(result.actionExpectedDamage).toBeCloseTo(hit.expectedDamage)
+    const skill = evaluateScenario({ ...s, targetActionId: "kachina.skill.go_go_turbo_twirly.independent_attack" }, gameData)
+    const skillBase = skill.rotation.events[0]!.trace.find(entry => entry.kind === "scaling_terms")
+    expect(skillBase?.kind === "scaling_terms" ? skillBase.flatDamage : 0).toBeGreaterThan(0)
     expect(() => evaluateScenario({ ...s, primary: build("Kachina", 5) }, gameData)).toThrow(/requires source constellation 6/)
   })
 
@@ -82,10 +89,11 @@ describe("real event base-damage eligibility", () => {
   it("inherits only reviewed parent-state effects for character additions", () => {
     const result = run("Skirk", "skirk.skill.seven_phase_flash.normal.fifth_hit")
     const attacks = result.rotation.events.map((event) => {
-      const scaling = event.trace.find((entry) => entry.kind === "scaling")
-      return scaling?.kind === "scaling" ? scaling.value : undefined
+      const scaling = event.trace.find((entry) => entry.kind === "scaling_terms")
+      return scaling?.kind === "scaling_terms" ? scaling.terms.find(term => term.stat === "attack")?.value : undefined
     })
     expect(attacks).toHaveLength(4)
+    expect(attacks[0]).toBeGreaterThan(0)
     expect(attacks.slice(1)).toEqual([attacks[0], attacks[0], attacks[0]])
   })
 
@@ -97,6 +105,63 @@ describe("real event base-damage eligibility", () => {
     expect(extraDelta).toBeCloseTo(mainDelta * 0.5, 8)
     const yoimiya = run("Yoimiya", "yoimiya.constellation.6.naganohara_meteor_swarm.fifth_hit.expected_blazing_arrow.no_reaction", "YunJin")
     expect(yoimiya.rotation.events[0]!.trace.at(-1)).toMatchObject({ kind: "trigger_probability", probability: 0.5 })
+  })
+
+  it.each([
+    ["zero", -10, 0],
+    ["ordinary", 0, null],
+    ["over-cap", 10, 1]
+  ] as const)("uses Yanfei's %s final charged-attack Crit Rate for Blazing Eye", (_label, critRateBuff, expected) => {
+    const primary = {
+      ...build("Yanfei", 2),
+      artifacts: raidenNationalBuiltinBuild.artifacts.map((artifact) => ({
+        ...artifact,
+        setId: "WanderersTroupe"
+      }))
+    }
+    const result = evaluateScenario({
+      ...raidenNationalBuiltinScenario,
+      conditions: {
+        activeEffectIds: ["yanfei.constellation.2.final_interpretation.low_hp_target.charged_attack.crit_rate"],
+        equipmentEffectMode: "maximum_reachable",
+        enemyCount: 1
+      },
+      externalBuffs: critRateBuff === 0 ? [] : [{
+        label: "烟绯法兽灼眼触发概率测试",
+        sourceId: "test.yanfei.final-crit-rate",
+        stat: "crit_rate",
+        value: critRateBuff
+      }],
+      primary,
+      targetActionId: "yanfei.normal.charged_attack.three_scarlet_seals.hydro_aura_vaporize",
+      teammates: []
+    }, gameData)
+    const main = result.rotation.events.find((event) => !event.id.includes("blazing_eye"))
+    const extra = result.rotation.events.find((event) => event.id.includes("blazing_eye"))
+    expect(main?.trace.some((entry) => entry.kind === "amplifying_reaction")).toBe(true)
+    expect(extra?.trace.some((entry) => entry.kind === "amplifying_reaction")).toBe(false)
+    expect(extra?.appliedEffectIds).toEqual(expect.arrayContaining([
+      "artifact.wanderers-troupe.4pc.bow-catalyst-charged-damage-bonus",
+      "yanfei.passive.proviso.three_scarlet_seals.pyro_damage_bonus"
+    ]))
+    const mainScaling = main?.trace.find((entry) => entry.kind === "scaling")
+    const scaling = extra?.trace.find((entry) => entry.kind === "scaling")
+    expect(scaling).toMatchObject({
+      coefficient: 0.8,
+      kind: "scaling",
+      value: mainScaling?.kind === "scaling" ? mainScaling.value : Number.NaN
+    })
+    const probability = extra?.trace.find((entry) => entry.kind === "trigger_probability")
+    const finalCritRate = Math.min(Math.max(result.stats.critRate, 0), 1)
+    expect(probability?.kind === "trigger_probability" ? probability.probability : 1).toBeCloseTo(
+      expected ?? finalCritRate
+    )
+    expect(extra?.trace.some((entry) => entry.kind === "expected_crit")).toBe(true)
+    const proviso = result.appliedEffects.find(
+      (effect) => effect.id === "yanfei.passive.proviso.three_scarlet_seals.pyro_damage_bonus"
+    )
+    expect(proviso).toMatchObject({ target: "damageBonus" })
+    expect(proviso?.value).toBeCloseTo(0.15)
   })
 
   it("does not manufacture a C6 hit for a low-constellation Wanderer with Yun Jin", () => {

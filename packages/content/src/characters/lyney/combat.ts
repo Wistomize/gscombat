@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { lyneyConstellations, lyneyConstellationProjection } from "./constellations.js"
 import { lyneyDefinition } from "./definition.js"
 
 export const lyneyCombatCoverage: CharacterCombatCoverage = {
+  constellations: lyneyConstellations,
   capabilities: [
     { id: "lyney.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 3 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
@@ -176,7 +178,7 @@ export const lyneyCombatCoverage: CharacterCombatCoverage = {
           allowedValues: [0, 1],
           defaultValue: 0,
           id: "c6-pyrotechnic-strike-reprised-ready",
-          label: "C6 守备区的魔术师：追加礼花术弹已触发",
+          label: "C6 违心的笑：礼花术弹·重奏已触发",
           maximumValue: 0,
           minimumValue: 0,
           rangeBySourceConstellation: [
@@ -209,14 +211,17 @@ export const lyneyCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
       condition: { elements: ["pyro"], kind: "team_element_count", minimum: 1 },
       id: "lyney.passive.conclusive_ovation.pyro_affected_target.base_damage_bonus",
       label: "固有天赋 · 完场喝彩（目标处于火元素影响下，伤害提高60%）",
       source: { characterId: "Lyney", kind: "character", minimumSourceAscension: 4 },
       target: "damageBonus",
       targetFilter: {
-        actionIds: ["lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised"],
+        actionIds: [
+          "lyney.normal.card_force_translocation.second_charge.prop_arrow.no_reaction",
+          "lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised"
+        ],
         elements: ["pyro"],
         recipientSourceRelation: "source"
       },
@@ -232,14 +237,17 @@ export const lyneyCombatCoverage: CharacterCombatCoverage = {
       }
     },
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
       condition: { elements: ["pyro"], kind: "team_element_count", minimum: 2 },
       id: "lyney.passive.conclusive_ovation.first_other_pyro_member.damage_bonus",
       label: "固有天赋 · 完场喝彩（第1名林尼以外的火元素队员，伤害提高20%）",
       source: { characterId: "Lyney", kind: "character", minimumSourceAscension: 4 },
       target: "damageBonus",
       targetFilter: {
-        actionIds: ["lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised"],
+        actionIds: [
+          "lyney.normal.card_force_translocation.second_charge.prop_arrow.no_reaction",
+          "lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised"
+        ],
         elements: ["pyro"],
         recipientSourceRelation: "source"
       },
@@ -255,14 +263,17 @@ export const lyneyCombatCoverage: CharacterCombatCoverage = {
       }
     },
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
       condition: { elements: ["pyro"], kind: "team_element_count", minimum: 3 },
       id: "lyney.passive.conclusive_ovation.second_other_pyro_member.damage_bonus",
       label: "固有天赋 · 完场喝彩（第2名林尼以外的火元素队员，伤害提高20%）",
       source: { characterId: "Lyney", kind: "character", minimumSourceAscension: 4 },
       target: "damageBonus",
       targetFilter: {
-        actionIds: ["lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised"],
+        actionIds: [
+          "lyney.normal.card_force_translocation.second_charge.prop_arrow.no_reaction",
+          "lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised"
+        ],
         elements: ["pyro"],
         recipientSourceRelation: "source"
       },
@@ -277,24 +288,7 @@ export const lyneyCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "active",
-      id: "lyney.constellation.2.conclusive_ovation.full_stacks.crit_damage",
-      label: "巧言贴耳的诱引 · C2 在场满3层集意专注（林尼暴击伤害提高60%）",
-      source: { characterId: "Lyney", kind: "character", minimumSourceConstellation: 2 },
-      target: "critDamage",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.6 }
-    },
-    {
-      activation: "active",
-      id: "lyney.constellation.4.well_versed_well_rehearsed.pyro_charged_attack.pyro_resistance_reduction",
-      label: "熟稔习练的筹谋 · C4 火元素重击已命中目标（火元素抗性降低 20%，6秒）",
-      source: { characterId: "Lyney", kind: "character", minimumSourceConstellation: 4 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["pyro"] },
-      value: { kind: "fixed", value: 0.2 }
-    }
+    ...lyneyConstellationProjection.actionEffects
   ],
   characterId: "Lyney",
   metrics: [
@@ -324,18 +318,15 @@ export const lyneyCombatCoverage: CharacterCombatCoverage = {
       id: "lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "C6 守备区的魔术师 / 追加礼花术弹（无反应）",
+      label: "违心的笑 / 礼花术弹·重奏（无反应）",
       sourceActionId: "lyney.constellation.6.guarded_smile.pyrotechnic_strike.reprised",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "The core Prop Arrow uses Attack × auto[10], with mutually exclusive Vaporize/Melt variants. C6 Pyrotechnic Strike: Reprised uses Attack × auto[14] × 80% at the cumulative normal-talent level (450.5% × 80% at effective level 13), not the hat-HP row auto[12]. Its maximum-reachable snapshot assumes a Pyro-affected target and applies Conclusive Ovation's 60% plus 20% per other Pyro member, capped at 100%. C2 Crit DMG and C4 resistance reduction retain their explicit snapshots. The C6 metric is unavailable below C6. Hat creation, A1, timing and rotation remain outside it.",
+    "The core Prop Arrow uses Attack × auto[10], with mutually exclusive no-reaction, Vaporize and Melt variants. C6 Pyrotechnic Strike: Reprised uses Attack × auto[14] × 80% at the cumulative normal-talent level (450.5% × 80% at effective level 13), not the hat-HP row auto[12], and does not receive A1's hat-only addition. The approved no-reaction Prop Arrow and C6 snapshots assume a Pyro-affected target: A4 grants 60% plus 20% per other Pyro member, capped at 100%; Vaporize and Melt do not receive it. C2 automatically grants full-stack Crit DMG only while Lyney is the actual foreground character; off-field or unknown-foreground sources receive none. C4 assumes an earlier own Pyro charged hit has prepared the enemy debuff, which persists after exit and benefits eligible party Pyro damage. The C6 metric is unavailable below C6. Per user decision, C1's additional hats and Prop Surplus and A1's hat damage are not added as metrics or merged into the single Prop Arrow. Timing and rotation remain outside the result.",
   label: lyneyDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "normal", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: lyneyConstellationProjection.talentLevelConstellationBonuses
 }

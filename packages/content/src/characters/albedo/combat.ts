@@ -1,10 +1,17 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { albedoConstellations } from "./constellations.js"
 import { albedoDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(albedoConstellations)
+
 export const albedoCombatCoverage: CharacterCombatCoverage = {
+  constellations: albedoConstellations,
   capabilities: [
+    { id: "albedo.kit.geo-construct", label: "拟造阳华可生成岩创造物", kind: "geo_construct",
+      recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "albedo.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("albedo", 3),
     { id: "albedo.kit.plunge-access", label: "阳华电梯提供腾空条件", kind: "plunge_access", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
@@ -29,6 +36,9 @@ export const albedoCombatCoverage: CharacterCombatCoverage = {
       element: albedoDefinition.element,
       evaluator: "declared_direct",
       id: "albedo.skill.transient_blossom",
+      fieldPresence: "off_field",
+      statCaptureFieldPresence: "on_field",
+      snapshotStats: ["attack", "elementalDamageBonus"],
       kind: "damage",
       parameterReferences: [
         {
@@ -121,6 +131,7 @@ export const albedoCombatCoverage: CharacterCombatCoverage = {
       label: "魔女的前夜礼·白芒之书 · 阳华炼成后全队伤害提升",
       source: { characterId: "Albedo", kind: "character" },
       target: "sourceFinalDefenseToDamageBonus",
+      targetFilter: { talentSlots: ["normal", "skill", "burst"] },
       value: {
         kind: "source_final_defense",
         maximumValue: { kind: "fixed", value: 0.12 },
@@ -134,7 +145,7 @@ export const albedoCombatCoverage: CharacterCombatCoverage = {
       label: "魔女的前夜礼·白芒之书 · 瑰银炼成后魔导角色伤害提升",
       source: { characterId: "Albedo", kind: "character" },
       target: "sourceFinalDefenseToDamageBonus",
-      targetFilter: { recipientHexereiRequired: true },
+      targetFilter: { recipientHexereiRequired: true, talentSlots: ["normal", "skill", "burst"] },
       value: {
         kind: "source_final_defense",
         maximumValue: { kind: "fixed", value: 0.3 },
@@ -147,26 +158,9 @@ export const albedoCombatCoverage: CharacterCombatCoverage = {
       label: "瓶中人的天慧 · 队伍元素精通提升",
       source: { characterId: "Albedo", kind: "character", minimumSourceAscension: 4 },
       target: "elementalMastery",
-      targetFilter: { recipientSourceRelation: "not_source" },
       value: { kind: "fixed", value: 125 }
     },
-    {
-      activation: "active",
-      id: "albedo.constellation.4.descent_of_divinity.plunge_damage_bonus",
-      label: "阳华领域内 · C4 神性之陨：下落攻击伤害加成",
-      source: { characterId: "Albedo", kind: "character", minimumSourceConstellation: 4 },
-      target: "damageBonus",
-      targetFilter: { attackKinds: ["plunge"] },
-      value: { kind: "fixed", value: 0.3 }
-    },
-    {
-      activation: "active",
-      id: "albedo.constellation.6.dust_of_purification.solar_isotoma.protected_active_character.damage_bonus",
-      label: "无垢之土 · C6 阳华领域内且受结晶护盾保护或领域内存在月笼时伤害提升17%",
-      source: { characterId: "Albedo", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      value: { kind: "fixed", value: 0.17 }
-    }
+    ...constellationExecution.actionEffects
   ],
   characterId: "Albedo",
   metrics: [
@@ -175,17 +169,18 @@ export const albedoCombatCoverage: CharacterCombatCoverage = {
       characterId: "Albedo",
       id: "albedo.skill.transient_blossom",
       kind: "damage",
-      label: "创生法·拟造阳华 / 单次刹那之花",
+      label: "创生法·拟造阳华 / 单次刹那之花（后台）",
       sourceActionId: "albedo.skill.transient_blossom",
       status: "verified",
       target: "enemy"
     },
     {
       characterId: "Albedo",
-      flat: 125,
+      flat: 0,
       id: "albedo.passive.homuncular_nature.elemental_mastery_buff",
       kind: "scalar",
       label: "瓶中人的天慧 / 元素精通提升",
+      postCapActionEffectIds: ["albedo.passive.homuncular_nature.elemental_mastery_buff"],
       recipientRequirements: [],
       semantic: "elemental_mastery_buff",
       sourceActionId: "albedo.passive.homuncular_nature",
@@ -195,11 +190,8 @@ export const albedoCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected profile verifies one Transient Blossom and Homuncular Nature's 125 Elemental Mastery buff as independent outputs. Solar Isotoma deployment and burst initial hit remain verified baseline actions. C4's in-field Plunging Attack damage bonus is an explicit current-action snapshot. C6's 17% damage bonus is another explicit snapshot requiring the active recipient to remain inside Solar Isotoma and either have a Crystallize shield or have a Lunar Cage in the field. Its Hexerei Fatal-Blossom DEF addendum does not alter the selected Transient Blossom metric. The seven Fatal Blossoms, passive HP threshold, constructs, reactions, timing, and shield or Lunar-Cage creation remain unmodeled.",
+    "公开指标保留后台单次刹那之花及瓶中人的天慧精通。突破四后默认Q已准备，全队前后台（含本人）获得125精通，辅助指标引用同一效果，C2后台触发不重复增加第二份。魔导阳华/瑰银的防御转增伤仅用于普攻、重击、下落、E和Q，不加给独立伤害。C1默认E后自身50%防御已准备，退场保留；C2仅本人真实前台时默认四层生灭计数，给既有Q初段添加120%本人最终防御的同段基础伤害，不新增公开Q指标。C3/C5累计提高E/Q三级。C4给前台30%下落增伤，双魔导瑰银跳跃另给明确坠地冲击30%，不加给空中碰撞。C6手选17%增伤仍要求前台处于阳华领域且有结晶盾或月笼。按用户范围，生灭之花及其C2/C6防御加值均明确未计入，也不合并进刹那之花。不模拟循环、准确时长或护盾/月笼生成过程。",
   label: albedoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { kamisatoAyatoConstellationProjection, kamisatoAyatoConstellations } from "./constellations.js"
 import { kamisatoAyatoDefinition } from "./definition.js"
 
 export const kamisatoAyatoCombatCoverage: CharacterCombatCoverage = {
+  constellations: kamisatoAyatoConstellations,
   capabilities: [
     { id: "kamisato-ayato.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "kamisato-ayato.kit.normal-infusion", label: "泷廻鉴花水元素普攻", kind: "normal_attack_infusion", elements: ["hydro"], recipient: "self", sourceFieldPresence: "on_field", sustained: true },
@@ -42,6 +44,8 @@ export const kamisatoAyatoCombatCoverage: CharacterCombatCoverage = {
       element: kamisatoAyatoDefinition.element,
       evaluator: "declared_direct",
       id: "kamisato_ayato.skill.kamisato_art_kyouka.shunsuiken.first_hit",
+      attackKind: "normal",
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -77,74 +81,17 @@ export const kamisatoAyatoCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
-    {
-      activation: "active",
-      id: "kamisato_ayato.constellation.1.kyoika_fushi.low_hp_target.shunsuiken.damage_bonus",
-      label: "镜华风姿 · C1 敌人生命值不高于50%（瞬水剑伤害提高40%）",
-      source: { characterId: "KamisatoAyato", kind: "character", minimumSourceConstellation: 1 },
-      target: "damageBonus",
-      targetFilter: {
-        actionIds: ["kamisato_ayato.skill.kamisato_art_kyouka.shunsuiken.first_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "active",
-      id: "kamisato_ayato.constellation.2.world_source.namisen_three_stacks.hp_percent",
-      label: "世有源泉 · C2 当前浪闪至少3层（生命值上限提高50%）",
-      source: { characterId: "KamisatoAyato", kind: "character", minimumSourceConstellation: 2 },
-      target: "hpPercent",
-      targetFilter: {
-        actionIds: ["kamisato_ayato.skill.kamisato_art_kyouka.shunsuiken.first_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "kamisato_ayato.constellation.6.boundless_origin.first_extra_shunsuiken_strike",
-      label: "滥觞无底 · C6 镜花后的下一次瞬水剑命中（第一段额外瞬水剑，450%攻击力）",
-      source: { characterId: "KamisatoAyato", kind: "character", minimumSourceConstellation: 6 },
-      target: "additionalDamageEvent",
-      targetFilter: {
-        actionIds: ["kamisato_ayato.skill.kamisato_art_kyouka.shunsuiken.first_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        attackKind: "normal",
-        canCrit: true,
-        coefficient: { kind: "fixed", value: 4.5 },
-        element: "hydro",
-        expectedTriggerProbability: 1,
-        kind: "additional_damage_event",
-        reactionPolicy: "none",
-        scalingStat: "attack",
-        talentSlot: "normal"
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "kamisato_ayato.constellation.6.boundless_origin.second_extra_shunsuiken_strike",
-      label: "滥觞无底 · C6 镜花后的下一次瞬水剑命中（第二段额外瞬水剑，450%攻击力）",
-      source: { characterId: "KamisatoAyato", kind: "character", minimumSourceConstellation: 6 },
-      target: "additionalDamageEvent",
-      targetFilter: {
-        actionIds: ["kamisato_ayato.skill.kamisato_art_kyouka.shunsuiken.first_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        attackKind: "normal",
-        canCrit: true,
-        coefficient: { kind: "fixed", value: 4.5 },
-        element: "hydro",
-        expectedTriggerProbability: 1,
-        kind: "additional_damage_event",
-        reactionPolicy: "none",
-        scalingStat: "attack",
-        talentSlot: "normal"
-      }
-    }
+    { id: "kamisato_ayato.burst.suiyuu.normal_damage_bonus", label: "神里流·水囿 · 领域内真实前台普攻增伤",
+      activation: "automatic", requiresRecipientOnField: true,
+      source: { kind: "character", characterId: "KamisatoAyato" }, target: "damageBonus",
+      targetFilter: { talentSlots: ["normal"], attackKinds: ["normal"] },
+      lifecycle: { kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "burst_cast", sourceFieldPresence: "on_field" },
+        applicability: { recipientFieldPresence: "on_field" },
+        explanation: "默认已施放Q且真实前台位于领域内；绫人退场不撤去领域，但后台受益者不吃加成。" },
+      value: { kind: "talent_parameter", parameter: { id: "suiyuu-normal-damage-bonus", groupId: "burst",
+        parameterIndex: 1, source: "talent", talentSlot: "burst" } } },
+    ...kamisatoAyatoConstellationProjection.actionEffects
   ],
   characterId: "KamisatoAyato",
   metrics: [
@@ -160,11 +107,11 @@ export const kamisatoAyatoCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One Shunsuiken first hit during Kamisato Art: Kyouka is the selected no-reaction Hydro metric. It uses skill[0] times Attack plus the selected Namisen stack count times skill[4] times max HP. C0 and C1 permit zero through four stacks and default to four; C2 and higher extend the range to five stacks and default to five. C1 can be selected as an explicit snapshot when the target is already at or below 50% HP and adds 40% Damage Bonus only to that Shunsuiken hit. C2's separate explicit snapshot raises max HP by 50% only when the selected Namisen count is at least three; keeping it explicit preserves exact zero-through-two-stack calculations. At C6, the ready first Shunsuiken automatically adds two independent 450%-Attack Hydro strikes; they are Normal Attack damage, can crit, and deliberately have no Namisen term. The result is a current-action snapshot only: it does not generate Namisen, validate the Kyouka stance, model the stance duration, the dash and cast hit, burst-field effects, reactions, timing, or a rotation.",
+    "瞬水剑首刀以有效E的skill[0]×攻击加skill[4]×当前浪闪层数×最终生命计算，伤害类别为普攻。"
+    + "C0/C1默认四层，C2起默认五层；本人真实前台且至少三层时C2自动加50%生命。C1保留敌人半血开关。"
+    + "Q领域默认已准备，按有效Q等级只给真实前台普通攻击增伤。C6默认下一次瞬水剑已准备，额外合计两段各450%攻击，"
+    + "继承适用的普攻与C1加成，不加入浪闪生命项。C3/C5累计提高E/Q等级；攻速、状态持续时间不折算额外命中。",
   label: kamisatoAyatoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kamisatoAyatoConstellationProjection.talentLevelConstellationBonuses
 }

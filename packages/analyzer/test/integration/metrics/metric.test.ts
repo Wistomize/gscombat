@@ -41,6 +41,7 @@ function evaluateBennettMetric(
   return evaluateCombatMetric({
     build,
     context: {
+      onFieldBuildId: recipient.buildId,
       recipient: {
         buildId: recipient.buildId,
         currentHpFraction: 0.5,
@@ -90,11 +91,14 @@ function createGeoMetricBuild(
 function evaluateFriendlyMetric(
   metricId: string,
   build: CharacterBuild,
-  recipient: CharacterBuild = raidenNationalBuiltinBuild
+  recipient: CharacterBuild = raidenNationalBuiltinBuild,
+  onFieldBuildId = recipient.buildId,
+  extraTeammates: CharacterBuild[] = []
 ) {
   return evaluateCombatMetric({
     build,
     context: {
+      onFieldBuildId,
       recipient: {
         buildId: recipient.buildId,
         currentHpFraction: 0.5,
@@ -102,7 +106,7 @@ function evaluateFriendlyMetric(
         isMoonsign: true,
         isWithinSourceArea: true
       },
-      teammates: recipient.buildId === build.buildId ? [] : [recipient]
+      teammates: recipient.buildId === build.buildId ? extraTeammates : [recipient, ...extraTeammates]
     },
     gameData,
     metricId
@@ -233,9 +237,12 @@ describe("character metrics with explicit target context", () => {
       expect(unknown.scalingValue).toBeCloseTo(defenseWithoutStacks)
       expect(front.scalingValue).toBeCloseTo(defenseWithoutStacks + baseline.baseDefense * entry.frontBonus)
       expect(back.scalingValue).toBeCloseTo(defenseWithoutStacks + baseline.baseDefense * 0.24)
-      expect(back.value).toBeGreaterThan(unknown.value)
-      if (entry.frontBonus === 0) expect(front.value).toBeCloseTo(unknown.value)
-      else expect(front.value).toBeCloseTo(back.value)
+      // Equipment resolves the source panel, but neither a shield nor this heal can target an unknown/background recipient.
+      expect(back.potentialValue).toBeGreaterThan(unknown.potentialValue)
+      expect(front.potentialValue).toBeCloseTo(entry.frontBonus === 0 ? unknown.potentialValue : back.potentialValue)
+      expect(front.value).toBeGreaterThan(0)
+      expect(back.value).toBe(0)
+      expect(unknown.value).toBe(0)
     }
   })
 
@@ -366,10 +373,14 @@ describe("character metrics with explicit target context", () => {
         throw new Error(`Expected ${fixture.characterId}'s shield metric`)
       }
 
-      expect(r1Shield.potentialValue).toBeCloseTo(baseline.potentialValue * 1.2)
-      expect(r1Shield.value).toBeCloseTo(baseline.value * 1.2)
-      expect(r5Shield.potentialValue).toBeCloseTo(baseline.potentialValue * 1.4)
-      expect(r5Shield.value).toBeCloseTo(baseline.value * 1.4)
+      // Foreground Layla also has A1. Weapon strength adds to that 24%, not to the whole shield.
+      const base = baseline.uncappedValue
+      const strength = fixture.characterId === "Layla" ? 0.24 : 0
+      expect(baseline.value).toBeCloseTo(base * (1 + strength))
+      expect(r1Shield.potentialValue).toBeCloseTo(base * (1.2 + strength))
+      expect(r1Shield.value).toBeCloseTo(base * (1.2 + strength))
+      expect(r5Shield.potentialValue).toBeCloseTo(base * (1.4 + strength))
+      expect(r5Shield.value).toBeCloseTo(base * (1.4 + strength))
       expect(r1Shield.scalingValue).toBeCloseTo(baseline.scalingValue ?? 0)
       expect(r5Shield.scalingValue).toBeCloseTo(baseline.scalingValue ?? 0)
       expect(r1Shield.uncappedValue).toBeCloseTo(baseline.uncappedValue)
@@ -468,11 +479,15 @@ describe("character metrics with explicit target context", () => {
   it("applies Qiqi's shared C5 Skill level to every Skill parameter in her healing metric", () => {
     const c0Metric = evaluateFriendlyMetric(
       "qiqi.skill.adeptus_art_herald_of_frost.continuous_regeneration.heal_tick",
-      createQiqiMetricBuild(0)
+      createQiqiMetricBuild(0),
+      raidenNationalBuiltinBuild,
+      raidenNationalBuiltinBuild.buildId
     )
     const c5Metric = evaluateFriendlyMetric(
       "qiqi.skill.adeptus_art_herald_of_frost.continuous_regeneration.heal_tick",
-      createQiqiMetricBuild(5)
+      createQiqiMetricBuild(5),
+      raidenNationalBuiltinBuild,
+      raidenNationalBuiltinBuild.buildId
     )
 
     expect(c0Metric).toMatchObject({ flatAmount: 991.2866, percentage: 1.2528, talentLevel: 10 })
@@ -566,6 +581,7 @@ describe("character metrics with explicit target context", () => {
   it("applies Ballad of the Fjords to a support metric only with three configured elements", () => {
     const illuga = createGeoMetricBuild("Illuga", "BalladOfTheFjords")
     const baseContext = {
+      onFieldBuildId: raidenNationalBuiltinBuild.buildId,
       recipient: {
         buildId: raidenNationalBuiltinBuild.buildId,
         currentHpFraction: 0.5,
@@ -655,7 +671,7 @@ describe("character metrics with explicit target context", () => {
         expect.objectContaining({
           actionId: "tighnari.normal.wreath_arrow.single_hit.spread",
           kind: "damage",
-          label: "藏蕴破障 / 藏蕴花矢单次命中 · 蔓激化"
+          label: "藏蕴破障 / 花筥箭单次命中 · 蔓激化"
         })
       ])
     )
@@ -775,7 +791,7 @@ describe("character metrics with explicit target context", () => {
       expect.objectContaining({
         actionId: "xingqiu.burst.raincutter.rain_sword.single_volley",
         kind: "damage",
-        label: "古华剑·裁雨留虹 / 一次雨帘剑齐射（手填数量）"
+        label: "古华剑·裁雨留虹 / 单轮剑雨（选择剑数）"
       })
     ])
 
@@ -824,7 +840,7 @@ describe("character metrics with explicit target context", () => {
         expect.objectContaining({
           actionId: "yelan.burst.exquisite_throw.single_wave",
           kind: "damage",
-          label: "渊图玲珑骰 / 玄掷玲珑一轮三箭"
+          label: "渊图玲珑骰 / 玄掷玲珑三箭（C2起含额外水箭，触发就绪）"
         })
       ])
     )
@@ -1011,12 +1027,7 @@ describe("character metrics with explicit target context", () => {
       expect.objectContaining({
         actionId: "mualani.skill.surfshark_wavebreaker.sharkys_surging_bite.full_wave_momentum",
         kind: "damage",
-        label: "冲浪时光 / 满层鲨鲨撕咬（火底蒸发需火附着）"
-      }),
-      expect.objectContaining({
-        actionId: "mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.maximum_reachable",
-        kind: "damage",
-        label: "夏日的气息 / C6 三次满层鲨鲨撕咬（C1生命值加算自动生效）"
+        label: "踏鲨破浪 / 本轮首次满层鲨鲨撕咬（单次，火底蒸发需火附着）"
       }),
       expect.objectContaining({
         actionId: "mualani.burst.boomsharka_laka.tracking_missile",
@@ -1065,7 +1076,7 @@ describe("character metrics with explicit target context", () => {
     })
 
     if (c6Bites.formula.kind !== "rotation_events") throw new Error("Expected event-level damage formula")
-    expect(c6Bites.formula.events).toHaveLength(3)
+    expect(c6Bites.formula.events).toHaveLength(1)
     for (const event of c6Bites.formula.events) {
       const scaling = event.trace.find((entry) => entry.kind === "scaling_terms")
       if (!scaling || scaling.kind !== "scaling_terms") throw new Error("Expected HP scaling terms")
@@ -1191,22 +1202,42 @@ describe("character metrics with explicit target context", () => {
     expect(c0Metric.value).toBeCloseTo((c0Metric.scalingValue ?? 0) * c0Metric.ratio)
   })
 
-  it("evaluates Kokomi's Bake-Kurage healing with her kit bonus and C2 recipient condition", () => {
+  it("evaluates Kokomi's burst-state damage, healing and cumulative constellations", () => {
     const kokomi: CharacterBuild = {
       ...raidenNationalBuiltinBuild,
+      artifacts: raidenNationalBuiltinBuild.artifacts.map((artifact) => ({
+        ...artifact,
+        setId: "TestNoArtifactSet"
+      })),
       buildId: "test.metric.SangonomiyaKokomi",
       characterId: "SangonomiyaKokomi",
       constellation: 0,
       label: "Kokomi metric fixture",
-      talents: { burst: 10, normal: 6, skill: 10 },
+      talents: { burst: 10, normal: 10, skill: 10 },
       weapon: { ascension: 6, level: 90, refinement: 1, weaponId: "FavoniusCodex" }
     }
-    const metricId = "sangonomiya_kokomi.skill.kurages_oath.bake_kurage.heal_tick"
-    const c0Metric = evaluateCombatMetric({
-      build: kokomi,
+    const skillHealingMetricId = "sangonomiya_kokomi.skill.kurages_oath.bake_kurage.heal_tick"
+    const burstHealingMetricId =
+      "sangonomiya_kokomi.burst.nereids_ascension.ceremonial_garment.normal_charged.healing"
+    const burstDamageActionId =
+      "sangonomiya_kokomi.burst.nereids_ascension.ceremonial_garment.normal.final_hit"
+    const fishEffectId = "sangonomiya_kokomi.constellation.1.at_waters_edge.final_normal.fish"
+    const c6EffectId =
+      "sangonomiya_kokomi.constellation.6.sango_isshin.bake_kurage_heal.hydro_damage_bonus"
+    const flawlessStrategyEffectId = "sangonomiya_kokomi.passive.flawless_strategy.crit_rate"
+    const moonglowNormalTermId = "weapon.everlasting-moonglow.normal-hp-additive-damage"
+    const evaluateHealing = (
+      metricId: string,
+      build: CharacterBuild,
+      currentHpFraction: number,
+      onFieldBuildId: string | null = build.buildId
+    ) => evaluateCombatMetric({
+      build,
       context: {
+        ...(onFieldBuildId === null ? {} : { onFieldBuildId }),
         recipient: {
           buildId: raidenNationalBuiltinBuild.buildId,
+          currentHpFraction,
           incomingHealingBonus: 0,
           isWithinSourceArea: true
         },
@@ -1215,9 +1246,46 @@ describe("character metrics with explicit target context", () => {
       gameData,
       metricId
     })
+    const evaluateDamage = (
+      build: CharacterBuild,
+      activeEffectIds: string[] = [],
+      externalCritRate = 0
+    ) => evaluateScenario({
+      ...raidenNationalBuiltinScenario,
+      conditions: {
+        activeEffectIds,
+        enemyCount: 1,
+        equipmentEffectMode: "maximum_reachable",
+        onFieldBuildId: build.buildId
+      },
+      externalBuffs: externalCritRate === 0 ? [] : [{
+        label: "心海庙算无遗负暴击率合并测试",
+        sourceId: "test.sangonomiya-kokomi.final-crit-rate",
+        stat: "crit_rate",
+        value: externalCritRate
+      }],
+      primary: build,
+      targetActionId: burstDamageActionId,
+      teammates: []
+    }, gameData)
+    const c0Metric = evaluateCombatMetric({
+      build: kokomi,
+      context: {
+        onFieldBuildId: raidenNationalBuiltinBuild.buildId,
+        recipient: {
+          buildId: raidenNationalBuiltinBuild.buildId,
+          incomingHealingBonus: 0,
+          isWithinSourceArea: true
+        },
+        teammates: [raidenNationalBuiltinBuild]
+      },
+      gameData,
+      metricId: skillHealingMetricId
+    })
     const c2HighHealthMetric = evaluateCombatMetric({
       build: { ...kokomi, buildId: "test.metric.SangonomiyaKokomi.c2.high", constellation: 2 },
       context: {
+        onFieldBuildId: raidenNationalBuiltinBuild.buildId,
         recipient: {
           buildId: raidenNationalBuiltinBuild.buildId,
           currentHpFraction: 0.6,
@@ -1227,11 +1295,12 @@ describe("character metrics with explicit target context", () => {
         teammates: [raidenNationalBuiltinBuild]
       },
       gameData,
-      metricId
+      metricId: skillHealingMetricId
     })
     const c2LowHealthMetric = evaluateCombatMetric({
       build: { ...kokomi, buildId: "test.metric.SangonomiyaKokomi.c2.low", constellation: 2 },
       context: {
+        onFieldBuildId: raidenNationalBuiltinBuild.buildId,
         recipient: {
           buildId: raidenNationalBuiltinBuild.buildId,
           currentHpFraction: 0.5,
@@ -1241,11 +1310,37 @@ describe("character metrics with explicit target context", () => {
         teammates: [raidenNationalBuiltinBuild]
       },
       gameData,
-      metricId
+      metricId: skillHealingMetricId
     })
+    const c0BurstHealing = evaluateHealing(burstHealingMetricId, kokomi, 0.5)
+    const unknownForegroundBurstHealing = evaluateHealing(burstHealingMetricId, kokomi, 0.5, null)
+    const teammateForegroundBurstHealing = evaluateHealing(
+      burstHealingMetricId,
+      kokomi,
+      0.5,
+      raidenNationalBuiltinBuild.buildId
+    )
+    const c2BurstHealing = evaluateHealing(
+      burstHealingMetricId,
+      { ...kokomi, buildId: "test.metric.SangonomiyaKokomi.c2.burst", constellation: 2 },
+      0.5
+    )
+    const c3BurstHealing = evaluateHealing(
+      burstHealingMetricId,
+      { ...kokomi, buildId: "test.metric.SangonomiyaKokomi.c3.burst", constellation: 3 },
+      0.5
+    )
+    const c5SkillHealing = evaluateHealing(
+      skillHealingMetricId,
+      { ...kokomi, buildId: "test.metric.SangonomiyaKokomi.c5.skill", constellation: 5 },
+      0.6,
+      raidenNationalBuiltinBuild.buildId
+    )
 
     expect(listCharacterCombatMetrics("SangonomiyaKokomi")).toEqual([
-      expect.objectContaining({ id: metricId, kind: "healing", label: "海月之誓 / 化海月单跳治疗量" })
+      expect.objectContaining({ id: burstDamageActionId, kind: "damage" }),
+      expect.objectContaining({ id: skillHealingMetricId, kind: "healing", label: "海月之誓 / 化海月单跳治疗量" }),
+      expect.objectContaining({ id: burstHealingMetricId, kind: "healing", label: "海人化羽 / 普通攻击或重击单次治疗量" })
     ])
     expect(c0Metric).toMatchObject({
       flatAmount: 932.22455,
@@ -1266,11 +1361,70 @@ describe("character metrics with explicit target context", () => {
     }
     expect(c2LowHealthMetric.value).toBeGreaterThan(c2HighHealthMetric.value)
     expect(collectFormulaTerms(c0Metric.formula)).toContainEqual(
-      expect.objectContaining({ label: "匣中玉栉 / 固有治疗加成", role: "source_modifier", value: 0.25 })
+      expect.objectContaining({ label: "庙算无遗 / 治疗加成", role: "source_modifier", value: 0.25 })
     )
     expect(collectFormulaTerms(c2LowHealthMetric.formula)).toContainEqual(
       expect.objectContaining({ label: "条件追加治疗倍率", role: "source_modifier", value: 0.045 })
     )
+    expect(c0BurstHealing).toMatchObject({ flatAmount: 169.49507, kind: "healing", percentage: 0.014544,
+      talentLevel: 10 })
+    expect(unknownForegroundBurstHealing.value).toBe(0)
+    expect(teammateForegroundBurstHealing.value).toBe(0)
+    expect(c2BurstHealing.kind).toBe("healing")
+    expect(c3BurstHealing).toMatchObject({ kind: "healing", percentage: 0.01717, talentLevel: 13 })
+    expect(c5SkillHealing).toMatchObject({ kind: "healing", percentage: 0.0935, talentLevel: 13 })
+    expect(collectFormulaTerms(c2BurstHealing.formula)).toContainEqual(
+      expect.objectContaining({ label: "条件追加治疗倍率", role: "source_modifier", value: 0.006 })
+    )
+
+    const c0Damage = evaluateDamage(kokomi)
+    const moonglowC1Build: CharacterBuild = {
+      ...kokomi,
+      buildId: "test.metric.SangonomiyaKokomi.c1.moonglow",
+      constellation: 1,
+      weapon: { ascension: 6, level: 90, refinement: 1, weaponId: "EverlastingMoonglow" }
+    }
+    const c1Damage = evaluateDamage(moonglowC1Build)
+    const c1CritRecovered = evaluateDamage(moonglowC1Build, [], 1.2)
+    const c6Build = { ...moonglowC1Build, buildId: "test.metric.SangonomiyaKokomi.c6", constellation: 6 }
+    const c6WithoutSangoIsshin = evaluateDamage(c6Build)
+    const c6WithSangoIsshin = evaluateDamage(c6Build, [c6EffectId])
+    const c1Fish = c1Damage.rotation.events.find((event) => event.id.includes(fishEffectId))
+    const c1FinalNormal = c1Damage.rotation.events.find((event) => !event.id.includes(fishEffectId))
+
+    expect(c0Damage.rotation.events).toHaveLength(1)
+    expect(c1Damage.rotation.events).toHaveLength(2)
+    expect(c1Damage.actionExpectedDamage).toBeGreaterThan(c0Damage.actionExpectedDamage)
+    expect(c1Damage.appliedEffects).toContainEqual(expect.objectContaining({
+      id: fishEffectId,
+      target: "additionalDamageEvent",
+      value: 0.3
+    }))
+    expect(c1Fish?.trace[0]).toMatchObject({ coefficient: 0.3, kind: "scaling", stat: "hp" })
+    expect(c1Fish?.appliedEffectIds).toContain(flawlessStrategyEffectId)
+    expect(c1Fish?.appliedEffectIds).not.toContain(moonglowNormalTermId)
+    expect(c1FinalNormal?.appliedEffectIds).toContain(moonglowNormalTermId)
+    const normalScaling = c1FinalNormal?.trace.find((entry) => entry.kind === "scaling_terms")
+    if (!normalScaling || normalScaling.kind !== "scaling_terms") {
+      throw new Error("Expected Kokomi's multi-scaling Ceremonial Garment hit")
+    }
+    expect(normalScaling.terms).toEqual(expect.arrayContaining([
+      expect.objectContaining({ coefficient: 1.697501, stat: "attack" }),
+      expect.objectContaining({ coefficient: 0.08712, stat: "hp" }),
+      expect.objectContaining({ coefficient: expect.closeTo(0.0525, 10), stat: "hp" })
+    ]))
+    for (const event of c1Damage.rotation.events) {
+      expect(event.trace).toContainEqual(expect.objectContaining({ kind: "expected_crit", critRate: 0 }))
+    }
+    expect(c1CritRecovered.stats.critRate - c1Damage.stats.critRate).toBeCloseTo(1.2)
+    const recoveredCrit = c1CritRecovered.rotation.events[0]?.trace.find((entry) => entry.kind === "expected_crit")
+    expect(recoveredCrit).toMatchObject({
+      critRate: Math.min(Math.max(c1Damage.stats.critRate + 1.2, 0), 1),
+      kind: "expected_crit"
+    })
+    expect(recoveredCrit?.kind === "expected_crit" ? recoveredCrit.critRate : 0).toBeGreaterThan(0)
+    expect(c6WithSangoIsshin.actionExpectedDamage).toBeGreaterThan(c6WithoutSangoIsshin.actionExpectedDamage)
+    expect(c6WithSangoIsshin.rotation.events.every((event) => event.appliedEffectIds.includes(c6EffectId))).toBe(true)
   })
 
   it("applies Everlasting Moonglow's refinement-indexed outgoing healing only to Kokomi's healing metric", () => {
@@ -1279,6 +1433,7 @@ describe("character metrics with explicit target context", () => {
       evaluateCombatMetric({
         build,
         context: {
+          onFieldBuildId: raidenNationalBuiltinBuild.buildId,
           recipient: {
             buildId: raidenNationalBuiltinBuild.buildId,
             incomingHealingBonus: 0,
@@ -1383,6 +1538,7 @@ describe("character metrics with explicit target context", () => {
       evaluateCombatMetric({
         build,
         context: {
+          onFieldBuildId: raidenNationalBuiltinBuild.buildId,
           recipient: { ...recipient, isWithinSourceArea },
           ...(currentHpFraction === undefined ? {} : { source: { currentHpFraction } }),
           teammates: [raidenNationalBuiltinBuild]
@@ -1461,13 +1617,15 @@ describe("character metrics with explicit target context", () => {
     const zhongli = createGeoMetricBuild("Zhongli", "TheCatch")
 
     const gorouDefense = evaluateFriendlyMetric("gorou.skill.field.defense_buff", gorou)
-    const gorouGeoBonus = evaluateFriendlyMetric("gorou.skill.field.geo_damage_bonus", gorou)
+    const gorouGeoBonus = evaluateFriendlyMetric("gorou.skill.field.geo_damage_bonus", gorou, zhongli, zhongli.buildId, [yunJin])
     const xilonenResistance = evaluateCombatMetric({
       build: xilonen,
+      context: { teammates: [raidenNationalBuiltinBuild, xingqiuNationalBuiltinBuild] },
       gameData,
       metricId: "xilonen.skill.source_samples.resistance_reduction"
     })
-    const xilonenHealing = evaluateFriendlyMetric("xilonen.burst.healing_rhythm.heal_tick", xilonen)
+    const xilonenHealing = evaluateFriendlyMetric("xilonen.burst.healing_rhythm.heal_tick", xilonen,
+      raidenNationalBuiltinBuild, raidenNationalBuiltinBuild.buildId, [xingqiuNationalBuiltinBuild])
     const yunJinBonus = evaluateFriendlyMetric(
       "yun_jin.burst.flying_cloud_flag_formation.base_damage_increase",
       yunJin
@@ -1494,14 +1652,21 @@ describe("character metrics with explicit target context", () => {
       value: 0.36
     })
     expect(xilonenHealing).toMatchObject({ kind: "healing", scalingStat: "defense", unit: "hp" })
-    expect(yunJinBonus).toMatchObject({ kind: "scalar", ratio: 0.57888, unit: "damage" })
+    expect(xilonenHealing.value).toBeGreaterThan(0)
+    expect(yunJinBonus).toMatchObject({ kind: "scalar", scalingStat: "defense", unit: "damage" })
     expect(zhongliShield).toMatchObject({ kind: "scalar", ratio: 0.2304, unit: "hp" })
     expect(zhongliResistance).toMatchObject({ kind: "scalar", target: { kind: "enemy" }, value: 0.2 })
 
     if (yunJinBonus.kind !== "scalar" || zhongliShield.kind !== "scalar") {
       throw new Error("Expected scalar Geo support metrics")
     }
-    expect(yunJinBonus.value).toBeCloseTo((yunJinBonus.scalingValue ?? 0) * yunJinBonus.ratio)
+    // Q and A4 are now referenced contributions, not a second locally evaluated Q ratio.
+    // Yun Jin + Raiden have two distinct elements: 57.888% Q + 5% A4 of the same source DEF.
+    expect(yunJinBonus.value).toBeCloseTo((yunJinBonus.scalingValue ?? 0) * (0.57888 + 0.05))
+    expect(collectFormulaTerms(yunJinBonus.formula)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "来源效果系数", value: 0.57888 }),
+      expect.objectContaining({ role: "source_stat", stat: "defense", value: yunJinBonus.scalingValue })
+    ]))
     expect(zhongliShield.value).toBeCloseTo(
       (zhongliShield.scalingValue ?? 0) * zhongliShield.ratio + zhongliShield.flatAmount
     )
@@ -1553,11 +1718,11 @@ describe("character metrics with explicit target context", () => {
     )
     const linneaInitial = evaluateFriendlyMetric("linnea.burst.initial_team_healing", linnea)
     const linneaTick = evaluateFriendlyMetric("linnea.burst.continuous_healing_tick", linnea)
-    const noelleShield = evaluateFriendlyMetric("noelle.skill.breastplate.initial_absorption", noelle)
-    const noelleHealing = evaluateFriendlyMetric("noelle.skill.breastplate.heal", noelle)
+    const noelleShield = evaluateFriendlyMetric("noelle.skill.breastplate.initial_absorption", noelle, noelle, noelle.buildId)
+    const noelleHealing = evaluateFriendlyMetric("noelle.skill.breastplate.heal", noelle, noelle, noelle.buildId)
     const noelleProbability = evaluateFriendlyMetric(
       "noelle.skill.breastplate.healing_trigger_probability",
-      noelle
+      noelle, noelle, noelle.buildId
     )
 
     expect(albedoMastery).toMatchObject({
@@ -1573,7 +1738,8 @@ describe("character metrics with explicit target context", () => {
       scalingStat: "defense"
     })
     expect(linneaTick).toMatchObject({ flatAmount: 338.9909, kind: "healing", percentage: 0.576 })
-    expect(noelleShield).toMatchObject({ kind: "scalar", ratio: 2.16, semantic: "shield", unit: "hp" })
+    // Fixed 7.1 skill labels: shield DEF is param1; param6 (2.16) is the E damage multiplier.
+    expect(noelleShield).toMatchObject({ kind: "scalar", ratio: 2.88, semantic: "shield", unit: "hp" })
     expect(noelleHealing).toMatchObject({
       flatAmount: 225.99677,
       kind: "healing",
@@ -1619,11 +1785,15 @@ describe("character metrics with explicit target context", () => {
     })
     const illugaGeoBonus = evaluateFriendlyMetric(
       "illuga.burst.song_of_the_nightbird.single_geo_damage_bonus",
-      illuga
+      illuga,
+      raidenNationalBuiltinBuild,
+      raidenNationalBuiltinBuild.buildId
     )
     const illugaLunarBonus = evaluateFriendlyMetric(
       "illuga.burst.song_of_the_nightbird.single_lunar_crystallize_bonus",
-      illuga
+      illuga,
+      raidenNationalBuiltinBuild,
+      raidenNationalBuiltinBuild.buildId
     )
 
     expect(chioriTamoto).toMatchObject({
@@ -1695,6 +1865,7 @@ describe("character metrics with explicit target context", () => {
 
     expect(healing).toMatchObject({
       conditions: [
+        expect.objectContaining({ kind: "source_healing_capability", satisfied: true }),
         expect.objectContaining({ kind: "recipient_in_source_area", satisfied: true }),
         expect.objectContaining({ kind: "recipient_hp_fraction", satisfied: true, threshold: 0.7 })
       ],
@@ -1716,7 +1887,8 @@ describe("character metrics with explicit target context", () => {
       affectedStat: "attack_flat",
       conditions: [
         expect.objectContaining({ kind: "recipient_in_source_area", satisfied: true }),
-        expect.objectContaining({ kind: "recipient_hp_fraction", satisfied: true, waived: true })
+        expect.objectContaining({ kind: "recipient_hp_fraction", satisfied: true, waived: true }),
+        expect.objectContaining({ kind: "recipient_on_field", satisfied: true })
       ],
       id: "bennett.burst.field.attack_buff",
       kind: "stat_buff",
@@ -1901,6 +2073,7 @@ describe("character metrics with explicit target context", () => {
       evaluateCombatMetric({
         build: bennettNationalBuiltinBuild,
         context: {
+          onFieldBuildId: recipient.buildId,
           ...(activeEffectIds.length === 0
             ? {}
             : {
@@ -1945,6 +2118,7 @@ describe("character metrics with explicit target context", () => {
       evaluateCombatMetric({
         build: layla,
         context: {
+          onFieldBuildId: recipient.buildId,
           ...(activeEffectIds.length === 0
             ? {}
             : {
@@ -1965,10 +2139,9 @@ describe("character metrics with explicit target context", () => {
     if (baselineShield.kind !== "scalar" || tenacityShield.kind !== "scalar") {
       throw new Error("Expected Layla's shield metric")
     }
-    expect(tenacityShield).toMatchObject({
-      potentialValue: baselineShield.potentialValue * 1.3,
-      value: baselineShield.value * 1.3
-    })
+    expect(baselineShield.value).toBeCloseTo(baselineShield.uncappedValue * 1.24)
+    expect(tenacityShield.potentialValue).toBeCloseTo(baselineShield.uncappedValue * (1 + 0.24 + 0.3))
+    expect(tenacityShield.value).toBeCloseTo(tenacityShield.potentialValue)
     expect(collectFormulaTerms(tenacityShield.formula)).toContainEqual(
       expect.objectContaining({
         label: "千岩牢固 · 四件套（持续战技命中默认准备；单次命中可手选）",

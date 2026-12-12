@@ -1,9 +1,15 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { monaConstellations } from "./constellations.js"
 import { monaDefinition } from "./definition.js"
+import { monaC1BackgroundTriggerOptionId } from "./effects.js"
+
+const constellationExecution = projectCombatConstellations(monaConstellations)
 
 export const monaCombatCoverage: CharacterCombatCoverage = {
+  constellations: monaConstellations,
   capabilities: [
     { id: "mona.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("mona", 2),
@@ -110,7 +116,7 @@ export const monaCombatCoverage: CharacterCombatCoverage = {
         {
           fixedValue: 0.6,
           kind: "flat",
-          label: "厄运的修辞 · C6 虚实流动移动时间",
+          label: "厄运的修辞 · C6 虚实流动或前台附近存在星异目标的积层",
           scenarioParameterMultiplier: {
             base: 0,
             parameterId: "c6-illusory-torrent-movement-seconds",
@@ -135,7 +141,7 @@ export const monaCombatCoverage: CharacterCombatCoverage = {
           allowedValues: [0, 1, 2, 3],
           defaultValue: 0,
           id: "c6-illusory-torrent-movement-seconds",
-          label: "C6 厄运的修辞：虚实流动移动秒数（每秒重击伤害提高60%）",
+          label: "C6 厄运的修辞：前台虚实流动或附近星异目标积层（每层重击伤害提高60%）",
           maximumValue: 0,
           minimumValue: 0,
           rangeBySourceConstellation: [
@@ -179,14 +185,6 @@ export const monaCombatCoverage: CharacterCombatCoverage = {
       }
     },
     {
-      activation: "active",
-      id: "mona.constellation.4.prophecy_of_oblivion.omen_target.crit_rate",
-      label: "灭绝的预言 · C4 目标仍处于星异状态时队伍攻击暴击率 +15%",
-      source: { characterId: "Mona", kind: "character", minimumSourceConstellation: 4 },
-      target: "critRate",
-      value: { kind: "fixed", value: 0.15 }
-    },
-    {
       activation: "automatic",
       id: "mona.passive.waterborne_destiny.energy_recharge_to_hydro_damage_bonus",
       label: "托付于命运吧 · 元素充能效率的20%转化为水元素伤害加成",
@@ -198,9 +196,11 @@ export const monaCombatCoverage: CharacterCombatCoverage = {
         multiplier: { kind: "fixed", value: 0.2 },
         sourceStat: "energyRecharge"
       }
-    }
+    },
+    ...constellationExecution.actionEffects
   ],
   characterId: "Mona",
+  scenarioEffectOptions: [{ id: monaC1BackgroundTriggerOptionId, label: "由后台角色触发", minimumSourceConstellation: 1 }],
   metrics: [
     {
       characterId: "Mona",
@@ -232,18 +232,15 @@ export const monaCombatCoverage: CharacterCombatCoverage = {
       characterId: "Mona",
       id: "mona.normal.charged_attack.c6_illusory_torrent_movement",
       kind: "damage",
-      label: "厄运的修辞 / 虚实流动后重击（C6 可选0–3秒、无反应）",
+      label: "厄运的修辞 / 单次重击（C6 可选0–3层、无反应）",
       sourceActionId: "mona.normal.charged_attack.c6_illusory_torrent_movement",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "Stellaris Phantasm's Omen remains the selected support metric. True Origin of Astral Steps contributes the maximum three Mercurial Radiance stacks as 15% Vaporize reaction bonus to another party member under Hexerei: Secret Rite. Mona's A4 now automatically converts 20% of her full Energy Recharge into Hydro Damage Bonus for her Hydro actions. The charged-attack metric exposes C6 Illusory Torrent movement as a bounded zero-to-three-second action snapshot: the value is locked to zero through C5, while a C6 build defaults to the maximum three seconds and adds 60% Damage Bonus per second, up to 180%, to the next single Charged Attack. Omen extension changes duration rather than the selected hit amount; Bubble rupture, timing, and other character states remain unmodeled.",
+    "Omen remains the support metric. C1 derives the five supported Hydro-reaction bonuses from the prepared Omen target: 15% normally or 24% with the explicit historical off-field-trigger option, never inferred from current presence. C2 prepares 80 party EM after a Charged hit, retained off-field. The original C4 Omen toggle grants 15% CRIT Rate and additionally 15% CRIT DMG to Hexerei recipients. C6 retains zero-to-three prepared stacks, locked to zero below C6; Omen-target Charged hits add one more copy of talent coefficient times Mona's final ATK, doubling only that base rather than external additive terms. True Origin of Astral Steps and A4 retain their separate existing effects. Omen duration, independent automatic Charged hits, Bubble rupture, and full rotations are not inferred.",
   label: monaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

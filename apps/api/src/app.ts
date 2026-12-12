@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 
 import { registerAnalysisRoutes } from "./routes/analysis.js"
 import { registerCatalogAuditRoutes } from "./routes/catalog-audit.js"
+import { registerCharacterConstellationRoutes } from "./routes/character-constellations.js"
 import { registerSessionWorkspaceRoutes } from "./routes/session-workspace.js"
 import { registerShowcaseRoutes } from "./routes/showcase.js"
 import { EnkaShowcaseClient, type ShowcaseImporter } from "./services/showcase/client.js"
@@ -66,6 +67,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       workspaceStore
     })
     registerCatalogAuditRoutes(app, gameData)
+    registerCharacterConstellationRoutes(app, gameData)
     registerAnalysisRoutes(app, gameData)
     registerShowcaseRoutes(app, gameData, showcaseImporter)
 

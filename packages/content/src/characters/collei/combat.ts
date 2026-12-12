@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { colleiConstellationProjection, colleiConstellations } from "./constellations.js"
 import { colleiDefinition } from "./definition.js"
 
 export const colleiCombatCoverage: CharacterCombatCoverage = {
@@ -92,6 +93,8 @@ export const colleiCombatCoverage: CharacterCombatCoverage = {
       id: "collei.burst.trump_card_kitty.leap_tick",
       kind: "damage",
       fieldPresence: "off_field",
+      statCaptureFieldPresence: "on_field",
+      snapshotStats: ["attack", "elementalDamageBonus"],
       parameterReferences: [
         {
           groupId: "burst",
@@ -111,28 +114,15 @@ export const colleiCombatCoverage: CharacterCombatCoverage = {
       damageKind: "direct",
       damageParts: [
         {
-          coefficientParameterId: "floral-sidewinder-outbound-damage",
           id: "c6-mini-cuilein-anbar",
-          snapshotChecks: [
-            { expectedCoefficient: 1.512, talentLevel: 1 },
-            { expectedCoefficient: 2.7216, talentLevel: 10 }
-          ]
+          scalingTerms: [{ fixedCoefficient: 2, minimumSourceConstellation: 6, stat: "attack" }]
         }
       ],
       element: colleiDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "any",
       id: "collei.constellation.6.forest_of_falling_arrows.mini_cuilein_anbar.spread",
       kind: "damage",
-      parameterReferences: [
-        {
-          groupId: "skill",
-          id: "floral-sidewinder-outbound-damage",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "skill"
-        }
-      ],
-      scalingStat: "attack",
       scenarioParameters: [
         {
           allowedValues: [0, 1],
@@ -147,22 +137,15 @@ export const colleiCombatCoverage: CharacterCombatCoverage = {
         }
       ],
       status: "verified",
-      talentSlot: "skill",
+      talentSlot: "passive",
       timeline: {
         damageEvents: [
           {
             at: 0,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "c6-mini-cuilein-anbar-ready",
-              values: [
-                { multiplier: 0, parameterValue: 0 },
-                { multiplier: 0, parameterValue: 1 }
-              ]
-            },
             damagePartId: "c6-mini-cuilein-anbar",
             hitCount: { kind: "scenario_parameter", parameterId: "c6-mini-cuilein-anbar-ready" },
             id: "c6-mini-cuilein-anbar",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           }
         ],
@@ -170,34 +153,9 @@ export const colleiCombatCoverage: CharacterCombatCoverage = {
       }
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "collei.constellation.4.gift_of_the_woods.party_elemental_mastery",
-      label: "骞林馈遗 · C4 猫猫秘宝施放后附近队友元素精通（不包括柯莱）",
-      source: { characterId: "Collei", kind: "character", minimumSourceConstellation: 4 },
-      target: "elementalMastery",
-      targetFilter: { recipientSourceRelation: "not_source" },
-      value: { kind: "fixed", value: 60 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "collei.constellation.6.forest_of_falling_arrows.mini_cuilein_anbar.base_damage",
-      label: "坠镞为林 · C6 迷你柯里安巴基础伤害（200%攻击力）",
-      source: { characterId: "Collei", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["collei.constellation.6.forest_of_falling_arrows.mini_cuilein_anbar.spread"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 2 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "attack"
-      }
-    }
-  ],
+  actionEffects: colleiConstellationProjection.actionEffects,
   characterId: "Collei",
+  constellations: colleiConstellations,
   metrics: [
     {
       actionId: "collei.skill.floral_sidewinder.outbound.spread",
@@ -236,17 +194,16 @@ export const colleiCombatCoverage: CharacterCombatCoverage = {
     "one fixed Spread reaction. The second selected metric is one Trump-Card Kitty leap tick against one enemy:",
     "Attack × burst[1], or 43.248% Attack at Burst Level 1 and 77.8464% at Level 10, with no preset aura or reaction.",
     "The burst's initial explosion remains a separately verified raw action but is not its selected periodic output. C4",
-    "can be selected as an explicit current-action snapshot after Trump-Card Kitty has been cast: nearby teammates gain",
-    "60 Elemental Mastery while Collei herself is excluded. It does not infer the cast, the 12-second duration, range,",
-    "recipient position, timing, or rotation. At C6, a dedicated metric calculates the independently applying",
+    "defaults to a prepared post-Burst window: all other teammates gain 60 Elemental Mastery on or off field,",
+    "while Collei herself is excluded. Duration, range and rotation history are not simulated. At C6, a dedicated metric calculates the independently applying",
     "200% Attack Mini Cuilein-Anbar hit and its own Spread against the same Quickened target; it is absent through C5.",
-    "The return hit, leap count and duration, passives, external buffs, other elemental auras",
+    "That independent C6 hit is neither Skill nor Burst damage and does not scale with talent levels. C1 grants",
+    "20% Energy Recharge only while Collei is actually off-field, including eligible Emblem conversion without a party share.",
+    "A1/C2 Sprout is a separate damage source omitted by user decision, not merged into these metrics.",
+    "The return hit, leap count and duration, other elemental auras",
     "and reactions, and other character states remain outside the selected metrics."
   ].join(" "),
   label: colleiDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: colleiConstellationProjection.talentLevelConstellationBonuses
 }

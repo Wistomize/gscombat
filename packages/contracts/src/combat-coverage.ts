@@ -1,4 +1,5 @@
 import Type from "typebox"
+import { CombatActionPreparedParameterSchema, CombatTeamTalentLevelBonusSchema } from "./combat-preparation.js"
 
 export const CombatCoverageStatusSchema = Type.Union([
   Type.Literal("unsupported"),
@@ -92,6 +93,12 @@ const CombatEventHitCountSchema = Type.Union([
   Type.Object({
     kind: Type.Literal("scenario_parameter"),
     parameterId: Type.String({ minLength: 1 })
+  }),
+  Type.Object({
+    kind: Type.Literal("scenario_parameter_lookup"),
+    parameterId: Type.String({ minLength: 1 }),
+    values: Type.Array(Type.Object({ parameterValue: Type.Integer(), hitCount: Type.Integer({ minimum: 0 }) }),
+      { minItems: 1 })
   })
 ])
 
@@ -111,7 +118,14 @@ const CombatEventSpecialReactionConfigSchema = Type.Object({
   stellarStoredElementalApplicationsParameterId: Type.Optional(Type.String({ minLength: 1 }))
 })
 
-const CombatEventScenarioParameterCoefficientMultiplierSchema = Type.Union([
+const CombatEventCoefficientMultiplierSchema = Type.Union([
+  Type.Object({ kind: Type.Literal("fixed"), multiplier: Type.Number({ minimum: 0 }) }),
+  Type.Object({
+    kind: Type.Literal("source_final_attack_bonus"),
+    bonusPerAttack: Type.Number({ minimum: 0 }),
+    maximumBonus: Type.Number({ minimum: 0 }),
+    minimumSourceAscension: Type.Optional(Type.Integer({ minimum: 0, maximum: 6 }))
+  }),
   Type.Object({
     kind: Type.Literal("scenario_parameter_lookup"),
     parameterId: Type.String({ minLength: 1 }),
@@ -133,6 +147,14 @@ const CombatEventScenarioParameterCoefficientMultiplierSchema = Type.Union([
 
 const CombatDamageEventTimingSchema = {
   at: Type.Number({ minimum: 0 }),
+  requiredActiveEffectIds: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1, uniqueItems: true })),
+  minimumMoonsignLevel: Type.Optional(Type.Union([Type.Literal("nascent_gleam"), Type.Literal("ascendant_gleam")])),
+  minimumSourceAscension: Type.Optional(Type.Integer({ minimum: 0, maximum: 6 })),
+  maximumSourceAscension: Type.Optional(Type.Integer({ minimum: 0, maximum: 5 })),
+  sourceOnFieldHpRequirement: Type.Optional(Type.Object({
+    comparison: Type.Union([Type.Literal("above"), Type.Literal("less_than")]),
+    threshold: Type.Number({ minimum: 0, maximum: 1 })
+  })),
   hitCount: Type.Optional(CombatEventHitCountSchema),
   id: Type.String({ minLength: 1 }),
   maximumSourceConstellation: Type.Optional(Type.Integer({ minimum: 0, maximum: 5 })),
@@ -140,10 +162,13 @@ const CombatDamageEventTimingSchema = {
 }
 
 const CombatDamagePartEventPayloadSchema = Type.Object({
-  coefficientMultiplier: Type.Optional(CombatEventScenarioParameterCoefficientMultiplierSchema),
+  damageCategory: Type.Optional(Type.Literal("independent")),
+  coefficientMultiplier: Type.Optional(CombatEventCoefficientMultiplierSchema),
   damagePartId: Type.String({ minLength: 1 }),
   elementalApplication: Type.Optional(RotationElementalApplicationSchema),
-  elementOverrideTarget: Type.Optional(Type.Literal("normal_attack")),
+  elementOverrideTarget: Type.Optional(Type.Union([
+    Type.Literal("normal_attack"), Type.Literal("charged_attack"), Type.Literal("plunging_attack")
+  ])),
   specialReaction: Type.Optional(CombatEventSpecialReactionConfigSchema)
 })
 
@@ -359,6 +384,8 @@ export const CombatActionMetadataSchema = Type.Object({
   intrinsicEffects: Type.Optional(Type.Array(CombatActionIntrinsicEffectSchema, { maxItems: 20 })),
   kind: Type.Union([Type.Literal("damage"), Type.Literal("support")]),
   parameterReferences: Type.Optional(Type.Array(CombatParameterReferenceSchema)),
+  preparedParameters: Type.Optional(Type.Array(CombatActionPreparedParameterSchema)),
+  legacyAutomaticEffectIds: Type.Optional(Type.Array(Type.String({ minLength: 1, pattern: ".*\\S.*" }), { uniqueItems: true })),
   scalingStat: Type.Optional(
     Type.Union([Type.Literal("attack"), Type.Literal("defense"), Type.Literal("elementalMastery"), Type.Literal("hp")])
   ),
@@ -392,10 +419,10 @@ const CombatEffectDurationCheckSchema = Type.Object({
   talentLevel: Type.Integer({ minimum: 1, maximum: 15 })
 })
 
-/** Public catalog shape for a source-locked elemental normal-attack override effect. */
-export const CombatElementOverrideEffectSchema = Type.Object({
-  durationChecks: Type.Array(CombatEffectDurationCheckSchema, { minItems: 1 }),
-  durationParameter: CombatTalentParameterReferenceSchema,
+const combatElementOverrideProperties = {
+  activation: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("automatic")])),
+  recipientSourceRelation: Type.Optional(Type.Literal("source")),
+  requiredActiveEffectIds: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
   eligibleWeaponTypes: Type.Array(
     Type.Union([Type.Literal("claymore"), Type.Literal("polearm"), Type.Literal("sword")]),
     { minItems: 1, uniqueItems: true }
@@ -413,8 +440,17 @@ export const CombatElementOverrideEffectSchema = Type.Object({
   label: Type.String({ minLength: 1 }),
   minimumSourceConstellation: Type.Optional(Type.Integer({ minimum: 0, maximum: 6 })),
   sourceCharacterId: Type.String({ minLength: 1 }),
-  target: Type.Literal("normal_attack")
-})
+  target: Type.Union([Type.Literal("normal_attack"), Type.Literal("charged_attack"), Type.Literal("plunging_attack")])
+}
+
+/** Public override declarations preserve legacy talent durations and explicit fixed-duration preparations. */
+export const CombatElementOverrideEffectSchema = Type.Union([
+  Type.Object({ ...combatElementOverrideProperties,
+    durationChecks: Type.Array(CombatEffectDurationCheckSchema, { minItems: 1 }),
+    durationParameter: CombatTalentParameterReferenceSchema, durationSeconds: Type.Optional(Type.Never()) }),
+  Type.Object({ ...combatElementOverrideProperties, durationSeconds: Type.Number({ exclusiveMinimum: 0 }),
+    durationParameter: Type.Optional(Type.Never()), durationChecks: Type.Optional(Type.Never()) })
+])
 
 /** Public catalog shape for one maintainer-selected, character-owned analysis output. */
 export const CombatMetricMetadataSchema = Type.Object({
@@ -449,6 +485,7 @@ export const CombatCoverageReportSchema = Type.Object({
       }),
       metrics: Type.Array(CombatMetricMetadataSchema),
       parameterGroups: Type.Array(Type.String()),
+      teamTalentLevelBonuses: Type.Optional(Type.Array(CombatTeamTalentLevelBonusSchema)),
       rarity: Type.Integer(),
       staticDataAvailable: Type.Boolean({
         description: "Whether this character is present in the bundled immutable game-data snapshot."

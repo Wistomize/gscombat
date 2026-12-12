@@ -39,25 +39,36 @@ function createSpecialScenario(
       activeEffectIds: [...activeEffectIds],
       ...(actionParameters === undefined ? {} : { actionParameters }),
       equipmentEffectMode: "maximum_reachable",
-      enemyCount: 1
+      enemyCount: 1,
+      onFieldBuildId: primary.buildId
     },
     externalBuffs: [],
     primary,
     targetActionId,
-    teammates: []
+    teammates: primary.characterId === "Sandrone" ? [{
+      ...raidenNationalBuiltinBuild,
+      artifacts: [],
+      ascension: 0,
+      buildId: "test.sandrone.radiance-enabler",
+      characterId: "Lisa",
+      constellation: 0,
+      level: 20,
+      talents: { burst: 1, normal: 1, skill: 1 },
+      weapon: { ascension: 0, level: 1, refinement: 1, weaponId: "FavoniusCodex" }
+    }] : []
   }
 }
 
 function expectIndependentSpecialFormula(evaluation: ReturnType<typeof evaluateScenario>): void {
-  const stages = evaluation.result.trace.map((entry) => entry.stage)
-  const eventStages = evaluation.rotation.events[0]?.trace.flatMap((entry) =>
+  const stages = evaluation.rotation.events[0]?.trace.flatMap((entry) =>
     entry.kind === "special_reaction" ? [entry.stage] : [],
   )
 
   expect(stages).toContain("reaction_damage_bonus")
   expect(stages).not.toContain("damage_bonus")
   expect(stages).not.toContain("defense")
-  expect(eventStages).toEqual(stages)
+  // Qualified timeline events own the formula; the legacy static summary is deliberately empty.
+  if (evaluation.result.trace.length) expect(evaluation.result.trace.map(entry => entry.stage)).toEqual(stages)
 }
 
 describe("special-reaction weapon effects in real selected actions", () => {
@@ -73,7 +84,9 @@ describe("special-reaction weapon effects in real selected actions", () => {
       createSpecialScenario(build, targetActionId, [activeEffectId], { "stored-elemental-applications": 12 }),
       gameData
     )
-    const reactionDamageBonus = active.result.trace.find((entry) => entry.stage === "reaction_damage_bonus")
+    const reactionDamageBonus = active.rotation.events[0]?.trace.find(
+      (entry) => entry.kind === "special_reaction" && entry.stage === "reaction_damage_bonus"
+    )
 
     expect(active.appliedEffects).toEqual(
       expect.arrayContaining([
@@ -85,11 +98,12 @@ describe("special-reaction weapon effects in real selected actions", () => {
         })
       ])
     )
-    expect(reactionDamageBonus?.formula).toMatchObject({
+    expect(reactionDamageBonus?.kind === "special_reaction" ? reactionDamageBonus.formula : undefined).toMatchObject({
       bonus: expect.any(Number),
       kind: "special_reaction_damage_bonus"
     })
-    expect((reactionDamageBonus?.formula as { readonly bonus?: number } | undefined)?.bonus).toBeCloseTo(0.48)
+    expect(reactionDamageBonus?.kind === "special_reaction" && reactionDamageBonus.formula.kind === "special_reaction_damage_bonus"
+      ? reactionDamageBonus.formula.bonus : undefined).toBeCloseTo(0.48)
     expect(active.actionExpectedDamage).toBeCloseTo(baseline.actionExpectedDamage)
     expectIndependentSpecialFormula(active)
 

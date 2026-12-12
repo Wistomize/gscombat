@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { yoimiyaConstellations, yoimiyaConstellationProjection } from "./constellations.js"
 import { yoimiyaDefinition } from "./definition.js"
 
 export const yoimiyaCombatCoverage: CharacterCombatCoverage = {
@@ -216,7 +217,7 @@ export const yoimiyaCombatCoverage: CharacterCombatCoverage = {
           allowedValues: [0, 1],
           defaultValue: 0,
           id: "c6-naganohara-meteor-swarm-ready",
-          label: "C6 长野原龙势流星群：焰硝庭火舞普攻追加琉金火光的期望伤害",
+          label: "C6 长野原龙势流星群：焰硝庭火舞普攻追加炽焰箭的期望伤害",
           maximumValue: 0,
           minimumValue: 0,
           rangeBySourceConstellation: [
@@ -250,26 +251,38 @@ export const yoimiyaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
+    ...yoimiyaConstellationProjection.actionEffects,
     {
-      activation: "active",
-      id: "yoimiya.constellation.1.agate_ryukin.aurous_blaze_enemy_defeated.attack_percent",
-      label: "赤玉琉金 · C1 宵宫自己的琉金火光影响敌人被击败后（攻击力提高20%，20秒）",
-      source: { characterId: "Yoimiya", kind: "character", minimumSourceConstellation: 1 },
-      target: "attackPercent",
-      targetFilter: { recipientSourceRelation: "source" },
+      activation: "automatic",
+      id: "yoimiya.passive.tricks_of_the_trouble_maker.full_stacks.pyro_damage_bonus",
+      label: "袖火百景图 · 此前焰硝庭火舞普攻已叠满10层（本人火元素伤害提高20%）",
+      lifecycle: {
+        kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "skill_cast", sourceFieldPresence: "on_field" },
+        explanation: "默认此前本人在前台施放E并以普攻叠满10层，取值仍在最近一次叠层刷新的3秒窗口内；可在该窗口读取Q或已发射箭矢，不模拟首轮叠层，也不把E结束等同于已有层数立即清空。"
+      },
+      source: { characterId: "Yoimiya", kind: "character", minimumSourceAscension: 1 },
+      target: "damageBonus",
+      targetFilter: { elements: ["pyro"], recipientSourceRelation: "source" },
       value: { kind: "fixed", value: 0.2 }
     },
     {
-      activation: "active",
-      id: "yoimiya.constellation.2.a_procession_of_jewels.pyro_critical_hit.pyro_damage_bonus",
-      label: "万灯送火 · C2 火元素伤害暴击后火元素伤害加成（25%，6秒）",
-      source: { characterId: "Yoimiya", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
-      targetFilter: { elements: ["pyro"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.25 }
+      activation: "automatic",
+      id: "yoimiya.passive.summernights_dawn.full_stacks.party_attack_percent",
+      label: "炎昼风物诗 · 满层袖火百景图后施放Q（其他队友攻击力提高20%）",
+      lifecycle: {
+        kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "burst_cast", sourceFieldPresence: "on_field" },
+        explanation: "默认宵宫在袖火百景图满10层时已施放Q，当前处于15秒增益窗口；按施放时层数固定10%＋10×1%，其他队友前后台均受益，宵宫本人不受益，后续A1层数消失不撤回本次Q的加攻快照。"
+      },
+      source: { characterId: "Yoimiya", kind: "character", minimumSourceAscension: 4 },
+      target: "attackPercent",
+      targetFilter: { recipientSourceRelation: "not_source" },
+      value: { kind: "fixed", value: 0.2 }
     }
   ],
   characterId: "Yoimiya",
+  constellations: yoimiyaConstellations,
   metrics: [
     {
       actionId: "yoimiya.normal.niwabi_fire_dance.fifth_hit.hydro_aura_vaporize",
@@ -297,18 +310,15 @@ export const yoimiyaCombatCoverage: CharacterCombatCoverage = {
       id: "yoimiya.constellation.6.naganohara_meteor_swarm.fifth_hit.expected_blazing_arrow.no_reaction",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "长野原龙势流星群 / 第五段追加琉金火光期望伤害（无反应）",
+      label: "长野原龙势流星群 / 第五段追加炽焰箭期望伤害（无反应）",
       sourceActionId: "yoimiya.constellation.6.naganohara_meteor_swarm.fifth_hit.expected_blazing_arrow.no_reaction",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "One first normal-attack hit and Ryuukin Saxifrage's initial firework arrow remain verified baseline direct hits. The selected core action is one fifth normal-attack hit while Niwabi Fire-Dance is active: Attack × auto[4] × skill[3]. The pinned 6.7 snapshot gives auto[4] as 1.05864 at Normal Attack Level 1 and 1.88871 at Level 10, and skill[3] as the Niwabi Fire-Dance normal-damage multiplier, 1.37909 at Skill Level 1 and 1.61744 at Level 10. Two mutually exclusive target-aura alternatives reuse this exact one hit: Hydro aura uses Pyro-on-Hydro Vaporize and Cryo aura uses Pyro-on-Cryo Melt. C6 exposes one separate no-reaction expected-damage metric for the extra Blazing Arrow: 50% trigger probability × 60% original normal-attack damage = 30% of the corresponding fifth hit. It deliberately does not multiply that expected arrow by Vaporize or Melt, because the extra arrow shares the normal-attack ICD and changes the reaction sequence rather than inheriting the selected hit's reaction. C1 can be selected only after an enemy affected by Yoimiya's own Aurous Blaze was defeated during that mark's duration; it adds 20% Attack for the following 20 seconds. C2 can be selected after Yoimiya's Pyro damage critically hits and adds 25% Pyro Damage Bonus. Target count, the Aurous Blaze mark and transfer, the complete normal-attack ICD sequence, burst explosions, passives, external effects, and rotation behavior remain outside these single-event metrics.",
+    "The selected core action is one fifth normal-attack hit during Niwabi Fire-Dance: Attack × auto[4] × skill[3], with separate Hydro-aura Vaporize and Cryo-aura Melt alternatives. Effective talent levels include cumulative C3 skill and C5 burst upgrades. The independent C6 Blazing Arrow retains its normal-attack identity and 50% trigger probability × 60% original fifth-hit base; it does not inherit Vaporize or Melt and is not an Aurous Blaze burst explosion. A1 assumes ten stacks were previously prepared on field and its last refreshed three-second window still covers the evaluated hit, including Q; it supplies 20% self-only Pyro Damage Bonus after ascension one. A4 assumes Q was already cast at ten A1 stacks: other party members receive 20% Attack for the prepared fifteen-second window, including off-field recipients, while Yoimiya herself is excluded. This uses the stacks at Q cast rather than the later live A1 count. C2 automatically prepares the prior Pyro-critical-hit window and gives Yoimiya 25% Pyro Damage Bonus, including off-field triggering and retention; it does not force the current hit to crit. C1 retains its explicit marked-enemy-defeated selection. C4 cooldown reduction remains explicitly unimplemented by user decision; no explosion frequency or extra skill casts are inferred. Full normal-attack ICD sequences, mark transfers, burst-explosion counts and rotations remain outside these single-event metrics.",
   label: yoimiyaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: yoimiyaConstellationProjection.talentLevelConstellationBonuses
 }

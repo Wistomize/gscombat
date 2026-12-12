@@ -1,6 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import {
+  nicoleGuidanceAttackEffectIds,
+  nicolePassiveGuidanceAttackEffects
+} from "./blessing.js"
+import { nicoleConstellationProjection, nicoleConstellations } from "./constellations.js"
 import { nicoleDefinition } from "./definition.js"
 
 export const nicoleCombatCoverage: CharacterCombatCoverage = {
@@ -9,6 +14,7 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
     { id: "nicole.kit.retained-shield", label: "炽光之盾保护当前场上角色", kind: "shield", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     ...declareWeaponHitCapabilities(nicoleDefinition),
     declareHitCapability("nicole.kit.skill_burst_hits", "已维护战技/爆发命中机制", ["skill"], ["pyro"]),
+    ...nicoleConstellationProjection.capabilities,
   ],
   actions: [
     {
@@ -121,27 +127,12 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
-    {
-      activation: "automatic",
-      id: "nicole.constellation.1.foreseen_destiny.arcane_projection.active_character_attack_addition",
-      label: "「命运早已注定，万事无可更易」· C1 奥迹造影追加当前场上角色600%攻击力伤害",
-      source: { characterId: "Nicole", kind: "character", minimumSourceConstellation: 1 },
-      target: "additionalDamageEvent",
-      value: {
-        canCrit: true,
-        coefficient: { kind: "fixed", value: 0 },
-        element: "recipient_native",
-        expectedTriggerProbability: 1,
-        kind: "additional_damage_event",
-        reactionPolicy: "none",
-        recipientFinalAttackFlatDamageMultiplier: { kind: "fixed", value: 6 },
-        scalingStat: "attack"
-      }
-    },
+    ...nicolePassiveGuidanceAttackEffects,
     {
       activation: "automatic",
       id: "nicole.burst.pilgrimage_of_the_heavenly_path.arcane_projection.coordinated_damage",
       label: "圣言默示·天路历程 · 奥迹造影协同攻击",
+      requiresRecipientOnField: true,
       source: { characterId: "Nicole", kind: "character" },
       target: "additionalDamageEvent",
       value: {
@@ -161,7 +152,8 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
             talentSlot: "burst"
           }
         },
-        scalingStat: "attack"
+        scalingStat: "attack",
+        sourceAttackSnapshot: "after_share"
       }
     },
     {
@@ -169,6 +161,7 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
       condition: { kind: "hexerei_secret_rite" },
       id: "nicole.locked_passive.light_from_darkness.hexerei_arcane_projection.source_attack_addition",
       label: "魔女的前夜礼·光自暗来 · 魔导角色奥迹造影追加尼可300%攻击力伤害",
+      requiresRecipientOnField: true,
       source: { characterId: "Nicole", kind: "character" },
       target: "additionalDamageEvent",
       targetFilter: { recipientHexereiRequired: true },
@@ -180,7 +173,8 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
         kind: "additional_damage_event",
         reactionPolicy: "none",
         scalingStat: "attack",
-        sourceFinalAttackFlatDamageMultiplier: { kind: "fixed", value: 3 }
+        sourceFinalAttackFlatDamageMultiplier: { kind: "fixed", value: 3 },
+        sourceAttackSnapshot: "after_share"
       }
     },
     {
@@ -210,19 +204,14 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
             source: "talent",
             talentSlot: "skill"
           }
-        }
+        },
+        sourceAttackSnapshot: "before_share"
       }
     },
-    {
-      activation: "active",
-      id: "nicole.constellation.6.correct_path.divine_blessing.enemy_defense_ignore",
-      label: "「这便是正确的道路，莫要彷徨」· C6 已升变圣祝之引的角色（无视敌人40%防御力）",
-      source: { characterId: "Nicole", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyDefenseIgnore",
-      value: { kind: "fixed", value: 0.4 }
-    }
+    ...nicoleConstellationProjection.actionEffects
   ],
   characterId: "Nicole",
+  constellations: nicoleConstellations,
   metrics: [
     {
       characterId: "Nicole",
@@ -257,7 +246,9 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
       },
       recipientRequirements: [],
       scalingStat: "attack",
+      sourceShieldCapabilityId: "nicole.kit.retained-shield",
       semantic: "shield",
+      sourceAttackSnapshot: "after_share",
       sourceActionId: "nicole.skill.sacred_word_revelation.unseen_light.blazing_light_shield",
       status: "verified",
       target: "friendly_recipient",
@@ -297,6 +288,13 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
       recipientRequirements: [],
       scalingStat: "attack",
       semantic: "attack_buff",
+      sourceAttackSnapshot: "before_share",
+      postCapActionEffectIds: [
+        nicoleGuidanceAttackEffectIds.a1OtherOnField,
+        nicoleGuidanceAttackEffectIds.a4Self,
+        nicoleGuidanceAttackEffectIds.c2Grace,
+        nicoleGuidanceAttackEffectIds.c6OffFieldTeammate
+      ],
       sourceActionId: "nicole.skill.sacred_word_revelation.unseen_light.grace_of_kenosis.attack_buff",
       status: "verified",
       target: "friendly_recipient",
@@ -304,11 +302,8 @@ export const nicoleCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected support metrics calculate Shield of Blazing Light and Grace of Kenosis. Pilgrimage of the Heavenly Path's Arcane Projection is a separate non-reacting coordinated event based on the recipient's final Attack. C1 adds another independent Arcane Projection event equal to 600% of the active recipient's final Attack, so C6 source builds retain it cumulatively. Light from Darkness adds Nicole's 300% final Attack for Hexerei recipients. Duration, trigger cooldown, A1/A4 Guidance, and non-numeric constellation timing remain outside the single-action snapshot.",
+    "The selected support metrics calculate Shield of Blazing Light and Grace of Kenosis. Grace first caps the pre-share Attack ratio, then adds A1 Guidance and C2's independent 300 Attack terms without feeding either term back into the ratio; C6 retains the Guidance term for off-field teammates after Nicole's own ascension. The shield instead reads Nicole's after-share Attack. A1 treats an ordinary foreground teammate's three-second observation as prepared and Hexerei members as immediate, while A4 ascends Nicole after the actual foreground character deals elemental damage without changing that foreground identity. C2 resistance reduction follows the native element of the actual Guidance holder rather than the build whose damage is evaluated. C4 adds 70% of Nicole's after-share Attack to eligible ordinary Normal, Charged, Plunging, Skill, or Burst hits; its eight charges are shared by eligible category and field-presence projections within the current single-target metric; cross-action refreshes and multi-target consumption are not simulated. Pilgrimage, C1, and Light from Darkness are non-reacting, non-recursive additional events that require the real foreground attack owner and read after-share Attack. Trigger cooldowns, duration totals, and rotations are not inferred.",
   label: nicoleDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: nicoleConstellationProjection.talentLevelConstellationBonuses
 }

@@ -26,7 +26,7 @@ describe("Chongyun combat content", () => {
   })
 
   it("registers Chonghua's Frost Field as a source-locked Cryo override", () => {
-    expect(chongyunCombatCoverage.effects).toEqual([
+    expect(chongyunCombatCoverage.effects).toEqual(expect.arrayContaining([
       expect.objectContaining({
         durationChecks: [
           { expectedCoefficient: 15, talentLevel: 1 },
@@ -45,6 +45,8 @@ describe("Chongyun combat content", () => {
         sourceCharacterId: "Chongyun",
         target: "normal_attack"
       })
-    ])
+    ]))
+    expect(chongyunCombatCoverage.effects?.map(effect => effect.target))
+      .toEqual(["normal_attack", "charged_attack", "plunging_attack"])
   })
 })

@@ -2,12 +2,14 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { lynetteDefinition } from "./definition.js"
+import { lynetteC6Infusion, lynetteConstellations, lynetteConstellationProjection } from "./constellations.js"
 
 export const lynetteCombatCoverage: CharacterCombatCoverage = {
+  constellations: lynetteConstellations,
   capabilities: [
     { id: "lynette.kit.healing", label: "元素战技命中后自疗", kind: "healing", recipient: "self", sourceFieldPresence: "on_field", sustained: false },
     declareSkillCastCapability("lynette", 5),
-    { ...declareSkillCastCapability("lynette", 5, {"initialUses":2}), id: "lynette.kit.extra-skill-charge", minimumSourceConstellation: 4 },
+    ...lynetteConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(lynetteDefinition),
     declareHitCapability("lynette.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["anemo"]),
   ],
@@ -40,7 +42,9 @@ export const lynetteCombatCoverage: CharacterCombatCoverage = {
       ],
       scalingStat: "attack",
       status: "verified",
-      talentSlot: "normal"
+      talentSlot: "normal",
+      timeline: { duration: 1, damageEvents: [{ id: "normal-attack-first-hit", at: 0,
+        damagePartId: "normal-attack-first-hit", snapshot: "hit", elementOverrideTarget: "normal_attack" }] }
     },
     {
       characterId: "Lynette",
@@ -103,16 +107,20 @@ export const lynetteCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     }
   ],
+  effects: [lynetteC6Infusion],
   actionEffects: [
-    {
-      activation: "active",
-      id: "lynette.constellation.6.watchful_eye.after_enigma_thrust.anemo_damage_bonus",
-      label: "示辨真意的眼 · C6 施放谜影突刺后风元素伤害加成20%（6秒）",
-      source: { characterId: "Lynette", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["anemo"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.2 }
-    }
+    ...lynetteConstellationProjection.actionEffects,
+    ...[1, 2, 3, 4].map((count) => ({
+      activation: "automatic" as const,
+      condition: { kind: "team_unique_element_count" as const, minimum: count },
+      id: `lynette.passive.sophisticated_synergy.unique_element_${count}.attack_percent`,
+      label: `固有天赋 · 巧施协同（Q已准备，第${count}种元素${count === 1 ? "提供8%" : "再提供4%"}全队攻击）`,
+      source: { characterId: "Lynette", kind: "character" as const, minimumSourceAscension: 1 },
+      target: "attackPercent" as const, value: { kind: "fixed" as const, value: count === 1 ? 0.08 : 0.04 },
+      lifecycle: { kind: "conditional" as const, preparation: "qualified" as const, retention: "retain_on_exit" as const,
+        trigger: { event: "burst_cast" as const, sourceFieldPresence: "on_field" as const },
+        explanation: "默认Q后全队攻击增益已准备；后台受益，不模拟十秒内的循环" }
+    }))
   ],
   characterId: "Lynette",
   metrics: [
@@ -128,11 +136,8 @@ export const lynetteCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One Enigma Thrust from an Enigmatic Feint press is the selected no-reaction, attack-scaling Anemo damage metric. At C6, the explicit post-thrust six-second snapshot adds 20% Anemo Damage Bonus; the accompanying self Anemo infusion affects later weapon attacks rather than changing this action's element. One first normal hit and the Burst's initial AoE remain separately verified. Bogglecat Box ticks, conversion bullets, timing, and rotation remain outside this metric.",
+    "One Enigma Thrust remains the selected no-reaction Anemo metric. A1 defaults Q to prepared and grants the whole party 8/12/16/20% ATK for 1/2/3/4 distinct elements. C6 defaults the six-second E window to prepared: only Lynette gains 20% Anemo DMG, and her own foreground normal attack can receive Anemo infusion. C3/C5 talent levels and C4 skill charges remain cumulative. The verified first normal hit and Q initial hit are not new selected metrics. Competing infusion priority, converted-shot metrics, A4 post-conversion timing and rotation remain outside this slice.",
   label: lynetteDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: lynetteConstellationProjection.talentLevelConstellationBonuses
 }

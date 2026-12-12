@@ -1387,13 +1387,13 @@ describe("evaluateRotation", () => {
             end: 1,
             id: "test.invalid-target",
             start: 0,
-            target: "charged_attack"
+            target: "skill"
           }
         ],
         enemy,
         events: []
       } as never)
-    ).toThrow("Element override test.invalid-target must target normal_attack")
+    ).toThrow("Element override test.invalid-target must target a supported infusible attack kind")
   })
 
   it.each([
@@ -1494,7 +1494,7 @@ describe("evaluateRotation", () => {
           {
             canCrit: false,
             element: "physical",
-            elementOverrideTarget: "charged_attack",
+            elementOverrideTarget: "skill",
             id: "test.invalid-event-target",
             ownerId: "test.melee",
             scaling: { coefficient: 1, stat: "attack" },
@@ -1512,7 +1512,7 @@ describe("evaluateRotation", () => {
           }
         ]
       } as never)
-    ).toThrow("Event test.invalid-event-target must target normal_attack for an elemental override")
+    ).toThrow("Event test.invalid-event-target must target a supported infusible attack kind for an elemental override")
   })
 
   it("rejects an unsupported elemental application activation", () => {

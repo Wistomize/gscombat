@@ -21,9 +21,10 @@ function build(characterId: string, weaponId = "DullBlade", constellation = 0): 
     weapon: { weaponId, level: 90, ascension: 6, refinement: 1 } }
 }
 
-function evaluate(primary: CharacterBuild, teammates: CharacterBuild[], targetActionId: string) {
+function evaluate(primary: CharacterBuild, teammates: CharacterBuild[], targetActionId: string, onFieldBuildId?: string) {
   const scenario: EvaluationScenario = { ...raidenNationalBuiltinScenario, primary, teammates, targetActionId,
-    externalBuffs: [], conditions: { activeEffectIds: [], enemyCount: 1, equipmentEffectMode: "maximum_reachable" } }
+    externalBuffs: [], conditions: { activeEffectIds: [], enemyCount: 1, equipmentEffectMode: "maximum_reachable",
+      ...(onFieldBuildId ? { onFieldBuildId } : {}) } }
   return evaluateScenario(scenario, db)
 }
 
@@ -72,7 +73,11 @@ describe("Qiqi Radiance and Profound Mystery production regression", () => {
     const qiqi = build("Qiqi", "DullBlade", 6)
     const mizuki = build("YumemizukiMizuki", "ApprenticesNotes")
     const odette = build("Odette", "HuntersBow", 4)
-    const background = evaluate(odette, [qiqi, mizuki], "odette.constellation.4.snow_swan_dream.coordinated_attack.stellar_swirl")
+    const actionId = "odette.constellation.4.snow_swan_dream.coordinated_attack.stellar_swirl"
+    // The reviewed coordinated hit requires a qualified trigger; an unknown foreground cannot prove it.
+    expect(evaluate(odette, [qiqi, mizuki], actionId).rotation.events).toHaveLength(0)
+    const background = evaluate(odette, [qiqi, mizuki], actionId, mizuki.buildId)
+    expect(background.rotation.events).toHaveLength(1)
     expect(background.appliedEffects).toContainEqual(expect.objectContaining({ id: swirlBonus, value: 0.5 }))
     expect(background.appliedEffects.some(effect => effect.id === c6)).toBe(false)
     for (const suffix of ["single_stellar_swirl", "single_stellar_swirl_vortex"]) {
@@ -94,7 +99,27 @@ describe("Qiqi Radiance and Profound Mystery production regression", () => {
     expect(sc.appliedEffects).toContainEqual(expect.objectContaining({ id: c6, target: "specialReactionFlatDamageAddition" }))
     const swirl = evaluate(vesna, [qiqi, lisa, sandrone], vesnaQ)
     expect(swirl.appliedEffects.some(effect => effect.id === swirlBonus)).toBe(false)
-    // Dongxuan applies to either direct Stellar kind once either Radiance branch is available.
+    // Dongxuan is independent of which Radiance branch, if any, is available.
     expect(swirl.appliedEffects.some(effect => effect.id === c6)).toBe(true)
+  })
+
+  it("prepares Dongxuan without Radiance but never invents C2 source attack", () => {
+    const odette = build("Odette", "HuntersBow")
+    const actionId = "odette.skill.adagio_coda_at_dawn.final_hit.stellar_superconduct"
+    const qiqi = build("Qiqi", "DullBlade", 6)
+    const result = evaluate(odette, [qiqi], actionId)
+    expect(result.rotation.events).toHaveLength(1)
+    expect(result.appliedEffects.some(effect => [c2, swirlBonus, scBonus].includes(effect.id))).toBe(false)
+    const flat = resolveCoreCombatStats(qiqi, db).attack * 6
+    expect(result.appliedEffects).toContainEqual(expect.objectContaining({
+      id: c6, value: flat, sourceId: qiqi.buildId, target: "specialReactionFlatDamageAddition"
+    }))
+    expect(result.rotation.events[0]!.trace).toContainEqual(expect.objectContaining({
+      formula: expect.objectContaining({ kind: "special_reaction_flat_damage_addition", flatDamageAddition: flat })
+    }))
+    const locked = evaluate(odette, [{ ...qiqi, constellation: 5 }], actionId)
+    expect(locked.appliedEffects.some(effect => effect.id === c6)).toBe(false)
+    expect(result.actionExpectedDamage).toBeGreaterThan(locked.actionExpectedDamage)
+    expect(evaluate(odette, [qiqi], actionId)).toEqual(result)
   })
 })

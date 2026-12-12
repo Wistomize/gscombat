@@ -2,11 +2,16 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { ningguangDefinition } from "./definition.js"
+import { ningguangConstellations, ningguangConstellationProjection } from "./constellations.js"
 
 export const ningguangCombatCoverage: CharacterCombatCoverage = {
+  constellations: ningguangConstellations,
   capabilities: [
+    { id: "ningguang.kit.geo-construct", label: "璇玑屏可生成岩创造物", kind: "geo_construct",
+      recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "ningguang.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("ningguang", 3),
+    ...ningguangConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(ningguangDefinition),
     declareHitCapability("ningguang.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["geo"]),
   ],
@@ -36,16 +41,6 @@ export const ningguangCombatCoverage: CharacterCombatCoverage = {
       element: ningguangDefinition.element,
       evaluator: "declared_direct",
       id: "ningguang.normal.charged_attack.with_star_jades",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "a4-trove-of-marvelous-treasures-geo-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 储之千日，用之一刻",
-          minimumSourceAscension: 4,
-          snapshotChecks: [{ expectedCoefficient: 0.12, talentLevel: 1 }],
-          target: "damageBonus"
-        }
-      ],
       kind: "damage",
       parameterReferences: [
         {
@@ -61,13 +56,6 @@ export const ningguangCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 2,
           source: "talent",
           talentSlot: "normal"
-        },
-        {
-          groupId: "passive2",
-          id: "a4-trove-of-marvelous-treasures-geo-damage-bonus",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scalingStat: "attack",
@@ -175,16 +163,6 @@ export const ningguangCombatCoverage: CharacterCombatCoverage = {
       element: ningguangDefinition.element,
       evaluator: "declared_direct",
       id: "ningguang.burst.starshatter.full",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "a4-trove-of-marvelous-treasures-geo-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 储之千日，用之一刻",
-          minimumSourceAscension: 4,
-          snapshotChecks: [{ expectedCoefficient: 0.12, talentLevel: 1 }],
-          target: "damageBonus"
-        }
-      ],
       kind: "damage",
       parameterReferences: [
         {
@@ -193,13 +171,6 @@ export const ningguangCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 0,
           source: "talent",
           talentSlot: "burst"
-        },
-        {
-          groupId: "passive2",
-          id: "a4-trove-of-marvelous-treasures-geo-damage-bonus",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scalingStat: "attack",
@@ -239,9 +210,9 @@ export const ningguangCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
       id: "ningguang.passive.trove_of_marvelous_treasures.geo_damage_bonus",
-      label: "储之千日，用之一刻 · 岩元素伤害加成",
+      label: "储之千日，用之一刻 · 已穿过璇玑屏（12%岩伤，10秒，退场保留）",
       source: { characterId: "Ningguang", kind: "character", minimumSourceAscension: 4 },
       target: "damageBonus",
       targetFilter: { elements: ["geo"] },
@@ -272,7 +243,9 @@ export const ningguangCombatCoverage: CharacterCombatCoverage = {
     },
     {
       characterId: "Ningguang",
-      flat: 0.12,
+      flat: 0,
+      minimumSourceAscension: 4,
+      postCapActionEffectIds: ["ningguang.passive.trove_of_marvelous_treasures.geo_damage_bonus"],
       id: "ningguang.passive.trove_of_marvelous_treasures.geo_damage_bonus",
       kind: "scalar",
       label: "储之千日，用之一刻 / 岩元素伤害加成",
@@ -288,8 +261,5 @@ export const ningguangCombatCoverage: CharacterCombatCoverage = {
     "The selected core metric reuses one charged attack: its Geo base hit plus the selected current Star Jades, sourced from the pinned 6.7 game-data snapshot's auto[1] and auto[2] coefficients. At talent levels one and ten, those coefficients are 1.7408 and 3.13344 for the charged hit, then 0.496 and 0.8928 for each Star Jade. C0 permits zero through three Jades; C6 changes the same current-state range to zero through seven and defaults to its seven Jades immediately after Starshatter. It declares no target aura, elemental application, or reaction. At Ascension 4 or above, the conventional post-Jade-Screen state adds 12% Geo Damage Bonus to both selected self-damage metrics. Normal attacks needed to generate Jades, the A1 stamina waiver, projectile targeting or travel, timing, and external effects remain unmodeled. Starshatter separately resolves exactly six gems without Jade Screen or twelve with it. Projectile blocking and other state changes remain unmodeled.",
   label: ningguangDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: ningguangConstellationProjection.talentLevelConstellationBonuses
 }

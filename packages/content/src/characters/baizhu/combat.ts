@@ -1,13 +1,14 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { baizhuConstellationProjection, baizhuConstellations } from "./constellations.js"
 import { baizhuDefinition } from "./definition.js"
 
 export const baizhuCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "baizhu.kit.healing", label: "元素战技游丝徵灵返回时治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("baizhu", 3),
-    { ...declareSkillCastCapability("baizhu", 3, {"initialUses":2}), id: "baizhu.kit.extra-skill-charge", minimumSourceConstellation: 1 },
+    ...baizhuConstellationProjection.capabilities,
     { id: "baizhu.kit.retained-shield", label: "无郤气护盾保护当前场上角色", kind: "shield", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     ...declareWeaponHitCapabilities(baizhuDefinition),
     declareHitCapability("baizhu.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["dendro"]),
@@ -70,6 +71,30 @@ export const baizhuCombatCoverage: CharacterCombatCoverage = {
         }
       ],
       scalingStat: "attack",
+      status: "verified",
+      talentSlot: "skill"
+    },
+    {
+      characterId: "Baizhu",
+      element: baizhuDefinition.element,
+      id: "baizhu.constellation.2.incisive_discernment.gossamer_sprite_splice.returning_heal",
+      kind: "support",
+      parameterReferences: [
+        {
+          groupId: "skill",
+          id: "gossamer-sprite-returning-healing-percentage",
+          parameterIndex: 1,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        {
+          groupId: "skill",
+          id: "gossamer-sprite-returning-healing-flat",
+          parameterIndex: 2,
+          source: "talent",
+          talentSlot: "skill"
+        }
+      ],
       status: "verified",
       talentSlot: "skill"
     },
@@ -153,7 +178,7 @@ export const baizhuCombatCoverage: CharacterCombatCoverage = {
           allowedValues: [0, 1],
           defaultValue: 0,
           id: "c6-gossamer-sprite-seamless-shield-spiritvein-current",
-          label: "C6 真邪合离：游丝徵灵命中产生无郤气护盾并触发灵气脉",
+          label: "C6 真邪合离：游丝徵灵或游丝徵灵·切命中产生无郤气护盾并触发灵气脉",
           maximumValue: 0,
           minimumValue: 0,
           rangeBySourceConstellation: [
@@ -184,33 +209,9 @@ export const baizhuCombatCoverage: CharacterCombatCoverage = {
       }
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "baizhu.constellation.4.ancient_art_of_perception.holistic_revivification.party_elemental_mastery",
-      label: "法古观冥 · C4 施放愈气全形论后（附近队伍角色元素精通提高80点，15秒）",
-      source: { characterId: "Baizhu", kind: "character", minimumSourceConstellation: 4 },
-      target: "elementalMastery",
-      value: { kind: "fixed", value: 80 }
-    },
-    {
-      activation: "automatic",
-      id: "baizhu.constellation.6.radical_vitality.spiritvein.max_hp_additive_damage",
-      label: "真邪合离 · C6 灵气脉伤害追加白术生命值上限的8%",
-      source: { characterId: "Baizhu", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["baizhu.constellation.6.radical_vitality.gossamer_sprite.seamless_shield.spiritvein"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 0.08 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "hp"
-      }
-    }
-  ],
+  actionEffects: baizhuConstellationProjection.actionEffects,
   characterId: "Baizhu",
+  constellations: baizhuConstellations,
   metrics: [
     {
       characterId: "Baizhu",
@@ -259,6 +260,50 @@ export const baizhuCombatCoverage: CharacterCombatCoverage = {
       characterId: "Baizhu",
       flatParameter: {
         reference: {
+          groupId: "skill",
+          id: "gossamer-sprite-returning-healing-flat",
+          parameterIndex: 2,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        snapshotChecks: [
+          { expectedValue: 770.3755, talentLevel: 1 },
+          { expectedValue: 1694.9546, talentLevel: 10 }
+        ],
+        valueMultiplier: 0.2
+      },
+      id: "baizhu.constellation.2.incisive_discernment.gossamer_sprite_splice.returning_heal",
+      includeHealingBonus: true,
+      kind: "healing",
+      label: "动静精明 / C2 游丝徵灵·切返回单名队员治疗量",
+      minimumSourceConstellation: 2,
+      percentageParameter: {
+        reference: {
+          groupId: "skill",
+          id: "gossamer-sprite-returning-healing-percentage",
+          parameterIndex: 1,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        snapshotChecks: [
+          { expectedValue: 0.08, talentLevel: 1 },
+          { expectedValue: 0.144, talentLevel: 10 }
+        ],
+        valueMultiplier: 0.2
+      },
+      recipientRequirements: [
+        { kind: "recipient_in_source_area", label: "受治疗角色为游丝徵灵·切返回时附近的队伍成员" }
+      ],
+      scalingStat: "hp",
+      sourceActionId: "baizhu.constellation.2.incisive_discernment.gossamer_sprite_splice.returning_heal",
+      sourceHealingCapabilityId: "baizhu.constellation.2.incisive-discernment.gossamer-sprite-splice.party-healing",
+      status: "verified",
+      target: "friendly_recipient"
+    },
+    {
+      characterId: "Baizhu",
+      flatParameter: {
+        reference: {
           groupId: "burst",
           id: "seamless-shield-flat-absorption",
           parameterIndex: 1,
@@ -288,6 +333,7 @@ export const baizhuCombatCoverage: CharacterCombatCoverage = {
       },
       recipientRequirements: [],
       scalingStat: "hp",
+      sourceShieldCapabilityId: "baizhu.kit.retained-shield",
       semantic: "shield",
       sourceActionId: "baizhu.burst.holistic_revivification.seamless_shield",
       status: "verified",
@@ -300,18 +346,15 @@ export const baizhuCombatCoverage: CharacterCombatCoverage = {
       id: "baizhu.constellation.6.radical_vitality.gossamer_sprite.seamless_shield.spiritvein",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "真邪合离 / C6 游丝徵灵产生无郤气护盾后灵气脉单次伤害（无反应）",
+      label: "真邪合离 / C6 游丝徵灵或游丝徵灵·切产生无郤气护盾后灵气脉单次伤害（无反应）",
       sourceActionId: "baizhu.constellation.6.radical_vitality.gossamer_sprite.seamless_shield.spiritvein",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "One first normal-attack hit and one initial Universal Diagnosis Gossamer Sprite hit remain verified baseline attack-scaling Dendro actions for lower-level calculation, but neither is a selected display metric because Baizhu's role-correct outputs here are his healing and shield. The selected support metric calculates one returning Gossamer Sprite heal as max HP × skill[1] plus skill[2], then source Healing Bonus and recipient Incoming Healing Bonus, for a nearby party member when the Sprite returns; C5 adds three Skill levels. The selected shield metric calculates one Seamless Shield applied to the current active party member as non-Dendro base absorption max HP × burst[0] plus burst[1], before that recipient's Shield Strength; C3 adds three Burst levels. This same single-shield magnitude also covers the Seamless Shield created by a C6 Gossamer Sprite hit. The dedicated C6 damage metric is zero through C5 and, at C6, evaluates one Spiritvein triggered after a Gossamer Sprite creates a new Seamless Shield while the prior shield can release: Attack × burst[6] plus 8% of Baizhu's max HP in the same base-damage stage. At C4, a separately selected current-action snapshot means Holistic Revivification was already cast and the evaluated recipient is nearby: all nearby party members gain 80 Elemental Mastery for 15 seconds. It does not infer the cast, distance, duration, shield sequence, or a rotation. It otherwise excludes additional Sprite attacks, repeated Shield refreshes, the 250% Dendro-damage absorption branch, burst healing, reaction bonus, external infusions, remaining passives and constellations, external effects, and other character states.",
+    "One first normal-attack hit and one initial Universal Diagnosis Gossamer Sprite hit remain verified baseline attack-scaling Dendro actions for lower-level calculation, but neither is a selected display metric because Baizhu's role-correct outputs here are his healing and shield. The normal E support metric calculates one returning Gossamer Sprite heal as max HP × skill[1] plus skill[2]. At C2, an independent support metric requires an actual foreground party member to possess and use a damage-hit capability, then calculates one Gossamer Sprite: Splice return heal as 20% of both E healing terms. Both metrics apply source Healing Bonus and recipient Incoming Healing Bonus; C5 raises their Skill parameters. The selected shield metric calculates one Seamless Shield applied to the current active party member as non-Dendro base absorption max HP × burst[0] plus burst[1], before that recipient's Shield Strength; C3 adds three Burst levels. This same single-shield magnitude also covers the Seamless Shield created by either a normal Gossamer Sprite or C2 Splice hit at C6. The dedicated C6 damage metric evaluates one Spiritvein as Attack × burst[6] plus 8% of Baizhu's max HP in the same base-damage stage. At C4, a separately selected current-action snapshot means Holistic Revivification was already cast and the evaluated recipient is nearby: all nearby party members gain 80 Elemental Mastery for 15 seconds. The C2 250% independent Dendro Skill damage is intentionally not a display metric by user decision; repeated healing, Shield refreshes, trigger cadence and rotations are not totaled.",
   label: baizhuDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: baizhuConstellationProjection.talentLevelConstellationBonuses
 }

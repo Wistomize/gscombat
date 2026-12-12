@@ -3,7 +3,10 @@ import type { CharacterBuild } from "@gscombat/contracts"
 import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 import { afterAll, describe, expect, it } from "vitest"
 
-import { evaluateDeclaredDirectScenarioAction } from "../../../src/evaluators/declared-scenario.js"
+import {
+  evaluateDeclaredDirectScenarioAction,
+  type DeclaredDirectScenarioInput
+} from "../../../src/evaluators/declared-scenario.js"
 
 const gameData = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
 const enemy = { defenseReduction: 0, level: 100, name: "训练木桩", resistance: 0.1 } as const
@@ -34,109 +37,73 @@ function createBuild(characterId: "Xiangling" | "Yoimiya", buildId: string, cons
   }
 }
 
+function evaluate(
+  actionId: string,
+  build: CharacterBuild,
+  teammates: readonly CharacterBuild[] = [],
+  options: Pick<DeclaredDirectScenarioInput, "activeEffectIds" | "activeEffectSourceBuildIds" | "fieldContext"> = {}
+) {
+  return evaluateDeclaredDirectScenarioAction({
+    action: requireAction(actionId), build, buffs: [], enemy, gameData, teammates, ...options
+  })
+}
+
+function selectLegacyEffect(source: CharacterBuild) {
+  return { activeEffectIds: [effectId], activeEffectSourceBuildIds: { [effectId]: source.buildId } }
+}
+
 describe("Yoimiya C2 current-action effect", () => {
-  it("requires C2, raises only Yoimiya's Pyro damage, and inherits at C6", () => {
-    const pyroAction = requireAction("yoimiya.burst.ryukin_saxifrage.initial_arrow")
-    const physicalAction = requireAction("yoimiya.normal.auto.first_hit")
-    const teammatePyroAction = requireAction("xiangling.skill.guoba.single_flame_breath")
+  it("automatically prepares C2 once, remains self-only Pyro off-field, and inherits at C6", () => {
+    const pyroActionId = "yoimiya.burst.ryukin_saxifrage.initial_arrow"
+    const physicalActionId = "yoimiya.normal.auto.first_hit"
+    const teammatePyroActionId = "xiangling.skill.guoba.single_flame_breath"
     const yoimiyaC1 = createBuild("Yoimiya", "test.yoimiya.c1", 1)
     const yoimiyaC2 = createBuild("Yoimiya", "test.yoimiya.c2", 2)
     const yoimiyaC6 = createBuild("Yoimiya", "test.yoimiya.c6", 6)
     const xiangling = createBuild("Xiangling", "test.xiangling.yoimiya-c2-teammate", 0)
 
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
-        action: pyroAction,
-        activeEffectIds: [effectId],
-        activeEffectSourceBuildIds: { [effectId]: yoimiyaC1.buildId },
-        build: yoimiyaC1,
-        buffs: [],
-        enemy,
-        gameData,
-        teammates: []
-      })
-    ).toThrow(`Active effect ${effectId} requires Yoimiya constellation 2`)
+    const belowGate = evaluate(pyroActionId, yoimiyaC1)
+    const belowGateSelected = evaluate(pyroActionId, yoimiyaC1, [], selectLegacyEffect(yoimiyaC1))
+    expect(belowGate.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([])
+    expect(belowGateSelected.appliedEffects).toEqual(belowGate.appliedEffects)
+    expect(belowGateSelected.result.expectedDamage).toBeCloseTo(belowGate.result.expectedDamage)
 
-    const pyroBaseline = evaluateDeclaredDirectScenarioAction({
-      action: pyroAction,
-      build: yoimiyaC2,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const pyroSnapshot = evaluateDeclaredDirectScenarioAction({
-      action: pyroAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: yoimiyaC2.buildId },
-      build: yoimiyaC2,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const physicalBaseline = evaluateDeclaredDirectScenarioAction({
-      action: physicalAction,
-      build: yoimiyaC2,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const physicalSnapshot = evaluateDeclaredDirectScenarioAction({
-      action: physicalAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: yoimiyaC2.buildId },
-      build: yoimiyaC2,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const teammateBaseline = evaluateDeclaredDirectScenarioAction({
-      action: teammatePyroAction,
-      build: xiangling,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: [yoimiyaC2]
-    })
-    const teammateSnapshot = evaluateDeclaredDirectScenarioAction({
-      action: teammatePyroAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: yoimiyaC2.buildId },
-      build: xiangling,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: [yoimiyaC2]
-    })
-    const c6Snapshot = evaluateDeclaredDirectScenarioAction({
-      action: pyroAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: yoimiyaC6.buildId },
-      build: yoimiyaC6,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-
-    expect(pyroSnapshot.stats.damageBonus - pyroBaseline.stats.damageBonus).toBeCloseTo(0.25)
-    expect(pyroSnapshot.result.expectedDamage).toBeGreaterThan(pyroBaseline.result.expectedDamage)
-    expect(pyroSnapshot.appliedEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: effectId, sourceId: yoimiyaC2.buildId, target: "damageBonus", value: 0.25 })
+    for (const build of [yoimiyaC2, yoimiyaC6]) {
+      const automatic = evaluate(pyroActionId, build)
+      const selected = evaluate(pyroActionId, build, [], selectLegacyEffect(build))
+      expect(automatic.stats.damageBonus - belowGate.stats.damageBonus).toBeCloseTo(0.25)
+      expect(automatic.result.expectedDamage).toBeGreaterThan(belowGate.result.expectedDamage)
+      expect(automatic.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([
+        expect.objectContaining({ id: effectId, sourceId: build.buildId, target: "damageBonus", value: 0.25 })
       ])
-    )
+      expect(selected.appliedEffects).toEqual(automatic.appliedEffects)
+      expect(selected.stats.damageBonus).toBeCloseTo(automatic.stats.damageBonus)
+      expect(selected.result.expectedDamage).toBeCloseTo(automatic.result.expectedDamage)
+    }
+
+    const physicalBaseline = evaluate(physicalActionId, yoimiyaC1)
+    const physicalSnapshot = evaluate(physicalActionId, yoimiyaC2, [], selectLegacyEffect(yoimiyaC2))
     expect(physicalSnapshot.stats.damageBonus).toBeCloseTo(physicalBaseline.stats.damageBonus)
-    expect(physicalSnapshot.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
+    expect(physicalSnapshot.result.expectedDamage).toBeCloseTo(physicalBaseline.result.expectedDamage)
+    expect(physicalSnapshot.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([])
+
+    const teammateBaseline = evaluate(teammatePyroActionId, xiangling, [yoimiyaC1])
+    const teammateSnapshot = evaluate(teammatePyroActionId, xiangling, [yoimiyaC2], selectLegacyEffect(yoimiyaC2))
     expect(teammateSnapshot.stats.damageBonus).toBeCloseTo(teammateBaseline.stats.damageBonus)
     expect(teammateSnapshot.result.expectedDamage).toBeCloseTo(teammateBaseline.result.expectedDamage)
-    expect(teammateSnapshot.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
-    expect(c6Snapshot.stats.damageBonus - pyroBaseline.stats.damageBonus).toBeCloseTo(0.25)
-    expect(c6Snapshot.appliedEffects).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: yoimiyaC6.buildId, value: 0.25 })])
-    )
+    expect(teammateSnapshot.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([])
+
+    // Preserve the actual foreground while resolving Yoimiya's post-exit Pyro hit.
+    const offFieldBaseline = evaluate(pyroActionId, yoimiyaC1, [xiangling], {
+      fieldContext: { actionOwnerBuildId: yoimiyaC1.buildId, onFieldBuildId: xiangling.buildId }
+    })
+    const offFieldAutomatic = evaluate(pyroActionId, yoimiyaC2, [xiangling], {
+      fieldContext: { actionOwnerBuildId: yoimiyaC2.buildId, onFieldBuildId: xiangling.buildId }
+    })
+    expect(offFieldAutomatic.stats.damageBonus - offFieldBaseline.stats.damageBonus).toBeCloseTo(0.25)
+    expect(offFieldAutomatic.result.expectedDamage).toBeGreaterThan(offFieldBaseline.result.expectedDamage)
+    expect(offFieldAutomatic.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([
+      expect.objectContaining({ id: effectId, sourceId: yoimiyaC2.buildId, target: "damageBonus", value: 0.25 })
+    ])
   })
 })

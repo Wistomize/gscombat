@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { kamisatoAyakaConstellations, kamisatoAyakaConstellationProjection } from "./constellations.js"
 import { kamisatoAyakaDefinition } from "./definition.js"
 
 export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
@@ -57,17 +58,8 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
       ],
       element: kamisatoAyakaDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "any",
       id: "kamisato_ayaka.burst.kamisato_art_soumetsu.cutting",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "a4-senho-cryo-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 寒天宣命祝词",
-          minimumSourceAscension: 4,
-          snapshotChecks: [{ expectedCoefficient: 0.18, talentLevel: 1 }],
-          target: "damageBonus"
-        }
-      ],
       kind: "damage",
       parameterReferences: [
         {
@@ -76,18 +68,25 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 0,
           source: "talent",
           talentSlot: "burst"
-        },
-        {
-          groupId: "passive2",
-          id: "a4-senho-cryo-damage-bonus",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scalingStat: "attack",
+      snapshotStats: ["attack", "elementalDamageBonus"],
+      statCaptureFieldPresence: "on_field",
       status: "verified",
-      talentSlot: "burst"
+      talentSlot: "burst",
+      timeline: {
+        damageEvents: [
+          { at: 0, id: "kamisato-art-soumetsu-cutting", damagePartId: "kamisato-art-soumetsu-cutting", snapshot: "cast" },
+          { at: 0, id: "c2-small-frostflake-cutting-one", damagePartId: "kamisato-art-soumetsu-cutting",
+            coefficientMultiplier: { kind: "fixed", multiplier: 0.2 },
+            minimumSourceConstellation: 2, snapshot: "cast" },
+          { at: 0, id: "c2-small-frostflake-cutting-two", damagePartId: "kamisato-art-soumetsu-cutting",
+            coefficientMultiplier: { kind: "fixed", multiplier: 0.2 },
+            minimumSourceConstellation: 2, snapshot: "cast" }
+        ],
+        duration: 1
+      }
     },
     {
       characterId: "KamisatoAyaka",
@@ -104,17 +103,8 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
       ],
       element: kamisatoAyakaDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "any",
       id: "kamisato_ayaka.burst.kamisato_art_soumetsu.bloom",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "a4-senho-cryo-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 寒天宣命祝词",
-          minimumSourceAscension: 4,
-          snapshotChecks: [{ expectedCoefficient: 0.18, talentLevel: 1 }],
-          target: "damageBonus"
-        }
-      ],
       kind: "damage",
       parameterReferences: [
         {
@@ -123,18 +113,25 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 1,
           source: "talent",
           talentSlot: "burst"
-        },
-        {
-          groupId: "passive2",
-          id: "a4-senho-cryo-damage-bonus",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scalingStat: "attack",
+      snapshotStats: ["attack", "elementalDamageBonus"],
+      statCaptureFieldPresence: "on_field",
       status: "verified",
-      talentSlot: "burst"
+      talentSlot: "burst",
+      timeline: {
+        damageEvents: [
+          { at: 0, id: "kamisato-art-soumetsu-bloom", damagePartId: "kamisato-art-soumetsu-bloom", snapshot: "cast" },
+          { at: 0, id: "c2-small-frostflake-bloom-one", damagePartId: "kamisato-art-soumetsu-bloom",
+            coefficientMultiplier: { kind: "fixed", multiplier: 0.2 },
+            minimumSourceConstellation: 2, snapshot: "cast" },
+          { at: 0, id: "c2-small-frostflake-bloom-two", damagePartId: "kamisato-art-soumetsu-bloom",
+            coefficientMultiplier: { kind: "fixed", multiplier: 0.2 },
+            minimumSourceConstellation: 2, snapshot: "cast" }
+        ],
+        duration: 1
+      }
     },
     {
       attackKind: "charged",
@@ -152,25 +149,8 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
       ],
       element: kamisatoAyakaDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "on_field",
       id: "kamisato_ayaka.constellation.6.dance_of_suigetsu.senho_charged_attack",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "a1-post-hyouka-normal-charged-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 天罪国罪镇词",
-          minimumSourceAscension: 1,
-          snapshotChecks: [{ expectedCoefficient: 0.3, talentLevel: 1 }],
-          target: "damageBonus"
-        },
-        {
-          coefficientParameterId: "a4-senho-cryo-damage-bonus",
-          kind: "flat",
-          label: "固有天赋 · 寒天宣命祝词",
-          minimumSourceAscension: 4,
-          snapshotChecks: [{ expectedCoefficient: 0.18, talentLevel: 1 }],
-          target: "damageBonus"
-        }
-      ],
       kind: "damage",
       parameterReferences: [
         {
@@ -179,20 +159,6 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 5,
           source: "talent",
           talentSlot: "normal"
-        },
-        {
-          groupId: "passive1",
-          id: "a1-post-hyouka-normal-charged-damage-bonus",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "passive"
-        },
-        {
-          groupId: "passive2",
-          id: "a4-senho-cryo-damage-bonus",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scalingStat: "attack",
@@ -225,6 +191,7 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-dance-of-suigetsu-charged-attack-hit",
             id: "c6-dance-of-suigetsu-charged-attack-hit-one",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           },
           {
@@ -239,6 +206,7 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-dance-of-suigetsu-charged-attack-hit",
             id: "c6-dance-of-suigetsu-charged-attack-hit-two",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           },
           {
@@ -253,6 +221,7 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-dance-of-suigetsu-charged-attack-hit",
             id: "c6-dance-of-suigetsu-charged-attack-hit-three",
+            minimumSourceConstellation: 6,
             snapshot: "hit"
           }
         ],
@@ -261,27 +230,42 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   characterId: "KamisatoAyaka",
+  constellations: kamisatoAyakaConstellations,
   actionEffects: [
+    ...kamisatoAyakaConstellationProjection.actionEffects,
     {
-      activation: "active",
-      id: "kamisato_ayaka.constellation.4.soumetsu.enemy_defense_reduction",
-      label: "目标减防已生效：神里流·霜灭命中后 · C4 防御力降低（30%，6秒；不作用于触发命中）",
-      source: { characterId: "KamisatoAyaka", kind: "character", minimumSourceConstellation: 4 },
-      target: "enemyDefenseReduction",
-      value: { kind: "fixed", value: 0.3 }
+      activation: "automatic",
+      id: "kamisato_ayaka.passive.amatsumi_kunitsumi_sanctification.normal_charged.damage_bonus",
+      label: "天罪国罪镇词 · 已施放冰华，普攻与重击伤害提高30%",
+      lifecycle: {
+        kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "skill_cast", sourceFieldPresence: "on_field" },
+        explanation: "默认已施放神里流·冰华，处于6秒增益窗口；仅本人普攻与重击受益，不增加E/Q伤害。"
+      },
+      source: { characterId: "KamisatoAyaka", kind: "character", minimumSourceAscension: 1 },
+      target: "damageBonus",
+      targetFilter: { attackKinds: ["normal", "charged"], recipientSourceRelation: "source" },
+      value: { kind: "talent_parameter", parameter: {
+        groupId: "passive1", id: "a1-post-hyouka-normal-charged-damage-bonus", parameterIndex: 0,
+        source: "talent", talentSlot: "passive"
+      } }
     },
     {
       activation: "automatic",
-      id: "kamisato_ayaka.constellation.6.dance_of_suigetsu.charged_attack.damage_bonus",
-      label: "间水月 · C6 薄冰舞踏使下一次重击伤害提高298%",
-      source: { characterId: "KamisatoAyaka", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: {
-        actionIds: ["kamisato_ayaka.constellation.6.dance_of_suigetsu.senho_charged_attack"],
-        attackKinds: ["charged"],
-        recipientSourceRelation: "source"
+      id: "kamisato_ayaka.passive.kanten_senmyou_blessing.cryo_damage_bonus",
+      label: "寒天宣命祝词 · 霰步寒冰已命中，冰元素伤害提高18%",
+      lifecycle: {
+        kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "none", sourceFieldPresence: "on_field" },
+        explanation: "默认此前神里流·霰步结束时的寒冰已命中敌人，处于10秒冰伤窗口；仅本人受益，退场保留。"
       },
-      value: { kind: "fixed", value: 2.98 }
+      source: { characterId: "KamisatoAyaka", kind: "character", minimumSourceAscension: 4 },
+      target: "damageBonus",
+      targetFilter: { elements: ["cryo"], recipientSourceRelation: "source" },
+      value: { kind: "talent_parameter", parameter: {
+        groupId: "passive2", id: "a4-senho-cryo-damage-bonus", parameterIndex: 1,
+        source: "talent", talentSlot: "passive"
+      } }
     }
   ],
   metrics: [
@@ -290,7 +274,7 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
       characterId: "KamisatoAyaka",
       id: "kamisato_ayaka.burst.kamisato_art_soumetsu.cutting",
       kind: "damage",
-      label: "神里流·霜灭 / 单次切割伤害（无反应）",
+      label: "神里流·霜灭 / 单次切割合计（C2含两股小雪关扉，无反应）",
       sourceActionId: "kamisato_ayaka.burst.kamisato_art_soumetsu.cutting",
       status: "verified",
       target: "enemy"
@@ -300,7 +284,7 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
       characterId: "KamisatoAyaka",
       id: "kamisato_ayaka.burst.kamisato_art_soumetsu.bloom",
       kind: "damage",
-      label: "神里流·霜灭 / 末端绽放伤害（无反应）",
+      label: "神里流·霜灭 / 末端绽放合计（C2含两股小雪关扉，无反应）",
       sourceActionId: "kamisato_ayaka.burst.kamisato_art_soumetsu.bloom",
       status: "verified",
       target: "enemy"
@@ -318,11 +302,8 @@ export const kamisatoAyakaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected no-reaction, attack-scaling Cryo burst metrics are one Kamisato Art: Soumetsu cutting hit, burst[0] (112.3% Attack at Talent Level 1; 202.14% at Level 10), and its one terminal bloom, burst[1] (168.45% Attack at Talent Level 1; 303.21% at Level 10). Each is an independent single hit: the evaluator does not sum Soumetsu's nineteen cutting hits, infer its timing, or simulate a rotation. At Ascension 4 or above, both conventional metrics include the 18% Cryo Damage Bonus after Senho's Cryo application. Kamisato Art: Hyouka remains a separately verified baseline hit. At C4, the separately selected target-debuff snapshot means the target was already struck by Soumetsu: Defense is reduced by 30% for 6 seconds, never for the triggering hit itself. C6's dedicated charged action is zero through C5. At C6 it evaluates all three hits of one Senho-infused Charged Attack at the maximum-reachable fixed kit state: Dance of Suigetsu adds 298% Damage Bonus, A1 after Hyouka adds 30% Normal/Charged Attack Damage Bonus, and A4 after Senho hits adds 18% Cryo Damage Bonus. It excludes elemental aura and reactions, external buffs, timing, and other character states.",
+    "霜灭保留无反应单次切割和末端绽放两个指标；C2起各合计主股与两股命中同一目标的小雪关扉，独立结算。小股只将有效Q等级的自身倍率乘20%，不缩放外部基础加值；C3加级只累计一次，不合计19次切割或整轮伤害。两个Q指标允许本人前台或退场后结算，默认仍为本人前台；只保留已核验的前台施放攻击/元素增伤快照，其他动态前台效果继续按本次真实前台判定，不改写队友或来源身份。突破一后默认已施放冰华，A1给本人普攻/重击30%增伤；突破四后默认霰步寒冰已命中，A4给本人18%冰伤且退场保留，包括独立冰华动作。C4默认敌人此前已被霜灭命中，全队前后台使用30%敌方减防，不回溯本次首次触发命中。C6仍限定本人前台的三段冰附魔重击、薄冰舞踏298%普通增伤，A1/A4各计一次。C1概率命中减冷却按批准范围继续明确未计入。",
   label: kamisatoAyakaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kamisatoAyakaConstellationProjection.talentLevelConstellationBonuses
 }

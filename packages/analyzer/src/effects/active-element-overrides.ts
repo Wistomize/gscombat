@@ -1,13 +1,17 @@
 import type { RotationElementOverrideWindow } from "@gscombat/calculator"
 import {
   getCombatElementOverrideEffectDefinition,
+  listCombatElementOverrideEffects,
   type CombatActionMetadata,
-  type CombatElementOverrideEffect,
-  type CombatTalentParameterReference
+  type CombatElementOverrideEffect
 } from "@gscombat/content"
 import type { CharacterBuild } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
 import { AnalysisInputError } from "../core/errors.js"
+import { resolveFieldContext, type FieldContext } from "../core/field-presence.js"
+import { resolveBuildTalentParameterOwnerId } from "../core/build-variant.js"
+import { resolveEffectiveTalentLevel } from "../core/talent-levels.js"
+import type { ConstellationObserver, ObservedTalentRead } from "../core/constellation-observation.js"
 
 /** Input used to materialize maintained active effects into one target action's relative timeline. */
 export interface ResolveActiveElementOverrideWindowsInput {
@@ -16,12 +20,15 @@ export interface ResolveActiveElementOverrideWindowsInput {
   readonly primary: CharacterBuild
   readonly targetAction: CombatActionMetadata
   readonly teammates: readonly CharacterBuild[]
+  readonly fieldContext?: FieldContext
+  readonly constellationObserver?: Pick<ConstellationObserver, "elementOverridePreparation"> | undefined
 }
 
 /**
  * Resolves content-owned active effects into rotation element-override windows for the primary build.
  *
- * The caller supplies only selected effect IDs. Each effect is verified against its source character,
+ * Selected effects and character-owned automatic preparations share source and recipient validation.
+ * Each effect is verified against its source character,
  * source constellation, target weapon family, and pinned talent-duration parameter before it can
  * create a window. The window is action-relative because the current evaluator targets one action,
  * not a complete cast timeline.
@@ -31,7 +38,12 @@ export function resolveActiveElementOverrideWindows(
 ): readonly RotationElementOverrideWindow[] {
   const actionDuration = resolveActionDuration(input.targetAction)
   const windows: RotationElementOverrideWindow[] = []
+  const talentReads = input.constellationObserver ? new Map<string, ObservedTalentRead>() : undefined
   const activeEffectIds = new Set<string>()
+  const rejected = new Map<string, { status: "condition_unmet" | "metric_irrelevant"; reason: string }>()
+  const reject = (id: string, reason: string, status: "condition_unmet" | "metric_irrelevant" = "condition_unmet") => {
+    if (input.constellationObserver) rejected.set(id, { status, reason })
+  }
 
   for (const effectId of input.activeEffectIds) {
     if (activeEffectIds.has(effectId)) {
@@ -40,16 +52,48 @@ export function resolveActiveElementOverrideWindows(
     activeEffectIds.add(effectId)
   }
 
+  const fieldContext = input.fieldContext ?? resolveFieldContext(input.targetAction, input.primary, input.teammates)
+  const party = [input.primary, ...input.teammates]
+  const hasInfusibleEvent = input.targetAction.timeline?.damageEvents.some(event => event.elementOverrideTarget)
+  if (hasInfusibleEvent && fieldContext.onFieldBuildId === input.primary.buildId) {
+    for (const effect of listCombatElementOverrideEffects()) {
+      if (effect.activation !== "automatic") continue
+      const source = party.find(build => build.characterId === effect.sourceCharacterId &&
+        build.constellation >= (effect.minimumSourceConstellation ?? 0))
+      if (!source || (effect.recipientSourceRelation === "source" && source.buildId !== input.primary.buildId)) continue
+      activeEffectIds.add(effect.id)
+    }
+  }
+
   for (const effectId of activeEffectIds) {
     const effect = getCombatElementOverrideEffectDefinition(effectId)
     if (!effect) continue
-    if (!hasRequiredActiveEffects(effect, activeEffectIds)) continue
+    if (!hasRequiredActiveEffects(effect, activeEffectIds)) {
+      reject(effect.id, "正式附魔准备所需的领域或前置状态未启用。")
+      continue
+    }
 
     const source = resolveEffectSourceBuild(effect, input.primary, input.teammates)
     validateSourceConstellation(effect, source)
-    if (!isEligibleTarget(effect, input.primary, input.gameData)) continue
+    if (effect.recipientSourceRelation === "source" &&
+      (source.buildId !== input.primary.buildId || fieldContext.onFieldBuildId !== source.buildId)) {
+      reject(effect.id, "正式附魔准备要求来源本人为真实前台及受益者。")
+      continue
+    }
+    if (fieldContext.onFieldBuildId !== input.primary.buildId) {
+      reject(effect.id, "附魔受益者不是本次真实前台，或真实前台未知。")
+      continue
+    }
+    if (!input.targetAction.timeline?.damageEvents.some(event => event.elementOverrideTarget === effect.target)) {
+      reject(effect.id, "本次动作没有可接受此类别附魔的伤害段。", "metric_irrelevant")
+      continue
+    }
+    if (!isEligibleTarget(effect, input.primary, input.gameData)) {
+      reject(effect.id, "受益角色武器类别不符合本次附魔要求。")
+      continue
+    }
 
-    const duration = resolveEffectDuration(effect, source, input.gameData)
+    const duration = resolveEffectDuration(effect, source, input.gameData, party, talentReads)
     const existingWindow = windows.find((window) => window.target === effect.target)
     if (existingWindow) {
       throw new AnalysisInputError("invalid_effect_selection",
@@ -66,6 +110,12 @@ export function resolveActiveElementOverrideWindows(
     })
   }
 
+  input.constellationObserver?.elementOverridePreparation(input.primary.buildId, {
+    hasInfusibleEvent: hasInfusibleEvent === true,
+    recipientOnField: fieldContext.onFieldBuildId === input.primary.buildId,
+    selectedIds: activeEffectIds, preparedIds: new Set(windows.map(window => window.id)), rejected,
+    ...(talentReads ? { talentReads } : {})
+  })
   return windows
 }
 
@@ -114,11 +164,21 @@ function isEligibleTarget(
 function resolveEffectDuration(
   effect: CombatElementOverrideEffect,
   source: CharacterBuild,
-  gameData: GameDataRepository
+  gameData: GameDataRepository,
+  party: readonly CharacterBuild[],
+  talentReads?: Map<string, ObservedTalentRead>
 ): number {
-  const talentLevel = getConfiguredTalentLevel(source, effect.durationParameter)
+  if (effect.durationSeconds !== undefined) {
+    if (!Number.isFinite(effect.durationSeconds) || effect.durationSeconds <= 0) {
+      throw new Error(`Missing positive duration for active effect ${effect.id}`)
+    }
+    return effect.durationSeconds
+  }
+  const resolution = resolveEffectiveTalentLevel({ build: source, talentSlot: effect.durationParameter.talentSlot,
+    team: { builds: party, gameData } })
+  const { talentLevel } = resolution
   const duration = gameData.getCharacterSkillParameter(
-    effect.sourceCharacterId,
+    resolveBuildTalentParameterOwnerId(source),
     effect.durationParameter.groupId,
     effect.durationParameter.parameterIndex,
     talentLevel
@@ -126,12 +186,6 @@ function resolveEffectDuration(
   if (duration === undefined || !Number.isFinite(duration) || duration <= 0) {
     throw new Error(`Missing positive duration for active effect ${effect.id} at talent level ${talentLevel}`)
   }
+  talentReads?.set(effect.id, { sourceBuildId: source.buildId, slot: effect.durationParameter.talentSlot, resolution })
   return duration
-}
-
-function getConfiguredTalentLevel(build: CharacterBuild, parameter: CombatTalentParameterReference): number {
-  if (parameter.talentSlot === "passive") return 1
-  if (parameter.talentSlot === "normal") return build.talents.normal
-  if (parameter.talentSlot === "skill") return build.talents.skill
-  return build.talents.burst
 }

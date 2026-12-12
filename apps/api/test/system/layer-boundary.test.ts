@@ -55,6 +55,7 @@ describe("API architecture boundaries", () => {
     const routes = [
       ["GET", "/health"],
       ["GET", "/v1/catalog"],
+      ["GET", "/v1/characters/:characterId/constellations"],
       ["GET", "/v1/combat-authoring/audit"],
       ["GET", "/v1/combat-coverage"],
       ["GET", "/v1/game-data/status"],

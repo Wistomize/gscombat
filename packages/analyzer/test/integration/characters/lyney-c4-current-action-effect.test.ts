@@ -35,7 +35,7 @@ function createBuild(characterId: "Lyney" | "Xiangling", buildId: string, conste
 }
 
 describe("Lyney C4 current-action effect", () => {
-  it("requires C4, reduces Pyro resistance for self and teammates, inherits at C6, and excludes Physical actions", () => {
+  it("automatically prepares C4 Pyro shred once for self and teammates, inherits at C6, and excludes lower ranks and Physical actions", () => {
     const lyneyPyroAction = requireAction("lyney.skill.bewildering_lights.base_hit")
     const teammatePyroAction = requireAction("xiangling.skill.guoba.single_flame_breath")
     const physicalAction = requireAction("xiangling.normal.auto.first_hit")
@@ -44,18 +44,18 @@ describe("Lyney C4 current-action effect", () => {
     const lyneyC6 = createBuild("Lyney", "test.lyney.c6", 6)
     const xiangling = createBuild("Xiangling", "test.xiangling.lyney-c4-recipient", 0)
 
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
-        action: teammatePyroAction,
-        activeEffectIds: [effectId],
-        activeEffectSourceBuildIds: { [effectId]: lyneyC3.buildId },
-        build: xiangling,
-        buffs: [],
-        enemy,
-        gameData,
-        teammates: [lyneyC3]
-      })
-    ).toThrow(`Active effect ${effectId} requires Lyney constellation 4`)
+    const lowConstellation = evaluateDeclaredDirectScenarioAction({
+      action: teammatePyroAction,
+      activeEffectIds: [effectId],
+      activeEffectSourceBuildIds: { [effectId]: lyneyC3.buildId },
+      build: xiangling,
+      buffs: [],
+      enemy,
+      gameData,
+      teammates: [lyneyC3]
+    })
+    expect(lowConstellation.appliedEffects.some((effect) => effect.id === effectId)).toBe(false)
+    expect(lowConstellation.stats.resistanceReduction).toBeCloseTo(0)
 
     const selfBaseline = evaluateDeclaredDirectScenarioAction({
       action: lyneyPyroAction,
@@ -126,18 +126,20 @@ describe("Lyney C4 current-action effect", () => {
       [selfBaseline, selfSnapshot, lyneyC4.buildId],
       [teammateBaseline, teammateSnapshot, lyneyC4.buildId]
     ] as const) {
-      expect(snapshot.stats.resistanceReduction - baseline.stats.resistanceReduction).toBeCloseTo(0.2)
-      expect(snapshot.result.expectedDamage).toBeGreaterThan(baseline.result.expectedDamage)
-      expect(snapshot.appliedEffects).toEqual(
-        expect.arrayContaining([
+      expect(baseline.stats.resistanceReduction).toBeCloseTo(0.2)
+      expect(snapshot.stats.resistanceReduction).toBeCloseTo(baseline.stats.resistanceReduction)
+      expect(snapshot.result.expectedDamage).toBeCloseTo(baseline.result.expectedDamage)
+      for (const result of [baseline, snapshot]) {
+        expect(result.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([
           expect.objectContaining({ id: effectId, sourceId, target: "enemyResistanceReduction", value: 0.2 })
         ])
-      )
+      }
     }
-    expect(c6Snapshot.stats.resistanceReduction - teammateBaseline.stats.resistanceReduction).toBeCloseTo(0.2)
-    expect(c6Snapshot.appliedEffects).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: lyneyC6.buildId, value: 0.2 })])
-    )
+    expect(teammateBaseline.result.expectedDamage).toBeGreaterThan(lowConstellation.result.expectedDamage)
+    expect(c6Snapshot.stats.resistanceReduction).toBeCloseTo(teammateBaseline.stats.resistanceReduction)
+    expect(c6Snapshot.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([
+      expect.objectContaining({ id: effectId, sourceId: lyneyC6.buildId, value: 0.2 })
+    ])
     expect(physicalSnapshot.stats.resistanceReduction).toBeCloseTo(physicalBaseline.stats.resistanceReduction)
     expect(physicalSnapshot.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
   })

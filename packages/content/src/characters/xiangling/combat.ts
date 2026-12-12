@@ -2,6 +2,7 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { xianglingDefinition } from "./definition.js"
+import { xianglingConstellations, xianglingConstellationProjection } from "./constellations.js"
 
 export const xianglingCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
@@ -31,6 +32,8 @@ export const xianglingCombatCoverage: CharacterCombatCoverage = {
       evaluator: "declared_direct",
       id: "xiangling.burst.pyronado.reverse_vaporize",
       statCaptureFieldPresence: "on_field",
+      snapshotStats: ["attack", "elementalDamageBonus"],
+      fieldPresence: "any",
       kind: "damage",
       parameterReferences: [
         {
@@ -62,6 +65,8 @@ export const xianglingCombatCoverage: CharacterCombatCoverage = {
       evaluator: "declared_direct",
       id: "xiangling.skill.guoba.single_flame_breath",
       statCaptureFieldPresence: "on_field",
+      snapshotStats: ["attack", "elementalDamageBonus"],
+      fieldPresence: "any",
       kind: "damage",
       parameterReferences: [
         {
@@ -112,39 +117,21 @@ export const xianglingCombatCoverage: CharacterCombatCoverage = {
       activation: "active",
       id: "xiangling.guoba.chili.attack",
       label: "绝云朝天椒（已拾取）",
-      source: { characterId: "Xiangling", kind: "character" },
+      selectionMode: "optional",
+      lifecycle: {
+        kind: "conditional", preparation: "selected", retention: "retain_on_exit",
+        trigger: { event: "none", sourceFieldPresence: "any" },
+        applicability: { recipientFieldPresence: "on_field" },
+        explanation: "用户选择表示本次真实前台在取值前已拾取辣椒，仅该角色获得10%攻击；未知前台不授予，不追溯后台香菱旧旋火轮快照，不模拟历史拾取者。"
+      },
+      source: { characterId: "Xiangling", kind: "character", minimumSourceAscension: 4 },
       target: "attackPercent",
       value: { kind: "fixed", value: 0.1 }
     },
-    {
-      activation: "active",
-      id: "xiangling.guoba.c1.pyro_resistance_shred",
-      label: "锅巴命中 · C1 火元素抗性降低",
-      source: { characterId: "Xiangling", kind: "character", minimumSourceConstellation: 1 },
-      target: "enemyResistanceReduction",
-      targetFilter: {
-        elements: ["pyro"],
-        excludedActionIds: ["xiangling.skill.guoba.single_flame_breath"]
-      },
-      value: { kind: "fixed", value: 0.15 }
-    },
-    {
-      activation: "active",
-      id: "xiangling.pyronado.c6.pyro_damage_bonus",
-      label: "旋火轮持续期间 · C6 火元素伤害加成",
-      source: { characterId: "Xiangling", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: {
-        elements: ["pyro"],
-        excludedActionIds: [
-          "xiangling.burst.pyronado.reverse_vaporize",
-          "xiangling.burst.pyronado.no_reaction"
-        ]
-      },
-      value: { kind: "fixed", value: 0.15 }
-    }
+    ...xianglingConstellationProjection.actionEffects
   ],
   characterId: "Xiangling",
+  constellations: xianglingConstellations,
   metrics: [
     {
       actionId: "xiangling.burst.pyronado.reverse_vaporize",
@@ -158,11 +145,8 @@ export const xianglingCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One Pyronado hit is verified with an explicit Hydro-aura Vaporize assumption, maintained equipment effects, and source-mapped C3/C5 talent levels. One Guoba flame breath is separately verified as a baseline direct Pyro hit, and one uninfused normal first hit is separately verified as baseline Physical damage. Guoba's recurrence, duration, Pyronado cadence, burst snapshot timing, elemental infusions, and broader reaction sequencing remain in progress. C1 Guoba resistance reduction, C6 Pyronado Pyro damage bonus, and A4 chili pickup are explicit current-action snapshots rather than inferred rotation states.",
+    "One Pyronado hit is verified with an explicit Hydro-aura Vaporize assumption, maintained equipment effects, and source-mapped C3/C5 talent levels. One Guoba flame breath is separately verified as a direct Pyro first hit, and one uninfused normal first hit is separately verified as baseline Physical damage. C1 assumes a prior Guoba hit has prepared the six-second enemy Pyro resistance reduction; Guoba's own first hit does not receive its newly applied reduction. C6 assumes the burst window is prepared for on- and off-field party recipients; Guoba uses the reviewed Q-before-E snapshot, while Pyronado and its derived no-reaction variant exclude Xiangling's own C6. A4 chili pickup is default-off and ascension-four-gated: only the known actual foreground is prepared as its recipient before stat capture, never an off-field snapshot owner or an inferred historical picker. C2's separate Implode damage is omitted by explicit user decision, without merging it into an existing action. Recurrence, duration, exact rotation timing and broader reaction sequencing are not simulated.",
   label: xianglingDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: xianglingConstellationProjection.talentLevelConstellationBonuses
 }

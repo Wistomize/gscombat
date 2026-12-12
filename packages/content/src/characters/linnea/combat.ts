@@ -1,31 +1,51 @@
-import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import {
+  declareHitCapability,
+  declareSkillCastCapability,
+  declareWeaponHitCapabilities,
+  type CombatEffectLifecycle
+} from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { linneaConstellations, linneaConstellationProjection } from "./constellations.js"
 import { linneaDefinition } from "./definition.js"
+import { linneaConstellation4DefenseSnapshotEffectIds, linneaSkillActionIds } from "./effects.js"
 
-const linneaSkillActionIds = {
-  enhancedHammer: "linnea.skill.lumi.enhanced_hammer.lunar_crystallize",
-  millionTonHammer: "linnea.skill.lumi.million_ton_hammer.lunar_crystallize"
-} as const
-
-const linneaConstellation4DefenseEffectIds = {
-  activeLinnea: "linnea.constellation.4.lunar_cage_chord.active_linnea.defense_percent",
-  linnea: "linnea.constellation.4.lunar_cage_chord.linnea.defense_percent"
-} as const
-
-const linneaConstellation4DefenseSnapshotEffectIds = Object.values(linneaConstellation4DefenseEffectIds)
+const linneaA4RecipientLifecycle: CombatEffectLifecycle = {
+  kind: "any_of",
+  alternatives: [
+    {
+      kind: "conditional",
+      preparation: "qualified",
+      retention: "while_applicable",
+      trigger: { event: "none", sourceFieldPresence: "any" },
+      applicability: { onFieldMoonsign: true, recipientFieldPresence: "on_field" },
+      explanation: "实际当前场上角色是月兆角色时，元素精通只给予该实际前台角色"
+    },
+    {
+      kind: "conditional",
+      preparation: "qualified",
+      retention: "while_applicable",
+      trigger: { event: "none", sourceFieldPresence: "any" },
+      applicability: { onFieldMoonsign: false, recipientSourceRelation: "source" },
+      explanation: "实际当前场上角色不是月兆角色时，元素精通只给予莉奈娅本人"
+    }
+  ]
+}
 
 export const linneaCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "linnea.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 5 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
     { id: "linnea.kit.weapon-healing-qualification", label: "绝境生存指南初始治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "any", sustained: false },
+    { id: "linnea.kit.continuous-healing", label: "绝境生存指南持续治疗实际当前场上角色", kind: "healing",
+      recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     { id: "linnea.kit.lunar_crystallize-damage", label: "已维护的本人月曜伤害动作", kind: "special_reaction_damage", recipient: "self", sourceFieldPresence: "any", sustained: true, specialReactions: ["lunar_crystallize"] },
     declareSkillCastCapability("linnea", 4),
     { id: "linnea.passive.reaction-conversion", label: "固有祝赐：队伍特殊反应转换", kind: "reaction_conversion", recipient: "party", sourceFieldPresence: "any", sustained: true, specialReactions: ["lunar_crystallize"] },
     ...declareWeaponHitCapabilities(linneaDefinition),
     declareHitCapability("linnea.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill"], ["geo"]),
     { ...declareHitCapability("linnea.kit.sustained_skill_hits", "可持续造成战技命中", ["skill"], ["geo"], true), skillHitOpportunities: { withinSeconds: 7, count: 2, minimumSeparationSeconds: 0.3 } },
+    ...linneaConstellationProjection.capabilities
   ],
   actions: [
     {
@@ -215,7 +235,7 @@ export const linneaCombatCoverage: CharacterCombatCoverage = {
       activation: "maximum_reachable",
       id: "linnea.passive.geo_resistance_reduction.base",
       label: "野外观察手记 · 岩元素抗性降低",
-      source: { characterId: "Linnea", kind: "character" },
+      source: { characterId: "Linnea", kind: "character", minimumSourceAscension: 1 },
       target: "enemyResistanceReduction",
       targetFilter: { elements: ["geo"] },
       value: { kind: "fixed", value: 0.15 }
@@ -225,18 +245,18 @@ export const linneaCombatCoverage: CharacterCombatCoverage = {
       condition: { kind: "moonsign_level", minimum: "ascendant_gleam" },
       id: "linnea.passive.geo_resistance_reduction.full_moonsign",
       label: "野外观察手记 · 满辉额外岩元素抗性降低",
-      source: { characterId: "Linnea", kind: "character" },
+      source: { characterId: "Linnea", kind: "character", minimumSourceAscension: 1 },
       target: "enemyResistanceReduction",
       targetFilter: { elements: ["geo"] },
       value: { kind: "fixed", value: 0.15 }
     },
     {
-      activation: "maximum_reachable",
+      activation: "automatic",
       id: "linnea.passive.defense_to_elemental_mastery",
       label: "万类博物图鉴 · 当前角色元素精通提升",
+      lifecycle: linneaA4RecipientLifecycle,
       source: { characterId: "Linnea", kind: "character", minimumSourceAscension: 4 },
       target: "elementalMastery",
-      targetFilter: { specialReactionKinds: ["lunar_bloom", "lunar_charged", "lunar_crystallize"] },
       value: {
         kind: "source_final_defense",
         multiplier: {
@@ -285,159 +305,10 @@ export const linneaCombatCoverage: CharacterCombatCoverage = {
         sourceDefenseSnapshotEffectIds: linneaConstellation4DefenseSnapshotEffectIds
       }
     },
-    {
-      activation: "maximum_reachable",
-      id: linneaConstellation4DefenseEffectIds.linnea,
-      label: "专家的直感觉 · C4 月笼谐奏后莉奈娅防御力提高25%",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 4 },
-      target: "defensePercent",
-      targetFilter: {
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["lunar_crystallize"]
-      },
-      value: { kind: "fixed", value: 0.25 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: linneaConstellation4DefenseEffectIds.activeLinnea,
-      label: "专家的直感觉 · C4 莉奈娅站场时防御力额外提高25%",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 4 },
-      target: "defensePercent",
-      targetFilter: {
-        actionIds: [linneaSkillActionIds.millionTonHammer],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["lunar_crystallize"]
-      },
-      value: { kind: "fixed", value: 0.25 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "linnea.constellation.1.chronicle.party_lunar_crystallize.flat_damage_addition",
-      label: "未完成的分类 · C1 队友月结晶消耗1层历览编录（75%莉奈娅防御力）",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 1 },
-      target: "specialReactionFlatDamageAddition",
-      targetFilter: { recipientSourceRelation: "not_source", specialReactionKinds: ["lunar_crystallize"] },
-      value: {
-        kind: "source_final_defense",
-        multiplier: { kind: "fixed", value: 0.75 },
-        sourceDefenseSnapshotEffectIds: [linneaConstellation4DefenseEffectIds.linnea]
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "linnea.constellation.1.chronicle.enhanced_hammer.flat_damage_addition",
-      label: "未完成的分类 · C1 加力重锤消耗1层历览编录（75%莉奈娅防御力）",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 1 },
-      target: "specialReactionFlatDamageAddition",
-      targetFilter: {
-        actionIds: [linneaSkillActionIds.enhancedHammer],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["lunar_crystallize"]
-      },
-      value: {
-        kind: "source_final_defense",
-        multiplier: { kind: "fixed", value: 0.75 },
-        sourceDefenseSnapshotEffectIds: [linneaConstellation4DefenseEffectIds.linnea]
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "linnea.constellation.1.chronicle.million_ton_hammer.flat_damage_addition",
-      label: "未完成的分类 · C1 百万吨重锤消耗5层历览编录（750%莉奈娅防御力）",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 1 },
-      target: "specialReactionFlatDamageAddition",
-      targetFilter: {
-        actionIds: [linneaSkillActionIds.millionTonHammer],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["lunar_crystallize"]
-      },
-      value: {
-        kind: "source_final_defense",
-        multiplier: { kind: "fixed", value: 7.5 },
-        sourceDefenseSnapshotEffectIds: linneaConstellation4DefenseSnapshotEffectIds
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "linnea.constellation.2.lunar_cage_chord.hydro_geo_crit_damage",
-      label: "喜或悲的谕告 · C2 月笼谐奏后水元素与岩元素角色暴击伤害提高40%",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 2 },
-      target: "critDamage",
-      targetFilter: { elements: ["hydro", "geo"] },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "linnea.constellation.2.million_ton_hammer.crit_damage",
-      label: "喜或悲的谕告 · C2 百万吨重锤暴击伤害额外提高150%",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 2 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: [linneaSkillActionIds.millionTonHammer],
-        elements: ["geo"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 1.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "linnea.constellation.6.chronicle.party_lunar_crystallize.extra_flat_damage_addition",
-      label: "黄金猎犬之梦 · C6 队友历览编录伤害提升至原本150%（额外37.5%莉奈娅防御力）",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionFlatDamageAddition",
-      targetFilter: { recipientSourceRelation: "not_source", specialReactionKinds: ["lunar_crystallize"] },
-      value: {
-        kind: "source_final_defense",
-        multiplier: { kind: "fixed", value: 0.375 },
-        sourceDefenseSnapshotEffectIds: [linneaConstellation4DefenseEffectIds.linnea]
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "linnea.constellation.6.chronicle.enhanced_hammer.extra_flat_damage_addition",
-      label: "黄金猎犬之梦 · C6 加力重锤历览编录额外提升（37.5%莉奈娅防御力）",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionFlatDamageAddition",
-      targetFilter: {
-        actionIds: [linneaSkillActionIds.enhancedHammer],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["lunar_crystallize"]
-      },
-      value: {
-        kind: "source_final_defense",
-        multiplier: { kind: "fixed", value: 0.375 },
-        sourceDefenseSnapshotEffectIds: [linneaConstellation4DefenseEffectIds.linnea]
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "linnea.constellation.6.chronicle.million_ton_hammer.extra_flat_damage_addition",
-      label: "黄金猎犬之梦 · C6 百万吨重锤历览编录额外提升（375%莉奈娅防御力）",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionFlatDamageAddition",
-      targetFilter: {
-        actionIds: [linneaSkillActionIds.millionTonHammer],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["lunar_crystallize"]
-      },
-      value: {
-        kind: "source_final_defense",
-        multiplier: { kind: "fixed", value: 3.75 },
-        sourceDefenseSnapshotEffectIds: linneaConstellation4DefenseSnapshotEffectIds
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      condition: { kind: "moonsign_level", minimum: "ascendant_gleam" },
-      id: "linnea.constellation.6.full_moonsign.lunar_crystallize_elevation",
-      label: "黄金猎犬之梦 · C6 满辉月结晶反应伤害擢升25%",
-      source: { characterId: "Linnea", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionElevation",
-      targetFilter: { specialReactionKinds: ["lunar_crystallize"] },
-      value: { kind: "fixed", value: 0.25 }
-    }
+    ...linneaConstellationProjection.actionEffects
   ],
   characterId: "Linnea",
+  constellations: linneaConstellations,
   metrics: [
     {
       characterId: "Linnea",
@@ -512,6 +383,7 @@ export const linneaCombatCoverage: CharacterCombatCoverage = {
       recipientRequirements: [{ kind: "recipient_in_source_area", label: "当前场上角色位于露米附近" }],
       scalingStat: "defense",
       sourceActionId: "linnea.burst.desperate_survival_guide.healing",
+      sourceHealingCapabilityId: "linnea.kit.continuous-healing",
       status: "verified",
       target: "friendly_recipient"
     },
@@ -540,8 +412,5 @@ export const linneaCombatCoverage: CharacterCombatCoverage = {
     "The selected profile keeps initial party healing and one continuous on-field healing tick, then exposes Lume's single-press Enhanced Hammer and consecutive-press Million-Ton Hammer as direct Lunar-Crystallize metrics. Both scale from final Defense through Moon's independent base coefficient, base-damage bonus, Elemental-Mastery and reaction-bonus stage, post-reaction fixed addition, CRIT, resistance, and elevation. The A4 Defense-to-Mastery allocation and capped 14% Lunar-Crystallize base-damage bonus remain automatic effects instead of standalone metrics. C1 Chronicle additions enter the post-reaction fixed-addition stage, C2 enters CRIT Damage, C4 enters final Defense, and Full-Moonsign C6 enters elevation. Ordinary damage bonus and defense multipliers do not apply; timing and rotations remain unmodeled.",
   label: linneaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: linneaConstellationProjection.talentLevelConstellationBonuses
 }

@@ -11,7 +11,7 @@ import {
   listCharacterScenarioEffectOptionsForAction,
   supportedCharacters
 } from "@gscombat/content"
-import { AnalysisInputError, describeWeaponChoices, raidenNationalBuiltinScenario } from "@gscombat/analyzer"
+import { AnalysisInputError, describeExclusiveEffectOptions, describeWeaponChoices, raidenNationalBuiltinScenario, resolveSupportFieldContext, resolveTeamState } from "@gscombat/analyzer"
 import type { GameDataRepository } from "@gscombat/game-data"
 
 function countArtifactSetPieces(build: CharacterBuild, setId: string): number {
@@ -68,7 +68,8 @@ export function resolveActionEffectOptions(input: ActionEffectOptionsRequest, ga
       throw new AnalysisInputError("invalid_field_presence", "前台角色必须是当前队伍成员")
     }
     if (!input.supportMetricId && ((action.fieldPresence === "off_field" && onFieldBuildId === primary.buildId) ||
-      (action.fieldPresence !== "off_field" && onFieldBuildId !== primary.buildId))) {
+      (action.fieldPresence !== "off_field" && action.fieldPresence !== "any" &&
+        onFieldBuildId !== primary.buildId))) {
       throw new AnalysisInputError("invalid_field_presence", "所选前台角色与当前指标的前后台要求冲突")
     }
   }
@@ -76,9 +77,22 @@ export function resolveActionEffectOptions(input: ActionEffectOptionsRequest, ga
     ...(primary ? listCharacterScenarioEffectOptionsForAction(action) : []),
     ...listActiveScenarioEffectOptionsForAction(action, character.weaponType)
   ]
-  const filteredOptions = primary
+  let filteredOptions = primary
     ? options.filter((option) => getSourceBuilds(option, primary, teammates).length > 0)
     : options
+  if (primary && gameData) {
+    const exclusiveIds = new Set(listCombatActionEffects().filter(effect =>
+      effect.exclusivity?.autoSelection === "only_eligible_variant").map(effect => effect.id))
+    const groups = describeExclusiveEffectOptions({ ...raidenNationalBuiltinScenario,
+      targetActionId: input.actionId, primary, teammates,
+      conditions: input.conditions ?? { activeEffectIds: [], enemyCount: 1 }
+    }, gameData, resolveTeamState(primary, teammates, gameData), action,
+    input.supportMetricId ? resolveSupportFieldContext(primary.buildId, input.conditions?.onFieldBuildId,
+      input.conditions?.onFieldCurrentHpFraction) : undefined)
+    const userChoiceIds = new Set(groups.filter(group => new Set(group.options.map(option => option.variant)).size > 1)
+      .flatMap(group => group.options.map(option => option.id)))
+    filteredOptions = filteredOptions.filter(option => !exclusiveIds.has(option.id) || userChoiceIds.has(option.id))
+  }
   const managedIds = new Set(listCombatActionEffects().filter((effect) => effect.source.kind === "weapon" &&
     (effect.weaponChoice || effect.weaponRecipientChoice || effect.lifecycle?.kind === "excluded")).map((effect) => effect.id))
   const weaponChoices = primary ? [primary, ...teammates].map((source) => ({

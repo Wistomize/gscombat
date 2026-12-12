@@ -10,6 +10,7 @@
     }
   },
   "scripts": {
+    "audit:constellations": "node tools/audit-constellations.mjs",
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run --maxWorkers=4 --testTimeout=45000",
     "typecheck": "tsc --noEmit"

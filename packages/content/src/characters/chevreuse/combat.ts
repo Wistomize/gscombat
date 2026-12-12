@@ -1,12 +1,14 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { chevreuseConstellationProjection, chevreuseConstellations } from "./constellations.js"
 import { chevreuseDefinition } from "./definition.js"
 
 export const chevreuseCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "chevreuse.kit.healing", label: "长按元素战技治疗当前场上角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("chevreuse", 8),
+    ...chevreuseConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(chevreuseDefinition),
     declareHitCapability("chevreuse.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["pyro"]),
   ],
@@ -112,17 +114,20 @@ export const chevreuseCombatCoverage: CharacterCombatCoverage = {
       value: { kind: "fixed", value: 0.4 }
     },
     {
-      activation: "maximum_reachable",
-      condition: {
-        allowedElements: ["pyro", "electro"],
-        kind: "team_element_subset",
-        requiredElements: ["pyro", "electro"]
-      },
+      activation: "automatic",
       id: "chevreuse.passive.vertical_force_coordination.attack_bonus",
+      lifecycle: {
+        kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "capability", sourceFieldPresence: "any", capability: {
+          kind: "reaction_trigger", provider: "party", recipient: "source", reactionFamily: "any",
+          elements: ["pyro"], counterpartElements: ["electro"]
+        } },
+        explanation: "队伍能够触发超载时默认已发射超量装药弹，加攻不要求纯火雷队。"
+      },
       label: "纵阵武力统筹 · 火雷角色攻击力提升",
       source: { characterId: "Chevreuse", kind: "character", minimumSourceAscension: 4 },
       target: "attackPercent",
-      targetFilter: { elements: ["pyro", "electro"] },
+      targetFilter: { recipientNativeElements: ["pyro", "electro"] },
       value: {
         kind: "final_hp",
         maximumValue: { kind: "fixed", value: 0.4 },
@@ -139,17 +144,10 @@ export const chevreuseCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "maximum_reachable",
-      id: "chevreuse.constellation.in_pursuit_of_ending_evil.pyro_electro_damage_bonus",
-      label: "终结罪恶的追缉 · 治疗三次后的火/雷元素伤害加成",
-      source: { characterId: "Chevreuse", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["pyro", "electro"] },
-      value: { kind: "fixed", value: 0.6 }
-    }
+    ...chevreuseConstellationProjection.actionEffects
   ],
   characterId: "Chevreuse",
+  constellations: chevreuseConstellations,
   metrics: [
     {
       characterId: "Chevreuse",
@@ -168,6 +166,8 @@ export const chevreuseCombatCoverage: CharacterCombatCoverage = {
         snapshotChecks: [{ expectedValue: 0.01, talentLevel: 1 }],
         valueMultiplier: 0.001
       },
+      minimumSourceAscension: 4,
+      sourceEffectRequirement: { effectIds: ["chevreuse.passive.vertical_force_coordination.attack_bonus"], label: "队伍可触发超载，受益角色为火或雷元素" },
       recipientRequirements: [],
       scalingStat: "hp",
       semantic: "attack_buff",
@@ -178,11 +178,8 @@ export const chevreuseCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One Ring of Bursting Grenades explosive grenade hit and one Short-Range Rapid Interdiction Fire press hit remain verified baseline C0 attack-scaling Pyro actions for lower-level calculation, but neither is a selected metric because Chevreuse's role-defining output is her support effect. The selected metric calculates Vertical Force Coordination's Attack bonus after an Overcharged Ball from the held Skill hits: Chevreuse's max HP × (passive2[0] ÷ 1,000), capped at passive2[2], or max HP × 0.00001 capped at 40%. It is available only after Ascension 4, requires a party made entirely of Pyro and Electro characters, and affects nearby Pyro or Electro party members for 30 seconds; the displayed recipient is manually selected and its element eligibility is declared here rather than inferred from a current main DPS. For a complete Pyro/Electro party, maximum-reachable evaluation resolves Vanguard's Coordinated Tactics after Overloaded as 40% Pyro/Electro Resistance reduction. At C6, three reached Skill-healing stacks resolve as 60% Pyro/Electro Damage Bonus. C3 raises Skill level and C5 raises Burst level, but neither changes these support values. The model excludes reaction timing, external effects, and other character states.",
+    "One Ring of Bursting Grenades explosive grenade hit and one Short-Range Rapid Interdiction Fire press hit remain verified attack-scaling Pyro actions for lower-level calculation, but neither is a selected metric because Chevreuse's role-defining output is her support effect. The selected metric calculates Vertical Force Coordination's Attack bonus after an Overcharged Ball from the held Skill hits: Chevreuse's final max HP × (passive2[0] ÷ 1,000), capped at passive2[2], or final max HP × 0.00001 capped at 40%. It is available only after Ascension 4, requires a reachable Overloaded reaction (other elements are allowed), and affects nearby Pyro or Electro party members for 30 seconds; the displayed recipient is manually selected and its element eligibility is declared here rather than inferred from a current main DPS. For a complete Pyro/Electro party, maximum-reachable evaluation resolves Vanguard's Coordinated Tactics after Overloaded as 40% Pyro/Electro Resistance reduction. At C6, three reached Skill-healing stacks resolve as 60% Pyro/Electro Damage Bonus. C3 raises Skill level and C5 raises Burst level, but neither changes these support values. Applicable equipment and party stat effects are resolved by the shared source-stat evaluator. Reaction timing and independently expiring stacks are not simulated; those boundaries do not exclude cumulative constellations or applicable external stat effects.",
   label: chevreuseDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: chevreuseConstellationProjection.talentLevelConstellationBonuses
 }

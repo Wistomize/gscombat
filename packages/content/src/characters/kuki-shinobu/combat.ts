@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { kukiShinobuConstellationProjection, kukiShinobuConstellations } from "./constellations.js"
 import { kukiShinobuDefinition } from "./definition.js"
 
 export const kukiShinobuCombatCoverage: CharacterCombatCoverage = {
+  constellations: kukiShinobuConstellations,
   capabilities: [
     { id: "kuki-shinobu.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "kuki-shinobu.kit.healing", label: "越祓草轮治疗当前场上角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: false },
@@ -112,20 +114,7 @@ export const kukiShinobuCombatCoverage: CharacterCombatCoverage = {
       transformativeReaction: { kind: "hyperbloom" }
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "kuki_shinobu.constellation.6.to_ward_weakness.low_hp.elemental_mastery",
-      label: "割舍软弱之心 · C6 生命值低于25%时的元素精通",
-      source: { characterId: "KukiShinobu", kind: "character", minimumSourceConstellation: 6 },
-      target: "elementalMastery",
-      targetFilter: {
-        actionIds: ["kuki_shinobu.skill.sanctifying_ring.grass_ring.single_hyperbloom"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 150 }
-    }
-  ],
+  actionEffects: kukiShinobuConstellationProjection.actionEffects,
   characterId: "KukiShinobu",
   metrics: [
     {
@@ -194,16 +183,14 @@ export const kukiShinobuCombatCoverage: CharacterCombatCoverage = {
           value: 0.15
         }
       ],
+      sourceHealingCapabilityId: "kuki-shinobu.kit.healing",
       status: "verified",
       target: "friendly_recipient"
     }
   ],
   detail:
-    "Sanctifying Ring's activation damage is verified as a baseline C0 attack-scaling Electro hit. One uninfused normal first hit is separately verified as baseline Physical damage. One Grass Ring healing tick is verified as max HP × skill[1] + skill[2], plus Heart's Repose's ascension-four 75% Elemental Mastery addend, then source and recipient healing modifiers. One standalone Hyperbloom metric is verified only when a current Grass Ring Electro hit triggers one already-existing, in-range Dendro Core; it does not create or assign ownership of the Core, infer aura, timing, tick count, or a rotation. Break Free's 15% Healing Bonus requires an explicitly supplied source HP fraction at or below 50%; C3 adds three Skill levels. C6's low-HP 150 Elemental Mastery is an explicit self-owned current-action snapshot only for the single Hyperbloom metric; it does not infer HP loss, lethal-damage prevention, trigger frequency, duration, or cooldown. Grass Ring direct damage ticks, elemental infusions, other reaction scenarios, remaining passives, constellations, and state changes remain unmodeled.",
+    "Sanctifying Ring's activation damage is verified as one attack-scaling Electro hit, and one uninfused normal first hit is separately verified as Physical damage. One Grass Ring healing tick is max HP × skill[1] + skill[2], plus Heart's Repose's ascension-four 75% Elemental Mastery addend, then source and recipient healing modifiers. One standalone Hyperbloom metric requires one already-existing, in-range Dendro Core and does not infer Core ownership, aura, timing, tick count, or a rotation. Break Free's 15% Healing Bonus requires an explicitly supplied source HP fraction at or below 50%. C3 raises Skill by three levels and C5 raises Burst by three levels. When the explicit C6 low-HP snapshot is selected, 150 Elemental Mastery applies to all Kuki Shinobu outputs, including an extra 112.5 base healing through Heart's Repose before healing modifiers; it does not infer HP loss, lethal-damage prevention, trigger frequency, duration, or cooldown. By user decision, C4's independent 9.7% max-HP Electro hit has no separate metric. Grass Ring direct damage ticks, elemental infusions, other reaction scenarios, remaining passives, state changes and rotation totals remain unmodeled.",
   label: kukiShinobuDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kukiShinobuConstellationProjection.talentLevelConstellationBonuses
 }

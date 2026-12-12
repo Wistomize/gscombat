@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { yaoyaoConstellationProjection, yaoyaoConstellations } from "./constellations.js"
 import { yaoyaoDefinition } from "./definition.js"
 
 export const yaoyaoCombatCoverage: CharacterCombatCoverage = {
+  constellations: yaoyaoConstellations,
   capabilities: [
     { id: "yaoyao.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "yaoyao.kit.healing", label: "元素战技月桂治疗当前场上角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: false },
@@ -104,38 +106,7 @@ export const yaoyaoCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "yaoyao.constellation.1.adeptus_tutelage.white_jade_radish.active_character.dendro_damage_bonus",
-      label: "妙受琼阁 · C1 当前场上角色处于白玉萝卜爆炸范围内（草元素伤害加成 15%，8秒）",
-      source: { characterId: "Yaoyao", kind: "character", minimumSourceConstellation: 1 },
-      target: "damageBonus",
-      targetFilter: { elements: ["dendro"] },
-      value: { kind: "fixed", value: 0.15 }
-    },
-    {
-      activation: "active",
-      id: "yaoyao.constellation.6.bountiful.white_jade_radish.mega_radish.additional_damage",
-      label: "慈惠仁心 · C6 本次白玉萝卜为超厉害萝卜（75%攻击力草元素爆炸伤害）",
-      source: { characterId: "Yaoyao", kind: "character", minimumSourceConstellation: 6 },
-      target: "additionalDamageEvent",
-      targetFilter: {
-        actionIds: ["yaoyao.skill.raphanus_sky_cluster.white_jade_radish.explosion"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        canCrit: true,
-        coefficient: { kind: "fixed", value: 0.75 },
-        element: yaoyaoDefinition.element,
-        expectedTriggerProbability: 1,
-        kind: "additional_damage_event",
-        reactionPolicy: "none",
-        scalingStat: "attack",
-        talentSlot: "skill"
-      }
-    }
-  ],
+  actionEffects: yaoyaoConstellationProjection.actionEffects,
   characterId: "Yaoyao",
   metrics: [
     {
@@ -173,6 +144,7 @@ export const yaoyaoCombatCoverage: CharacterCombatCoverage = {
       recipientRequirements: [{ kind: "recipient_in_source_area", label: "受治疗角色位于白玉萝卜炸裂范围内" }],
       scalingStat: "hp",
       sourceActionId: "yaoyao.skill.raphanus_sky_cluster.white_jade_radish.explosion",
+      sourceHealingCapabilityId: "yaoyao.kit.healing",
       status: "verified",
       target: "friendly_recipient"
     },
@@ -189,16 +161,14 @@ export const yaoyaoCombatCoverage: CharacterCombatCoverage = {
       ],
       scalingStat: "hp",
       sourceActionId: "yaoyao.skill.raphanus_sky_cluster.white_jade_radish.explosion",
+      sourceHealingCapabilityId: "yaoyao.kit.healing",
       status: "verified",
       target: "friendly_recipient"
     }
   ],
   detail:
-    "One first normal-attack hit, one White Jade Radish explosion, and Moonjade Descent's initial AoE are verified as baseline C0 attack-scaling hits. The selected support metric is one Raphanus Sky Cluster Yuegui Throwing Mode White Jade Radish heal, calculated as max HP × skill[1] plus skill[2], then source and recipient healing modifiers, for a selected recipient within the explosion area; C3's +3 Skill levels are included. C1 can be selected as an explicit current-action snapshot after the user confirms the on-field recipient is inside a White Jade Radish explosion: that current character gains 15% Dendro damage bonus. It does not infer the explosion, recipient position, eight-second duration, timing, or a rotation. At C6, the explicit current-throw snapshot adds the distinct 75% Attack Dendro Mega Radish damage event to a White Jade Radish explosion; it is unavailable below C6 and does not infer the prior two throws. A separate C6-only support metric calculates the same Mega Radish's active-character healing as 7.5% of Yaoyao's max HP before source and recipient healing modifiers. Yuegui's nearby-HP-at-or-below-70% branch only changes radish target selection and is not used as recipient eligibility. Starscatter's Adeptal Legacy movement throws and In Others' Shoes' separate 0.8% max-HP-per-second five-second healing remain excluded. The burst uses raw burst[3] skill damage with attack scaling, but is retained only as a bottom-layer action rather than a selected support indicator. It excludes Adeptal Legacy, Yuegui, radishes, healing, Dendro resistance, movement speed, duration, exit cleanup, passives, other constellations, reactions, external infusions, character states, and multi-target count.",
+    "One first normal-attack hit, one White Jade Radish explosion, and Moonjade Descent's initial AoE are verified as attack-scaling hits. The selected support metric is one Raphanus Sky Cluster Yuegui Throwing Mode White Jade Radish heal, calculated as max HP × skill[1] plus skill[2], then source and recipient healing modifiers, for a selected recipient within the explosion area. C1 can be selected after the user confirms the on-field recipient is inside a White Jade Radish explosion; that current character gains 15% Dendro damage bonus. C3 raises Skill by three levels. From C4, a normal prepared state after Yaoyao casts Skill or Burst grants herself min(final max HP × 0.3%, 120) Elemental Mastery for eight seconds and retains it after leaving the field. C5 raises Burst by three levels. At C6, the explicit current-throw snapshot adds the distinct 75% Attack Dendro Mega Radish damage event to a White Jade Radish explosion, and its separate healing metric calculates 7.5% of Yaoyao's max HP before healing modifiers; neither infers the prior two throws or multiplies the event by the per-Yuegui maximum of two. Yuegui's nearby-HP branch only changes target selection. Starscatter's movement throws, In Others' Shoes' separate healing, energy recovery, duration totals, reactions, external infusions, character states and multi-target count remain outside these metrics.",
   label: yaoyaoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: yaoyaoConstellationProjection.talentLevelConstellationBonuses
 }

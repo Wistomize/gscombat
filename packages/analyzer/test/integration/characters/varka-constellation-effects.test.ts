@@ -17,7 +17,10 @@ const azureAnemoActionId = "varka.skill.azure_devour.anemo_damage"
 const c2EffectId = "varka.constellation.2.journey_at_dawn.additional_anemo_strike.damage"
 const c4TriggerEffectId = "varka.constellation.4.song_of_freedom.swirl_triggered.anemo_damage_bonus"
 const c4HydroEffectId = "varka.constellation.4.song_of_freedom.hydro_swirl.anemo_and_hydro_damage_bonus"
+const c4AnemoEffectId = "varka.constellation.4.song_of_freedom.prepared.anemo_damage_bonus"
 const c6EffectId = "varka.constellation.6.mondstadt_steadfast.four_azure_fang_stacks.crit_damage"
+const a4EffectId = "varka.passive.winds_vanguard.four_stacks.damage_bonus"
+const c1ParameterId = "c1-lyrical-libation-original-damage-percent"
 const gameData = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
 
 afterAll(() => gameData.close())
@@ -107,6 +110,63 @@ function requireDamageBonus(evaluation: ReturnType<typeof evaluateScenario>, eve
 }
 
 describe("Varka special actions and cumulative constellation effects", () => {
+  it("prepares A4 and C6 together from Varka's reaction capability without equipment maximum mode", () => {
+    const bennett = createTeammate("Bennett", 0)
+    for (const [constellation, ascension, teammates, a4, c6] of [
+      [0, 6, [bennett], true, false],
+      [5, 6, [bennett], true, false],
+      [6, 3, [bennett], false, false],
+      [6, 4, [bennett], true, true],
+      [6, 6, [createTeammate("Venti", 0)], false, false]
+    ] as const) {
+      const output = evaluateScenario(createScenario(constellation, fourWindsAnemoActionId,
+        [...teammates], [], undefined, ascension, false), gameData)
+      const applied = output.appliedEffects.map(effect => effect.id)
+      expect(applied.includes(a4EffectId)).toBe(a4)
+      expect(applied.includes(c6EffectId)).toBe(c6)
+      if (a4) expect(output.appliedEffects.find(effect => effect.id === a4EffectId)?.value).toBeCloseTo(0.3)
+      if (c6) expect(output.appliedEffects.find(effect => effect.id === c6EffectId)?.value).toBeCloseTo(0.8)
+    }
+
+    for (const [actionId, hasA4] of [
+      ["varka.normal.auto.first_hit", true],
+      ["varka.skill.windbound_execution.press", false]
+    ] as const) {
+      const output = evaluateScenario(createScenario(6, actionId, [bennett], [], undefined, 6, false), gameData)
+      expect(output.appliedEffects.some(effect => effect.id === a4EffectId)).toBe(hasA4)
+      expect(output.appliedEffects.filter(effect => effect.id === c6EffectId))
+        .toEqual([expect.objectContaining({ value: 0.8 })])
+    }
+    const forced = evaluateScenario(createScenario(6, fourWindsAnemoActionId,
+      [createTeammate("Venti", 0)], [a4EffectId, c6EffectId]), gameData)
+    expect(forced.appliedEffects.some(effect => [a4EffectId, c6EffectId].includes(effect.id))).toBe(false)
+  })
+
+  it("keeps C1 on the main hit and includes C2 once only in the Anemo branch, without extra C6 operations", () => {
+    const bennett = createTeammate("Bennett", 0)
+    for (const actionId of [fourWindsAnemoActionId, azureAnemoActionId]) {
+      for (const constellation of [1, 2, 6]) {
+        const initial = evaluateScenario(createScenario(constellation, actionId, [bennett], [], undefined, 6, false), gameData)
+        const consumed = evaluateScenario(createScenario(constellation, actionId, [bennett], [],
+          { [c1ParameterId]: 100 }, 6, false), gameData)
+        expect(requireFirstScalingCoefficient(initial)).toBeCloseTo(requireFirstScalingCoefficient(consumed) * 2)
+        expect(initial.rotation.events).toHaveLength(constellation >= 2 ? 2 : 1)
+        expect(initial.rotation.events[0]?.hitCount).toBe(actionId === azureAnemoActionId ? 2 : 1)
+        if (constellation >= 2) {
+          const extra = requireAdditionalEvent(initial)
+          expect(extra.hitCount).toBe(1)
+          expect(extra.trace[0]).toMatchObject({ kind: "scaling", coefficient: 8 })
+          expect(extra.expectedDamage).toBeCloseTo(requireAdditionalEvent(consumed).expectedDamage)
+          expect(requireDamageBonus(initial, 0) - requireDamageBonus(initial, 1)).toBeCloseTo(0.3)
+        }
+        const pyro = evaluateScenario(createScenario(constellation,
+          actionId.replace(".anemo_damage", ".corresponding_pyro_damage"), [bennett], [], undefined, 6, false), gameData)
+        expect(pyro.rotation.events).toHaveLength(1)
+        expect(pyro.appliedEffects.some(effect => effect.id === c2EffectId)).toBe(false)
+      }
+    }
+  })
+
   it("evaluates its party-derived special actions and cumulative constellation effects", () => {
     {
       const venti = createTeammate("Venti", 0)
@@ -149,8 +209,16 @@ describe("Varka special actions and cumulative constellation effects", () => {
         createScenario(0, fourWindsHydroActionId, pyroPriority),
         gameData
       )
-      expect(requireFirstScalingCoefficient(pyroComponent)).toBeCloseTo(3.16368)
+      expect(requireFirstScalingCoefficient(pyroComponent)).toBeCloseTo(3.16368 * 1.4)
       expect(requireFirstScalingCoefficient(impossibleHydroComponent)).toBe(0)
+      for (const teammates of [pyroPriority, [...pyroPriority].reverse()]) {
+        expect(requireFirstScalingCoefficient(evaluateScenario(
+          createScenario(0, fourWindsAnemoActionId, teammates), gameData
+        ))).toBeCloseTo(1.70352 * 1.4)
+      }
+      expect(requireFirstScalingCoefficient(evaluateScenario(
+        createScenario(0, fourWindsPyroActionId, pyroPriority, [], undefined, 0), gameData
+      ))).toBeCloseTo(3.16368)
 
       expect(() =>
         evaluateScenario(
@@ -202,7 +270,7 @@ describe("Varka special actions and cumulative constellation effects", () => {
       expect(c2WithoutMaximumMode.appliedEffects.map((effect) => effect.id)).toEqual(
         expect.arrayContaining(["varka.passive.dawn_winds_march.anemo_damage_bonus", c2EffectId])
       )
-      expect(c2WithoutMaximumMode.appliedEffects.map((effect) => effect.id)).not.toContain(
+      expect(c2WithoutMaximumMode.appliedEffects.map((effect) => effect.id)).toContain(
         "varka.passive.winds_vanguard.four_stacks.damage_bonus"
       )
       expect(c2.appliedEffects).toEqual(
@@ -243,37 +311,58 @@ describe("Varka special actions and cumulative constellation effects", () => {
       const anemoAction = requireAction(fourWindsAnemoActionId)
       const pyroAction = requireAction(fourWindsPyroActionId)
 
-      expect(listActiveCombatActionEffectOptionsForAction(anemoAction).map((option) => option.id)).toContain(
+      expect(listActiveCombatActionEffectOptionsForAction(anemoAction).map((option) => option.id)).not.toContain(
         c4TriggerEffectId
       )
-      expect(listActiveCombatActionEffectOptionsForAction(pyroAction).map((option) => option.id)).toContain(
+      expect(listActiveCombatActionEffectOptionsForAction(pyroAction).map((option) => option.id)).not.toContain(
         c4TriggerEffectId
       )
 
-      const anemoBaseline = evaluateScenario(createScenario(4, fourWindsAnemoActionId, [bennett]), gameData)
+      const anemoBaseline = evaluateScenario(createScenario(3, fourWindsAnemoActionId, [bennett]), gameData)
       const anemoC4 = evaluateScenario(
-        createScenario(4, fourWindsAnemoActionId, [bennett], [c4TriggerEffectId]),
+        createScenario(4, fourWindsAnemoActionId, [bennett]),
         gameData
       )
-      const pyroBaseline = evaluateScenario(createScenario(4, fourWindsPyroActionId, [bennett]), gameData)
+      const pyroBaseline = evaluateScenario(createScenario(3, fourWindsPyroActionId, [bennett]), gameData)
       const pyroC4 = evaluateScenario(
-        createScenario(4, fourWindsPyroActionId, [bennett], [c4TriggerEffectId]),
+        createScenario(4, fourWindsPyroActionId, [bennett]),
         gameData
       )
 
       expect(anemoC4.stats.damageBonus - anemoBaseline.stats.damageBonus).toBeCloseTo(0.2)
       expect(pyroC4.stats.damageBonus - pyroBaseline.stats.damageBonus).toBeCloseTo(0.2)
-      expect(anemoC4.appliedEffects.map((effect) => effect.id)).toContain(c4TriggerEffectId)
+      expect(anemoC4.appliedEffects.map((effect) => effect.id)).toContain(c4AnemoEffectId)
       expect(pyroC4.appliedEffects.map((effect) => effect.id)).toContain(c4TriggerEffectId)
       expect(requireAdditionalEvent(anemoC4).expectedDamage).toBeGreaterThan(
         requireAdditionalEvent(anemoBaseline).expectedDamage
       )
-      expect(() =>
-        evaluateScenario(
-          createScenario(4, fourWindsAnemoActionId, [bennett], [c4TriggerEffectId, c4HydroEffectId]),
-          gameData
-        )
-      ).toThrow("cannot stack")
+      const multiple = evaluateScenario(createScenario(4, fourWindsAnemoActionId,
+        [bennett, createTeammate("Xingqiu", 1)], [c4TriggerEffectId, c4HydroEffectId]), gameData)
+      expect(multiple.appliedEffects.filter(effect => effect.id.startsWith("varka.constellation.4.")))
+        .toEqual([expect.objectContaining({ id: c4AnemoEffectId, value: 0.2 })])
+      const forcedHydro = evaluateScenario(createScenario(4, fourWindsHydroActionId, [bennett], [c4HydroEffectId]), gameData)
+      expect(forcedHydro.appliedEffects.some(effect => effect.id === c4HydroEffectId)).toBe(false)
     }
+  })
+
+  it("retains C4 for foreground and background teammates while qualifying each element and source rank", () => {
+    const varka = createVarkaBuild(4), bennett = createTeammate("Bennett", 0)
+    const fischl = createBuild("Fischl", "test.varka.background-fischl", "FavoniusWarbow")
+    const base = createScenario(4, fourWindsAnemoActionId, [bennett, fischl])
+    for (const [primary, targetActionId, teammates] of [
+      [bennett, "bennett.burst.initial_hit", [varka, fischl]],
+      [fischl, "fischl.skill.nightrider.oz.level_one_bolt", [varka, bennett]]
+    ] as const) {
+      const input = { ...base, primary, targetActionId, teammates: [...teammates],
+        conditions: { ...base.conditions, onFieldBuildId: bennett.buildId } }
+      const output = evaluateScenario(input, gameData)
+      expect(output.appliedEffects.filter(effect => effect.id.startsWith("varka.constellation.4.")))
+        .toEqual([expect.objectContaining({ sourceId: varka.buildId, value: 0.2 })])
+      const locked = evaluateScenario({ ...input, teammates: input.teammates.map(member =>
+        member.characterId === "Varka" ? { ...member, constellation: 3 } : member) }, gameData)
+      expect(locked.appliedEffects.some(effect => effect.id.startsWith("varka.constellation.4."))).toBe(false)
+    }
+    const noReaction = evaluateScenario(createScenario(4, fourWindsAnemoActionId, [createTeammate("Venti", 0)]), gameData)
+    expect(noReaction.appliedEffects.some(effect => effect.id.startsWith("varka.constellation.4."))).toBe(false)
   })
 })

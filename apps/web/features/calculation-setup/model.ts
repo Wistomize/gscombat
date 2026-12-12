@@ -44,18 +44,59 @@ export function getScenarioParameterRange(
   }
 }
 
-export function createSupportMetricContextDraft(): SupportMetricContextDraft {
-  return {}
+/** Constrain any explicitly field-bound recipient, including shields and stat buffs. */
+export function getSupportRecipientFieldRequirement(metric: CatalogSupportMetric) {
+  return metric.recipientRequirements?.find(
+    requirement => requirement.kind === "recipient_on_field" || requirement.kind === "recipient_off_field"
+  )?.kind
+}
+
+export function hasRecipientIdentityConstraint(metric: CatalogSupportMetric): boolean {
+  return getSupportRecipientFieldRequirement(metric) !== undefined ||
+    metric.recipientRequirements?.some(requirement => requirement.kind === "recipient_source_relation") === true
+}
+
+export function getSupportMetricRecipientCandidates(
+  metric: CatalogSupportMetric,
+  sourceBuild: CharacterBuild,
+  partyBuilds: readonly CharacterBuild[],
+  onFieldBuildId?: string
+): readonly CharacterBuild[] {
+  const field = getSupportRecipientFieldRequirement(metric)
+  if (field && !partyBuilds.some(build => build.buildId === onFieldBuildId)) return []
+  const relations = metric.recipientRequirements?.filter(
+    (requirement) => requirement.kind === "recipient_source_relation"
+  ) ?? []
+  if (!field && relations.length === 0) return partyBuilds
+  return partyBuilds.filter(candidate =>
+    (!field || (field === "recipient_on_field") === (candidate.buildId === onFieldBuildId)) &&
+    relations.every(requirement => (requirement.relation === "source") === (candidate.buildId === sourceBuild.buildId)))
+}
+
+export function createSupportMetricContextDraft(
+  metric: CatalogSupportMetric,
+  sourceBuild: CharacterBuild,
+  partyBuilds: readonly CharacterBuild[],
+  onFieldBuildId?: string
+): SupportMetricContextDraft {
+  if (!hasRecipientIdentityConstraint(metric)) return {}
+  const candidates = getSupportMetricRecipientCandidates(metric, sourceBuild, partyBuilds, onFieldBuildId)
+  return candidates.length === 1 ? { recipient: { buildId: candidates[0]!.buildId } } : {}
 }
 
 export function createSupportMetricEvaluationContext(
   draft: SupportMetricContextDraft,
   teammates: readonly CharacterBuild[],
   onFieldBuildId?: string,
-  targetFrozen = false
+  targetFrozen = false,
+  onFieldCurrentHpFraction?: number,
+  partyCurrentNightsoulPoints?: number
 ): MetricEvaluationContext {
   const context: MetricEvaluationContext = {
-    teammates: [...teammates], ...(onFieldBuildId === undefined ? {} : { onFieldBuildId })
+    teammates: [...teammates],
+    ...(partyCurrentNightsoulPoints === undefined ? {} : { partyCurrentNightsoulPoints }),
+    ...(onFieldBuildId === undefined ? {} : { onFieldBuildId }),
+    ...(onFieldCurrentHpFraction === undefined ? {} : { onFieldCurrentHpFraction })
   }
   if (draft.actionParameters && Object.keys(draft.actionParameters).length > 0) {
     context.actionParameters = { ...draft.actionParameters }
@@ -105,11 +146,20 @@ export function needsSourceHpFraction(metric: CatalogSupportMetric): boolean {
 export function validateSupportMetricContext(
   metric: CatalogSupportMetric,
   sourceBuild: CharacterBuild,
-  draft: SupportMetricContextDraft
+  draft: SupportMetricContextDraft,
+  partyBuilds: readonly CharacterBuild[],
+  onFieldBuildId?: string
 ): string | undefined {
   if (metric.target === "friendly_recipient") {
+    if (getSupportRecipientFieldRequirement(metric) && !onFieldBuildId) return "请先选择本次计算的前台角色"
+    const constrained = hasRecipientIdentityConstraint(metric)
+    const candidates = getSupportMetricRecipientCandidates(metric, sourceBuild, partyBuilds, onFieldBuildId)
+    if (constrained && candidates.length === 0) return "当前队伍没有符合该指标身份条件的受益角色"
     const recipient = draft.recipient
     if (!recipient?.buildId) return "请选择该辅助指标的受益角色"
+    if (constrained && !candidates.some((candidate) => candidate.buildId === recipient.buildId)) {
+      return "请选择符合该指标身份条件的受益角色"
+    }
     if (needsRecipientInSourceArea(metric) && typeof recipient.isWithinSourceArea !== "boolean") {
       return "请明确受益角色是否位于来源技能区域内"
     }

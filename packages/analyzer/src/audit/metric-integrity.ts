@@ -1,10 +1,12 @@
 import type {
   CharacterCombatCoverage,
   CombatActionMetadata,
+  CombatHealingSourceMultiplier,
   CombatMetricDefinition,
   CombatMetricTalentParameter
 } from "@gscombat/content"
 import type { GameDataRepository } from "@gscombat/game-data"
+import { isScalarReferencedEffectCompatible } from "../metrics/scalar-effect-references.js"
 
 import {
   expectedTalentGroups,
@@ -30,15 +32,31 @@ export function validateMetricDeclaration(
       message: `Metric ${metric.id} declares ${metric.characterId}, but its coverage entry belongs to ${coverage.characterId}`
     })
   }
-  if (metricIds.has(metric.id)) {
-    issues.push({
-      ...issueBase,
-      code: "duplicate-metric-id",
-      message: `Metric ID ${metric.id} is declared more than once in the combat registry`
-    })
+  for (const id of [metric.id, ...(metric.legacyIds ?? [])]) {
+    if (metricIds.has(id) || id.trim().length === 0) {
+      issues.push({ ...issueBase, code: "duplicate-metric-id",
+        message: `Metric ID or alias ${id} must be nonempty and unique in the combat registry` })
+    }
+    metricIds.add(id)
   }
-  metricIds.add(metric.id)
   validateMetricSourceConstellation(metric, issues)
+  if (metric.kind === "scalar" && metric.sourceShieldCapabilityId !== undefined) {
+    const capability = coverage.capabilities?.find(entry => entry.id === metric.sourceShieldCapabilityId)
+    if (metric.semantic !== "shield" || metric.target !== "friendly_recipient" || !capability || capability.kind !== "shield" ||
+      (metric.minimumSourceConstellation ?? 0) < (capability.minimumSourceConstellation ?? 0)) {
+      issues.push({ ...issueBase, code: "invalid-metric-expression",
+        message: `Shield metric ${metric.id} must reference its own shield capability with a compatible constellation gate` })
+    }
+  }
+  if ((metric.kind === "healing" || metric.kind === "scalar") && metric.sourceHealingCapabilityId !== undefined) {
+    const capability = coverage.capabilities?.find((entry) => entry.id === metric.sourceHealingCapabilityId)
+    if (!capability || capability.kind !== "healing" ||
+      (metric.kind === "scalar" && (metric.semantic !== "trigger_probability" || metric.target !== "friendly_recipient")) ||
+      (metric.minimumSourceConstellation ?? 0) < (capability.minimumSourceConstellation ?? 0)) {
+      issues.push({ ...issueBase, code: "invalid-metric-expression",
+        message: `Healing metric ${metric.id} must reference its own healing capability with a compatible constellation gate` })
+    }
+  }
 
   const sourceAction = coverage.actions.find((action) => action.id === metric.sourceActionId)
   if (!sourceAction) {
@@ -101,6 +119,38 @@ export function validateMetricDeclaration(
   }
 
   if (metric.kind === "scalar") {
+    const overrideRanks = new Set<number>()
+    for (const entry of metric.flatConstellationOverrides ?? []) {
+      if (!isValidMetricConstellation(entry.minimumSourceConstellation) || entry.minimumSourceConstellation < 1 ||
+        overrideRanks.has(entry.minimumSourceConstellation) || !Number.isFinite(entry.value) || entry.label.trim().length === 0 ||
+        (metric.semantic === "trigger_probability" && (entry.value < 0 || entry.value > 1))) {
+        issues.push({ ...issueBase, code: "invalid-metric-expression",
+          message: `Metric ${metric.id} has an invalid or duplicate constellation flat override` })
+      }
+      overrideRanks.add(entry.minimumSourceConstellation)
+    }
+    if (metric.sourceAttackSnapshot && metric.scalingStat !== "attack") {
+      issues.push({ ...issueBase, code: "invalid-metric-expression",
+        message: `Metric ${metric.id} must scale with ATK to select an ATK snapshot` })
+    }
+    const gate = metric.sourceEffectRequirement
+    if (gate) {
+      const ids = [...gate.effectIds, ...(gate.competingEffectIds ?? [])]
+      const invalid = ids.some(id => !coverage.actionEffects?.some(effect => effect.id === id &&
+        effect.source.kind === "character" && effect.source.characterId === metric.characterId))
+      if (invalid || !gate.effectIds.length || ids.length !== new Set(ids).size || !gate.label.trim()) {
+        issues.push({ ...issueBase, code: "invalid-metric-expression",
+          message: `Metric ${metric.id} requires distinct source effect references from its own character` })
+      }
+    }
+    for (const id of metric.postCapActionEffectIds ?? []) {
+      const effect = coverage.actionEffects?.find(entry => entry.id === id)
+      if (!effect || effect.target === "additionalDamageEvent" || effect.target === "matchedActionAdditiveDamageTerm" ||
+        !isScalarReferencedEffectCompatible(metric, effect)) {
+        issues.push({ ...issueBase, code: "invalid-metric-expression",
+          message: `Metric ${metric.id} references incompatible post-cap effect ${id}` })
+      }
+    }
     validateScalarMetricExpression(metric, issues)
     validateScalarMetricDamageScope(metric, issues)
     validateScalarShieldAbsorptionMultipliers(metric, issues)
@@ -210,7 +260,16 @@ function validateMetricRecipientRequirements(
 ): void {
   const issueBase = { characterId: metric.characterId, metricId: metric.id }
   for (const requirement of metric.recipientRequirements) {
-    if (requirement.kind === "recipient_in_source_area" && requirement.label.trim().length > 0) continue
+    if ((requirement.kind === "recipient_in_source_area" || requirement.kind === "recipient_on_field" ||
+      requirement.kind === "recipient_off_field") &&
+      requirement.label.trim().length > 0) continue
+    if (
+      requirement.kind === "recipient_source_relation" &&
+      requirement.label.trim().length > 0 &&
+      (requirement.relation === "source" || requirement.relation === "not_source")
+    ) {
+      continue
+    }
     if (
       requirement.kind === "recipient_hp_fraction" &&
       requirement.label.trim().length > 0 &&
@@ -285,6 +344,10 @@ function validateHealingMetricExtensions(
   const sourceHealingBonuses = metric.sourceHealingBonuses ?? []
   const conditionalScalingBonuses = metric.conditionalScalingBonuses ?? []
   const recipientIncomingHealingBonuses = metric.recipientIncomingHealingBonuses ?? []
+  const validSourceHealingMultipliers = (metric.sourceHealingMultipliers ?? []).every(isValidHealingSourceMultiplier)
+  const validExpectedHealingMultipliers = (metric.expectedHealingMultipliers ?? []).every((entry) =>
+    entry.label.trim().length > 0 && isValidMetricConstellation(entry.minimumSourceConstellation) &&
+    entry.probability === "source_final_crit_rate" && Number.isFinite(entry.extraRatio) && entry.extraRatio >= 0)
   const hasPercentageParameter = metric.percentageParameter !== undefined
   const hasFixedRatio = metric.ratio !== undefined
   const validBaseRatio =
@@ -308,10 +371,17 @@ function validateHealingMetricExtensions(
   )
   const validSourceHealingBonuses = sourceHealingBonuses.every((bonus) => {
     const requirement = bonus.sourceRequirement
+    const scaling = bonus.sourceStatScaling
+    const validValue = scaling
+      ? bonus.value === undefined && ["attack", "defense", "elementalMastery", "hp"].includes(scaling.scalingStat) &&
+        Number.isFinite(scaling.ratio) && scaling.ratio >= 0 &&
+        (scaling.maximumValue === undefined || (Number.isFinite(scaling.maximumValue) && scaling.maximumValue >= 0)) &&
+        (scaling.sourceMultiplier === undefined || (scaling.sourceMultiplier.label.trim().length > 0 &&
+          Number.isFinite(scaling.sourceMultiplier.value) && scaling.sourceMultiplier.value >= 0))
+      : Number.isFinite(bonus.value) && bonus.value! >= 0
     return (
       bonus.label.trim().length > 0 &&
-      Number.isFinite(bonus.value) &&
-      bonus.value >= 0 &&
+      validValue &&
       (bonus.minimumSourceAscension === undefined || isValidMetricAscension(bonus.minimumSourceAscension)) &&
       (requirement === undefined ||
         (requirement.kind === "source_hp_fraction" &&
@@ -347,7 +417,8 @@ function validateHealingMetricExtensions(
       bonus.value >= 0 &&
       requirement.kind === "recipient_hp_fraction" &&
       requirement.label.trim().length > 0 &&
-      (requirement.comparison === "at_most" || requirement.comparison === "above") &&
+      (requirement.comparison === "at_most" || requirement.comparison === "above" ||
+        requirement.comparison === "less_than") &&
       Number.isFinite(requirement.threshold) &&
       requirement.threshold >= 0 &&
       requirement.threshold <= 1 &&
@@ -359,6 +430,8 @@ function validateHealingMetricExtensions(
     validBaseRatio &&
     validFlat &&
     validSelfMultiplier &&
+    validSourceHealingMultipliers &&
+    validExpectedHealingMultipliers &&
     validAdditionalScalingTerms &&
     validSourceHealingBonuses &&
     validConditionalScalingBonuses &&
@@ -372,6 +445,8 @@ function validateHealingMetricExtensions(
     validBaseRatio &&
     validFlat &&
     validSelfMultiplier &&
+    validSourceHealingMultipliers &&
+    validExpectedHealingMultipliers &&
     validAdditionalScalingTerms &&
     validConditionalScalingBonuses &&
     validRecipientIncomingHealingBonuses
@@ -386,6 +461,20 @@ function validateHealingMetricExtensions(
       "additions, finite non-negative kit modifiers, and a labeled finite positive self-recipient multiplier",
     metricId: metric.id
   })
+}
+
+/** Rejects invalid ranks, tie-break sets and unlock gates before generic healing evaluation. */
+function isValidHealingSourceMultiplier(entry: CombatHealingSourceMultiplier): boolean {
+  const condition = entry.condition
+  const elements = ["pyro", "hydro", "electro", "cryo", "anemo", "geo", "dendro"]
+  return entry.label.trim().length > 0 && Number.isFinite(entry.value) && entry.value > 0 &&
+    (entry.minimumSourceAscension === undefined || isValidMetricAscension(entry.minimumSourceAscension)) &&
+    (entry.minimumSourceConstellation === undefined || isValidMetricConstellation(entry.minimumSourceConstellation)) &&
+    (entry.minimumMoonsignLevel === undefined || ["nascent_gleam", "ascendant_gleam"].includes(entry.minimumMoonsignLevel)) &&
+    condition.kind === "party_element_rank" && condition.priority.length > 0 &&
+    condition.priority.every(element => elements.includes(element)) &&
+    new Set(condition.priority).size === condition.priority.length && condition.priority.includes(condition.element) &&
+    Number.isInteger(condition.rank) && condition.rank >= 1 && condition.rank <= condition.priority.length
 }
 
 function validateScalarShieldAbsorptionMultipliers(
@@ -413,6 +502,11 @@ function validateScalarMetricDamageScope(
   issues: CombatRegistryIntegrityIssue[]
 ): void {
   const hasScope = metric.affectedElement !== undefined || metric.appliesTo !== undefined
+  const appliesTo = metric.appliesTo ?? []
+  const validAppliesTo = appliesTo.length > 0 && new Set(appliesTo).size === appliesTo.length &&
+    appliesTo.every(type => ["normal", "charged", "plunge", "skill", "burst"].includes(type))
+  if (metric.semantic === "damage_bonus" && hasScope && metric.affectedElement === undefined &&
+    metric.unit === "ratio" && validAppliesTo && metric.postCapActionEffectIds?.length) return
   const isElementalFlatDamageBonus = metric.semantic === "elemental_flat_damage_bonus"
   const isElementalNormalAttackDamageBonus = metric.semantic === "elemental_normal_attack_damage_bonus"
   const isNormalAndChargedAttackDamageBonus = metric.semantic === "normal_and_charged_attack_damage_bonus"
@@ -426,7 +520,6 @@ function validateScalarMetricDamageScope(
     })
     return
   }
-  const appliesTo = metric.appliesTo ?? []
   if (isNormalAndChargedAttackDamageBonus) {
     const isNormalAndChargedAttackOnly =
       appliesTo.length === 2 && appliesTo.includes("normal") && appliesTo.includes("charged")
@@ -462,10 +555,6 @@ function validateScalarMetricDamageScope(
     metric.affectedElement === "geo" ||
     metric.affectedElement === "hydro" ||
     metric.affectedElement === "pyro"
-  const validAppliesTo =
-    appliesTo.length > 0 &&
-    new Set(appliesTo).size === appliesTo.length &&
-    appliesTo.every((type) => ["normal", "charged", "plunge", "skill", "burst"].includes(type))
   if (validAffectedElement && validAppliesTo) return
   issues.push({
     characterId: metric.characterId,

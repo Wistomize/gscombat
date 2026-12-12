@@ -2,18 +2,14 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { columbinaDefinition } from "./definition.js"
-
-const gravityInterferenceActionIds = {
-  lunarBloom: "columbina.skill.eternal_tides.gravity_interference.lunar_bloom",
-  lunarCharged: "columbina.skill.eternal_tides.gravity_interference.lunar_charged",
-  lunarCrystallize: "columbina.skill.eternal_tides.gravity_interference.lunar_crystallize"
-} as const
+import { columbinaConstellationProjection, columbinaConstellations, columbinaShieldCapabilityId, columbinaShieldMetricId, gravityInterferenceActionIds, lunarReactionKinds } from "./constellations.js"
 
 const gravityInterferenceActions = Object.values(gravityInterferenceActionIds)
-const lunarReactionKinds = ["lunar_bloom", "lunar_charged", "lunar_crystallize"] as const
 
 export const columbinaCombatCoverage: CharacterCombatCoverage = {
+  constellations: columbinaConstellations,
   capabilities: [
+    ...columbinaConstellationProjection.capabilities,
     { id: "columbina.kit.lunar_bloom-damage", label: "已维护的本人月曜伤害动作", kind: "special_reaction_damage", recipient: "self", sourceFieldPresence: "any", sustained: true, specialReactions: ["lunar_bloom"], requiredTeamReaction: "lunar", requiredTeamSpecialReactions: ["lunar_bloom"] },
     { id: "columbina.kit.lunar_charged-damage", label: "已维护的本人月曜伤害动作", kind: "special_reaction_damage", recipient: "self", sourceFieldPresence: "any", sustained: true, specialReactions: ["lunar_charged"], requiredTeamReaction: "lunar", requiredTeamSpecialReactions: ["lunar_charged"] },
     { id: "columbina.kit.lunar_crystallize-damage", label: "已维护的本人月曜伤害动作", kind: "special_reaction_damage", recipient: "self", sourceFieldPresence: "any", sustained: true, specialReactions: ["lunar_crystallize"], requiredTeamReaction: "lunar", requiredTeamSpecialReactions: ["lunar_crystallize"] },
@@ -24,6 +20,10 @@ export const columbinaCombatCoverage: CharacterCombatCoverage = {
     { ...declareHitCapability("columbina.kit.sustained_skill_hits", "引力涟漪持续战技命中", ["skill"], ["hydro"], true), skillHitOpportunities: { withinSeconds: 7, count: 2, minimumSeparationSeconds: 0.3 } },
   ],
   actions: [
+    {
+      characterId: "Columbina", element: "hydro", id: columbinaShieldMetricId,
+      kind: "support", status: "verified", talentSlot: "skill"
+    },
     {
       characterId: "Columbina",
       damageKind: "direct",
@@ -130,6 +130,7 @@ export const columbinaCombatCoverage: CharacterCombatCoverage = {
       element: "electro",
       evaluator: "declared_direct",
       id: gravityInterferenceActionIds.lunarCharged,
+      fieldPresence: "any",
       kind: "damage",
       parameterReferences: [
         {
@@ -172,6 +173,7 @@ export const columbinaCombatCoverage: CharacterCombatCoverage = {
       element: "dendro",
       evaluator: "declared_direct",
       id: gravityInterferenceActionIds.lunarBloom,
+      fieldPresence: "any",
       kind: "damage",
       parameterReferences: [
         {
@@ -220,6 +222,7 @@ export const columbinaCombatCoverage: CharacterCombatCoverage = {
       element: "geo",
       evaluator: "declared_direct",
       id: gravityInterferenceActionIds.lunarCrystallize,
+      fieldPresence: "any",
       kind: "damage",
       parameterReferences: [
         {
@@ -312,76 +315,18 @@ export const columbinaCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "maximum_reachable",
-      id: "columbina.constellation.2.illumine_the_night.gravity_interference.radiant_moon.hp_percent",
-      label: "为夜增辉，与君遥伴 · C2 引力干涉触发后的皎辉（生命值上限提高40%，8秒）",
-      source: { characterId: "Columbina", kind: "character", minimumSourceConstellation: 2 },
-      target: "hpPercent",
-      targetFilter: {
-        actionIds: gravityInterferenceActions,
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    ...[
-      { actionId: gravityInterferenceActionIds.lunarCharged, multiplier: 0.125, reactionKind: "lunar_charged" as const },
-      { actionId: gravityInterferenceActionIds.lunarBloom, multiplier: 0.025, reactionKind: "lunar_bloom" as const },
-      { actionId: gravityInterferenceActionIds.lunarCrystallize, multiplier: 0.125, reactionKind: "lunar_crystallize" as const }
-    ].map(({ actionId, multiplier, reactionKind }) => ({
-      activation: "maximum_reachable" as const,
-      id: `columbina.constellation.4.gravity_interference.${reactionKind}.flat_damage_addition`,
-      label: `C4 引力干涉·${reactionKind === "lunar_charged" ? "月感电" : reactionKind === "lunar_bloom" ? "月绽放" : "月结晶"}固定伤害增加`,
-      source: { characterId: "Columbina", kind: "character" as const, minimumSourceConstellation: 4 },
-      target: "specialReactionFlatDamageAddition" as const,
-      targetFilter: {
-        actionIds: [actionId],
-        recipientSourceRelation: "source" as const,
-        specialReactionKinds: [reactionKind]
-      },
-      value: { kind: "final_hp" as const, multiplier: { kind: "fixed" as const, value: multiplier } }
-    })),
-    ...[
-      { constellation: 1, value: 0.015 },
-      { constellation: 2, value: 0.07 },
-      { constellation: 3, value: 0.015 },
-      { constellation: 4, value: 0.015 },
-      { constellation: 5, value: 0.015 },
-      { constellation: 6, value: 0.07 }
-    ].map(({ constellation, value }) => ({
-      activation: "maximum_reachable" as const,
-      id: `columbina.constellation.${constellation}.party_lunar_reaction_elevation`,
-      label: `哥伦比娅 C${constellation} · 全队月曜反应伤害擢升${(value * 100).toFixed(1)}%`,
-      source: { characterId: "Columbina", kind: "character" as const, minimumSourceConstellation: constellation },
-      target: "specialReactionElevation" as const,
-      targetFilter: { specialReactionKinds: lunarReactionKinds },
-      value: { kind: "fixed" as const, value }
-    })),
-    ...[
-      { actionId: gravityInterferenceActionIds.lunarCharged, element: "electro" as const, label: "雷元素" },
-      { actionId: gravityInterferenceActionIds.lunarBloom, element: "dendro" as const, label: "草元素" },
-      { actionId: gravityInterferenceActionIds.lunarCrystallize, element: "geo" as const, label: "岩元素" }
-    ].map(({ actionId, element, label }) => ({
-      activation: "maximum_reachable" as const,
-      id: `columbina.constellation.6.gravity_interference.${element}.crit_damage`,
-      label: `夜昏且暗，且随月光 · C6 引力干涉后${label}伤害暴击伤害提高80%`,
-      source: { characterId: "Columbina", kind: "character" as const, minimumSourceConstellation: 6 },
-      target: "critDamage" as const,
-      targetFilter: { actionIds: [actionId], elements: [element], recipientSourceRelation: "source" as const },
-      value: { kind: "fixed" as const, value: 0.8 }
-    })),
-    {
-      activation: "active",
-      id: "columbina.constellation.6.follow_the_moon.lunar_reaction_hydro.crit_damage",
-      label: "夜昏且暗，且随月光 · C6 月之领域内含水元素的月曜反应后（水元素伤害暴击伤害提高80%，8秒）",
-      source: { characterId: "Columbina", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { elements: ["hydro"] },
-      value: { kind: "fixed", value: 0.8 }
-    }
+    ...columbinaConstellationProjection.actionEffects
   ],
   characterId: "Columbina",
   metrics: [
+    {
+      characterId: "Columbina", id: columbinaShieldMetricId, kind: "scalar",
+      label: "遍照花海，隐入群山 / C1 雨海护盾吸收量（满辉月结晶；水元素伤害吸收量为250%）",
+      minimumSourceConstellation: 1, ratio: 0.12, scalingStat: "hp", semantic: "shield",
+      recipientRequirements: [{ kind: "recipient_on_field", label: "雨海护盾保护本次真实前台角色" }],
+      sourceActionId: columbinaShieldMetricId, sourceShieldCapabilityId: columbinaShieldCapabilityId,
+      status: "verified", target: "friendly_recipient", unit: "hp"
+    },
     {
       actionId: gravityInterferenceActionIds.lunarCharged,
       characterId: "Columbina",
@@ -414,11 +359,8 @@ export const columbinaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected metrics are Gravity Interference Lunar-Charged, the full five-hit Lunar-Bloom sequence, and Lunar-Crystallize. Each uses final HP in the independent Moon formula, including its reaction coefficient, base-damage bonus, reaction-damage bonus, post-reaction fixed addition, CRIT, resistance, and elevation; ordinary damage bonus and defense do not apply. The maximum three A1 stacks add 15% CRIT Rate. C2 adds 40% maximum HP to these self-owned Gravity Interference snapshots; C4 adds 12.5% final HP after the reaction multiplier for Lunar-Charged and Lunar-Crystallize, and 2.5% final HP to each of the five Lunar-Bloom hits. C1-C6 cumulative party elevation reaches 20% at C6, and C6 adds 80% CRIT Damage to each metric's corresponding Electro, Dendro, or Geo damage. C1's immediate extra Gravity Interference event and C2's active-character Attack, Elemental Mastery, or Defense branch are not merged into these metrics. The initial Skill hit, Gravity Ripple tick, and one normal hit remain lower-level actions; timing and rotations remain unmodeled.",
+    "The three damage metrics remain Gravity Interference Lunar-Charged, the five-hit Lunar-Bloom sequence, and Lunar-Crystallize, regardless of party composition. They use the independent Moon formula and allow either source field position while retaining one actual foreground. From C1 at Full Moonsign, one composition-qualified main Gravity reaction branch is automatic; multiple possible branches require an explicit mutually exclusive choice shared by all party damage and support evaluations. The C1 Rain Sea Shield uses that same state for both its independent metric and applicable foreground shield capabilities. The prepared C2 snapshot adds 40% own maximum HP, including teammate conversions. Only C2 and above grant the actual foreground the selected branch's HP-scaled Attack, Mastery, or Defense. C4 adds 12.5%/2.5%/12.5% final HP after mastery/reaction bonuses, with the Bloom addition applied to each of five hits. Cumulative elevation reaches 20% at C6. C6 independently prepares every party-capable Lunar reaction and grants the participating elements 80% damage CRIT DMG to foreground and background members regardless of the main branch selection; Hydro is added once. The C1 shield requires Full Moonsign and the Lunar-Crystallize branch, and protects the actual foreground with 12% final source HP before recipient Shield Strength; Hydro absorption is 250% of that result. Extra triggers, cooldowns, energy and rotations are not folded into one interference.",
   label: columbinaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: columbinaConstellationProjection.talentLevelConstellationBonuses
 }

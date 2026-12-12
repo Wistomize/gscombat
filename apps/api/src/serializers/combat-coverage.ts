@@ -2,15 +2,19 @@ import type { createCombatAuthoringAuditReport, createCombatCoverageReport } fro
 import {
   normalizeProjectedMetricLabel,
   type CombatActionMetadata,
+  type CombatActionPreparedParameter,
   type CombatDamagePart,
   type CombatElementOverrideEffect,
   type CombatMetricDefinition,
+  type CombatPreparedParameterGate,
+  type CombatTeamTalentLevelBonus,
   type MultiScalingCombatDamagePart
 } from "@gscombat/content"
 import type { CombatAuthoringAuditReport, CombatCoverageReport } from "@gscombat/contracts"
 
 type SerializedCombatAction = CombatCoverageReport["characters"][number]["actions"][number]
 type SerializedCombatTimelineEvent = NonNullable<SerializedCombatAction["timeline"]>["damageEvents"][number]
+type SerializedPreparedParameter = NonNullable<SerializedCombatAction["preparedParameters"]>[number]
 
 function hasMultipleScalingTerms(part: CombatDamagePart): part is MultiScalingCombatDamagePart {
   return part.scalingTerms !== undefined
@@ -23,13 +27,17 @@ export function serializeCombatAction(
   const {
     damageParts,
     intrinsicEffects,
+    legacyAutomaticEffectIds,
     parameterReferences,
+    preparedParameters,
     scenarioParameters,
     timeline,
     ...baseAction
   } = action
   return {
     ...baseAction,
+    ...(preparedParameters ? { preparedParameters: preparedParameters.map(serializePreparedParameter) } : {}),
+    ...(legacyAutomaticEffectIds ? { legacyAutomaticEffectIds: [...legacyAutomaticEffectIds] } : {}),
     ...(damageParts
       ? {
           damageParts: damageParts.map((part) => {
@@ -94,15 +102,86 @@ export function serializeCombatAction(
   }
 }
 
+/** Copies only the finite authored gate; no player value or execution state is exposed. */
+function serializePreparedGate(gate: CombatPreparedParameterGate) {
+  const query = gate.triggerCapability
+  return {
+    ...(gate.minimumSourceAscension === undefined ? {} : { minimumSourceAscension: gate.minimumSourceAscension }),
+    ...(gate.maximumSourceAscension === undefined ? {} : { maximumSourceAscension: gate.maximumSourceAscension }),
+    ...(gate.minimumSourceConstellation === undefined ? {} : { minimumSourceConstellation: gate.minimumSourceConstellation }),
+    ...(gate.maximumSourceConstellation === undefined ? {} : { maximumSourceConstellation: gate.maximumSourceConstellation }),
+    ...(query ? { triggerCapability: serializePreparedCapabilityRequirement(query) } : {})
+  }
+}
+
+/** Deep-copies the finite capability predicate into JSON-owned collections. */
+function serializePreparedCapabilityRequirement(query: NonNullable<CombatPreparedParameterGate["triggerCapability"]>) {
+  const { elements, counterpartElements, reactionElements, hitKinds, specialReactions,
+    distinctHitKinds, opportunityWindow, ...base } = query
+  return {
+    ...base,
+    ...(elements ? { elements: [...elements] } : {}),
+    ...(counterpartElements ? { counterpartElements: [...counterpartElements] } : {}),
+    ...(reactionElements ? { reactionElements: [...reactionElements] } : {}),
+    ...(hitKinds ? { hitKinds: [...hitKinds] } : {}),
+    ...(specialReactions ? { specialReactions: [...specialReactions] } : {}),
+    ...(distinctHitKinds ? { distinctHitKinds: { ...distinctHitKinds } } : {}),
+    ...(opportunityWindow ? { opportunityWindow: { ...opportunityWindow } } : {})
+  }
+}
+
+/** Keeps read-only preparation metadata separate from editable scenario parameters. */
+function serializePreparedParameter(parameter: CombatActionPreparedParameter): SerializedPreparedParameter {
+  const identity = { id: parameter.id, label: parameter.label }
+  if (parameter.kind === "qualified_provider_count") return {
+    ...identity,
+    ...serializePreparedGate(parameter),
+    kind: parameter.kind,
+    selector: { ...parameter.selector, nativeElements: [...parameter.selector.nativeElements] }
+  }
+  return {
+    ...identity,
+    kind: parameter.kind,
+    defaultValue: parameter.defaultValue,
+    cases: parameter.cases.map((entry) => ({ ...serializePreparedGate(entry), value: entry.value }))
+  }
+}
+
+/** Clones source-owned team levels without changing saved Build talent levels. */
+function serializeTeamTalentLevelBonus(
+  bonus: CombatTeamTalentLevelBonus
+): NonNullable<CombatCoverageReport["characters"][number]["teamTalentLevelBonuses"]>[number] {
+  const { condition, ...base } = bonus
+  return {
+    ...base,
+    source: { ...bonus.source },
+    ...(condition ? { condition: {
+      kind: condition.kind,
+      elements: [...condition.elements],
+      ...(condition.requiredElements ? { requiredElements: [...condition.requiredElements] } : {})
+    } } : {})
+  }
+}
+
 /** Copies one discriminated timeline event without leaking maintainer-only snapshot checks. */
 function serializeCombatTimelineEvent(
   event: NonNullable<CombatActionMetadata["timeline"]>["damageEvents"][number]
 ): SerializedCombatTimelineEvent {
   const baseTiming = {
     at: event.at,
+    ...(event.requiredActiveEffectIds === undefined ? {} : { requiredActiveEffectIds: [...event.requiredActiveEffectIds] }),
+    ...(event.minimumMoonsignLevel === undefined ? {} : { minimumMoonsignLevel: event.minimumMoonsignLevel }),
+    ...(event.minimumSourceAscension === undefined ? {} : { minimumSourceAscension: event.minimumSourceAscension }),
+    ...(event.maximumSourceAscension === undefined ? {} : { maximumSourceAscension: event.maximumSourceAscension }),
+    ...(event.sourceOnFieldHpRequirement === undefined ? {} : {
+      sourceOnFieldHpRequirement: { ...event.sourceOnFieldHpRequirement }
+    }),
     ...(event.hitCount === undefined
       ? {}
-      : { hitCount: typeof event.hitCount === "number" ? event.hitCount : { ...event.hitCount } }),
+      : { hitCount: typeof event.hitCount === "number" ? event.hitCount
+        : event.hitCount.kind === "scenario_parameter_lookup"
+          ? { ...event.hitCount, values: event.hitCount.values.map(entry => ({ ...entry })) }
+          : { ...event.hitCount } }),
     id: event.id,
     ...(event.maximumSourceConstellation === undefined
       ? {}
@@ -134,7 +213,11 @@ function serializeCombatTimelineEvent(
     ...(coefficientMultiplier
       ? {
           coefficientMultiplier:
-            coefficientMultiplier.kind === "scenario_parameter_lookup"
+            coefficientMultiplier.kind === "fixed"
+              ? { kind: "fixed", multiplier: coefficientMultiplier.multiplier }
+              : coefficientMultiplier.kind === "source_final_attack_bonus"
+              ? { ...coefficientMultiplier }
+              : coefficientMultiplier.kind === "scenario_parameter_lookup"
               ? {
                   ...coefficientMultiplier,
                   values: coefficientMultiplier.values.map((value) => ({ ...value }))
@@ -148,6 +231,7 @@ function serializeCombatTimelineEvent(
         }
       : {}),
     damagePartId: event.damagePartId,
+    ...(event.damageCategory === undefined ? {} : { damageCategory: event.damageCategory }),
     ...(elementalApplication
       ? {
           elementalApplication: {
@@ -220,12 +304,19 @@ function serializeCombatIntrinsicEffectScenarioMultiplier(
 }
 
 /** Copies one content-owned elemental override effect into the mutable JSON API response. */
-export function serializeCombatElementOverrideEffect(effect: CombatElementOverrideEffect) {
+export function serializeCombatElementOverrideEffect(
+  effect: CombatElementOverrideEffect
+): CombatCoverageReport["characters"][number]["effects"][number] {
+  const { requiredActiveEffectIds, ...declaration } = effect
+  const dependencies = requiredActiveEffectIds ? { requiredActiveEffectIds: [...requiredActiveEffectIds] } : {}
+  if (declaration.durationSeconds !== undefined) return { ...declaration, ...dependencies,
+    eligibleWeaponTypes: [...declaration.eligibleWeaponTypes] }
   return {
-    ...effect,
-    durationChecks: effect.durationChecks.map((check) => ({ ...check })),
-    durationParameter: { ...effect.durationParameter },
-    eligibleWeaponTypes: [...effect.eligibleWeaponTypes]
+    ...declaration,
+    ...dependencies,
+    durationChecks: declaration.durationChecks.map((check) => ({ ...check })),
+    durationParameter: { ...declaration.durationParameter },
+    eligibleWeaponTypes: [...declaration.eligibleWeaponTypes]
   }
 }
 
@@ -252,11 +343,13 @@ export function serializeCombatCoverageReport(
 ): CombatCoverageReport {
   return {
     characterStatusCounts: { ...report.characterStatusCounts },
-    characters: report.characters.map((character) => ({
+    characters: report.characters.map(({ teamTalentLevelBonuses, ...character }) => ({
       ...character,
       actions: character.actions.map(serializeCombatAction),
       effects: character.effects.map(serializeCombatElementOverrideEffect),
       metrics: character.metrics.map(serializeCombatMetric),
+      ...(teamTalentLevelBonuses
+        ? { teamTalentLevelBonuses: teamTalentLevelBonuses.map(serializeTeamTalentLevelBonus) } : {}),
       parameterGroups: [...character.parameterGroups]
     })),
     totalCharacters: report.totalCharacters,

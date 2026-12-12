@@ -175,7 +175,7 @@ describe("support effect pipeline API integration", () => {
     expect(stats.statContributions).toEqual(expect.arrayContaining([
       expect.objectContaining({ label: "生之花副词条 · 生命值%", stage: "hpPercent", value: 0.1 }),
       expect.objectContaining({ label: "测试固定生命值", stage: "flatHp", value: 500 }),
-      expect.objectContaining({ label: "诓惑者，接树移花 · C4 满4次络命丝标记爆发后（全队生命上限提高40%，25秒）", stage: "hpPercent", value: 0.4 }),
+      expect.objectContaining({ label: "诓惑者，接树移花 · C4 满4层已准备，全队生命上限提高40%", stage: "hpPercent", value: 0.4 }),
       expect.objectContaining({ label: "死之羽副词条 · 防御力%", stage: "defensePercent", value: 0.1 }),
       expect.objectContaining({ label: "测试固定防御力", stage: "flatDefense", value: 120 }),
       expect.objectContaining({ label: "华馆梦醒形骸记 · 二件套", stage: "defensePercent", value: 0.3 }),
@@ -285,21 +285,36 @@ describe("support effect pipeline API integration", () => {
     const yunJinEffect = yunJinEvaluation.appliedEffects.find(
       (effect) => effect.id === "yun_jin.burst.flying_cloud_flag_formation.base_damage_increase"
     )
-    const illugaEffect = illugaEvaluation.appliedEffects.find(
+    const yunJinPassiveEffect = yunJinEvaluation.appliedEffects.find(
+      (effect) => effect.id === "yun_jin.passive.breaking_conventions.unique_element_1.base_damage_increase"
+    )
+    const illugaBurstEffect = illugaEvaluation.appliedEffects.find(
       (effect) => effect.id === "illuga.burst.song_of_the_nightbird.single_geo_damage_bonus"
     )
+    const illugaPassiveEffect = illugaEvaluation.appliedEffects.find(
+      (effect) => effect.id === "illuga.passive.hunters_dusk.geo.one_character"
+    )
+    const illugaBurstRatio = gameData.getCharacterSkillParameter("Illuga", "burst", 2, illuga.talents.burst)
 
-    if (!yunJinEffect || !illugaEffect) throw new Error("Expected Yun Jin and Illuga base-damage effects")
+    if (!yunJinEffect || !yunJinPassiveEffect || !illugaBurstEffect || !illugaPassiveEffect || illugaBurstRatio === undefined) {
+      throw new Error("Expected Yun Jin and Illuga's separate Q and A4 contributions")
+    }
     expect(yunJinEffect).toMatchObject({ sourceId: yunJin.buildId, target: "baseDamageFlat" })
-    expect(illugaEffect).toMatchObject({ sourceId: illuga.buildId, target: "baseDamageFlat" })
+    expect(illugaBurstEffect).toMatchObject({ sourceId: illuga.buildId, target: "baseDamageFlat" })
+    expect(illugaPassiveEffect).toMatchObject({ sourceId: illuga.buildId, target: "baseDamageFlat" })
     expect(yunJinEffect.value).toBeGreaterThan(0)
-    expect(illugaEffect.value).toBeGreaterThan(0)
+    // This solo Geo party still qualifies for A4's one-element 2.5% DEF contribution.
+    expect(yunJinPassiveEffect).toMatchObject({ sourceId: yunJin.buildId, target: "baseDamageFlat" })
+    expect(yunJinPassiveEffect.value).toBeCloseTo(yunJinEvaluation.stats.effectiveDefense * 0.025)
+    expect(illugaBurstEffect.value).toBeCloseTo(illugaEvaluation.stats.elementalMastery * illugaBurstRatio)
+    // Illuga himself is the party's one Geo/Hydro character, so A4 adds 7% of the same final source EM.
+    expect(illugaPassiveEffect.value).toBeCloseTo(illugaEvaluation.stats.elementalMastery * 0.07)
     expect(yunJinEvaluation.rotation.events[0]?.trace).toContainEqual(expect.objectContaining({
-      flatDamage: yunJinEffect.value,
+      flatDamage: expect.closeTo(yunJinEffect.value + yunJinPassiveEffect.value, 8),
       kind: "scaling"
     }))
     expect(illugaEvaluation.rotation.events[0]?.trace).toContainEqual(expect.objectContaining({
-      flatDamage: illugaEffect.value,
+      flatDamage: expect.closeTo(illugaBurstEffect.value + illugaPassiveEffect.value, 8),
       kind: "scaling_terms"
     }))
   })

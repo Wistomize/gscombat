@@ -201,9 +201,14 @@ export function OrderedDamageReport({
         <div className="traceSteps">
           {usesRotationTrace
             ? displayedRotationTraceEvents.map((event, eventIndex) => {
-                const eventAnalysis = event.statContributions ? { ...analysis, evaluation: {
-                  ...analysis.evaluation, stats: { ...analysis.evaluation.stats, statContributions: event.statContributions }
-                } } : analysis
+                const eventAnalysis = { ...analysis, evaluation: {
+                  ...analysis.evaluation,
+                  appliedEffects: analysis.evaluation.appliedEffects.filter(effect =>
+                    effect.target !== "baseDamageFlat" || event.appliedEffectIds.includes(effect.id)),
+                  ...(event.statContributions ? {
+                    stats: { ...analysis.evaluation.stats, statContributions: event.statContributions }
+                  } : {})
+                } }
                 const entries = event.trace.map((entry, entryIndex) => ({ entry, entryIndex }))
                 const displayedEntries = !hasMasteryTrace && eventIndex === 0
                   ? insertNeutralReactionStep(entries, ({ entry }) => getRotationTraceStage(entry))

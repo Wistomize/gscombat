@@ -39,10 +39,10 @@ it("excludes Gorou's field DEF from Linnea's background hit, retaining the party
   expect(foreground.stats.effectiveDefense - background.stats.effectiveDefense).toBeCloseTo(flatDefense)
   expect(background.stats.statContributions.some((entry) => entry.label === "大将旗指物 · 防御力提升")).toBe(false)
   const masteryRatio = db.getCharacterSkillParameter("Linnea", "passive2", 0, 1)!
-  for (const result of [background, foreground]) {
-    expect(result.appliedEffects.find((effect) => effect.id === "linnea.passive.defense_to_elemental_mastery")?.value)
-      .toBeCloseTo(result.stats.effectiveDefense * masteryRatio)
-  }
+  // An unknown foreground cannot select either branch of A4's unique-recipient routing.
+  expect(background.appliedEffects.map(effect => effect.id)).not.toContain("linnea.passive.defense_to_elemental_mastery")
+  expect(foreground.appliedEffects.find(effect => effect.id === "linnea.passive.defense_to_elemental_mastery")?.value)
+    .toBeCloseTo(foreground.stats.effectiveDefense * masteryRatio)
 })
 
 it("retains the real action owner when resolving another build's defense", () => {

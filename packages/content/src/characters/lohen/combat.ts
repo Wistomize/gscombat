@@ -1,86 +1,34 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
-import type { CharacterCombatCoverage } from "../../combat/types.js"
+import type { CharacterCombatCoverage, CombatActionEffect } from "../../combat/types.js"
 
 import { lohenDefinition } from "./definition.js"
+import { lohenConstellations, lohenConstellationProjection } from "./constellations.js"
+import { lohenActions, lohenBladeActionId, lohenBurstActionId, lohenSkillActionId } from "./actions.js"
+import { lohenCryoTeammatePreparation } from "./preparation.js"
 
 export const lohenCombatCoverage: CharacterCombatCoverage = {
+  constellations: lohenConstellations,
   capabilities: [
     declareSkillCastCapability("lohen", 18),
     ...declareWeaponHitCapabilities(lohenDefinition),
-    declareHitCapability("lohen.kit.skill_burst_hits", "已维护战技/爆发命中机制", ["skill"], ["cryo"]),
+    declareHitCapability("lohen.kit.skill_burst_hits", "已维护战技/爆发命中机制", ["skill", "burst"], ["cryo"], false, "on_field"),
+    declareHitCapability("lohen.kit.masterful_attacks", "奇谋中的冰元素普/重/下落命中", ["normal", "charged", "plunge"],
+      ["cryo"], true, "on_field"),
   ],
-  actions: [
-    {
-      characterId: "Lohen",
-      damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "bone-chilling-heart-damage",
-          id: "bone-chilling-heart",
-          snapshotChecks: [
-            { expectedCoefficient: 0.6, talentLevel: 1 },
-            { expectedCoefficient: 1.08, talentLevel: 10 }
-          ]
-        }
-      ],
-      element: lohenDefinition.element,
-      evaluator: "declared_direct",
-      id: "lohen.skill.bone_chilling_heart.single_hit",
-      kind: "damage",
-      parameterReferences: [
-        {
-          groupId: "skill",
-          id: "bone-chilling-heart-damage",
-          parameterIndex: 16,
-          source: "talent",
-          talentSlot: "skill"
-        },
-        {
-          groupId: "skill",
-          id: "bone-chilling-heart-damage-increase-per-will-to-win",
-          parameterIndex: 17,
-          source: "talent",
-          talentSlot: "skill"
-        }
-      ],
-      scalingStat: "attack",
-      scenarioParameters: [
-        {
-          allowedValues: [0, 20, 40, 60, 80, 100],
-          defaultValue: 100,
-          id: "will-to-win-consumed",
-          label: "本次消耗的争胜",
-          maximumValue: 100,
-          minimumValue: 0
-        }
-      ],
-      status: "verified",
-      talentSlot: "skill",
-      timeline: {
-        damageEvents: [
-          {
-            at: 0,
-            coefficientMultiplier: {
-              base: 1,
-              kind: "scenario_parameter_talent_linear",
-              parameterId: "will-to-win-consumed",
-              perParameterTalentCoefficientId: "bone-chilling-heart-damage-increase-per-will-to-win",
-              perParameterTalentCoefficientSnapshotChecks: [
-                { expectedCoefficient: 0.004, talentLevel: 1 },
-                { expectedCoefficient: 0.004, talentLevel: 10 }
-              ]
-            },
-            damagePartId: "bone-chilling-heart",
-            id: "bone-chilling-heart",
-            snapshot: "cast"
-          }
-        ],
-        duration: 1
-      }
-    }
-  ],
+  actions: lohenActions,
   characterId: "Lohen",
+  teamTalentLevelBonuses: [{ id: "lohen.passive.high_spirits.skill_level", label: "兴尽且去来 · 乘兴期间本人战技等级＋1",
+    source: { characterId: "Lohen" }, talentSlot: "skill", value: 1, recipientSourceRelation: "source" }],
   actionEffects: [
+    ...([false, true] as const).map((other): CombatActionEffect => ({
+      id: `lohen.passive.a_masterly_jest.${other ? "reacting_teammate" : "self"}.attack`,
+      label: `戏言的杰作 · 合格队友冰反应后${other ? "该队友" : "洛恩"}攻击力提高15%`,
+      activation: "automatic" as const, source: { kind: "character" as const, characterId: "Lohen", minimumSourceAscension: 4 },
+      lifecycle: lohenCryoTeammatePreparation(other ? "recipient" : "party"),
+      target: "attackPercent" as const, targetFilter: { recipientSourceRelation: other ? "not_source" as const : "source" as const },
+      value: { kind: "talent_parameter" as const, parameter: { id: other ? "reacting-teammate-attack" : "self-attack",
+        groupId: "passive2", parameterIndex: other ? 0 : 1, source: "talent" as const, talentSlot: "passive" as const } }
+    })),
     {
       activation: "maximum_reachable",
       condition: { kind: "hexerei_secret_rite" },
@@ -91,37 +39,31 @@ export const lohenCombatCoverage: CharacterCombatCoverage = {
       targetFilter: { attackKinds: ["normal", "charged"], recipientSourceRelation: "source" },
       value: { kind: "fixed", value: 0.4 }
     },
-    {
-      activation: "automatic",
-      id: "lohen.constellation.6.soul_and_body_sunk_only_joy_remains.bone_chilling_heart.crit_damage",
-      label: "身沦魂销，唯余欢悦 · C6 特殊元素战技「镂骨彻心」暴击伤害提升175%",
-      source: { characterId: "Lohen", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["lohen.skill.bone_chilling_heart.single_hit"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 1.75 }
-    }
+    ...lohenConstellationProjection.actionEffects
   ],
   metrics: [
     {
-      actionId: "lohen.skill.bone_chilling_heart.single_hit",
+      actionId: lohenSkillActionId,
       characterId: "Lohen",
-      id: "lohen.skill.bone_chilling_heart.single_hit",
+      id: lohenSkillActionId,
       kind: "damage",
-      label: "镂骨彻心 / 单次命中（争胜100、无反应）",
-      sourceActionId: "lohen.skill.bone_chilling_heart.single_hit",
+      label: "镂骨彻心 / 四段合计（无反应）",
+      sourceActionId: lohenSkillActionId,
       status: "verified",
       target: "enemy"
+    },
+    {
+      actionId: lohenBurstActionId, sourceActionId: lohenBurstActionId, id: lohenBurstActionId, characterId: "Lohen",
+      kind: "damage", label: "裁罚遂成 / 奇谋状态下六段合计（无反应）", status: "verified", target: "enemy"
+    },
+    {
+      actionId: lohenBladeActionId, sourceActionId: lohenBladeActionId, id: lohenBladeActionId, characterId: "Lohen",
+      kind: "damage", label: "破邪之刃 / 独立冰伤单次命中", status: "verified", target: "enemy", minimumSourceConstellation: 2
     }
   ],
   detail:
-    "One Cryo Bone-Chilling Heart hit is the selected no-reaction metric and defaults to 100 Will to Win consumed. Unhealing Thorn contributes its 40% Normal and Charged Attack damage snapshot under Hexerei: Secret Rite. At C6, this special Skill hit automatically gains 175% Crit DMG; the no-consumption clause, stance extension, and two additional uses change sequence availability rather than one-hit damage. Will generation, stance timing, burst, reactions, and rotation behavior remain unmodeled.",
+    "默认本人前台、奇谋已准备。镂骨彻心四段与裁罚遂成六段分别合计；争胜C0默认100、C1起300，可手动降低，C4的Q自动满300。C6免消耗不取消倍率，175%暴伤只用于两项本体、不用于独立C2。兴尽且去来默认已准备，本人E＋1与C3累计、不改保存等级。C2独立500%攻击冰伤不属于E/Q，其他队友200精通默认先前触发且8秒窗口仍在。A4只给实际能触发冰相关反应的其他队友本人及洛恩15%攻击，增益退场保留。资源积攒、回能、持续时间及循环不折算伤害；C6欢悦与额外施放机会对装备叠层的影响尚未计入。历史单段ID兼容为新的四段指标。",
   label: lohenDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: lohenConstellationProjection.talentLevelConstellationBonuses
 }

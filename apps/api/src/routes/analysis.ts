@@ -2,6 +2,7 @@ import {
   AnalysisInputError,
   evaluateCombatMetric,
   evaluateScenarioAnalysis,
+  getCurrentCharacterConstellationWarnings,
   explainArtifactPreparations
 } from "@gscombat/analyzer"
 import { getCombatMetricDefinition } from "@gscombat/content"
@@ -51,6 +52,7 @@ export function registerAnalysisRoutes(app: FastifyInstance, gameData: GameDataR
       })
       return {
         ...serializeAnalysisResponse(evaluation, analysis),
+        constellationWarnings: getCurrentCharacterConstellationWarnings(gameData, request.body.primary),
         artifactPreparations: explainArtifactPreparations(request.body, gameData, evaluation.appliedEffects)
       }
     }
@@ -81,6 +83,7 @@ export function registerAnalysisRoutes(app: FastifyInstance, gameData: GameDataR
       }
       const evaluated = evaluateCombatMetric({
         build: request.body.build,
+        collectConstellationExplanation: true,
         ...(request.body.context ? { context: request.body.context } : {}),
         gameData,
         metricId: request.body.metricId
@@ -88,7 +91,9 @@ export function registerAnalysisRoutes(app: FastifyInstance, gameData: GameDataR
       if (evaluated.kind === "damage") {
         throw new Error(`Support metric endpoint received damage metric ${request.body.metricId}`)
       }
-      return { engineVersion: "support-metric-3-weapon-rules", metric: serializeSupportMetricResult(evaluated) }
+      return { engineVersion: "support-metric-3-weapon-rules", metric: serializeSupportMetricResult(evaluated),
+        constellationWarnings: getCurrentCharacterConstellationWarnings(gameData, request.body.build),
+        ...(evaluated.constellationExplanation ? { constellationExplanation: evaluated.constellationExplanation } : {}) }
     }
   )
 }

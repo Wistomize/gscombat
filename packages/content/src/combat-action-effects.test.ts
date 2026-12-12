@@ -97,8 +97,25 @@ describe("combat action effects", () => {
     const effects = listCombatActionEffects()
     const hexereiRecipientEffects = effects.filter((effect) => effect.targetFilter?.recipientHexereiRequired)
 
-    expect(hexereiRecipientEffects.length).toBeGreaterThan(0)
-    expect(hexereiRecipientEffects.every((effect) => effect.condition?.kind === "hexerei_secret_rite")).toBe(true)
+    const recipientOnlyConstellationIds = [
+      "mona.constellation.4.prophecy_of_oblivion.omen_target.hexerei_crit_damage",
+      ...["pyro", "hydro", "electro", "cryo"].map(
+        (element) => `sucrose.constellation.6.chaotic_entropy.hexerei_${element}_damage_bonus`
+      )
+    ]
+    // These upgraded constellations require a Hexerei recipient, not the two-Hexerei party mechanism.
+    const recipientOnlyConstellationEffects = hexereiRecipientEffects.filter(
+      (effect) => recipientOnlyConstellationIds.includes(effect.id)
+    )
+    expect(recipientOnlyConstellationEffects.map((effect) => effect.id).sort()).toEqual(
+      [...recipientOnlyConstellationIds].sort()
+    )
+    expect(recipientOnlyConstellationEffects.every((effect) => effect.condition === undefined)).toBe(true)
+    const secretRiteRecipientEffects = hexereiRecipientEffects.filter(
+      (effect) => !recipientOnlyConstellationIds.includes(effect.id)
+    )
+    expect(secretRiteRecipientEffects.length).toBeGreaterThan(0)
+    expect(secretRiteRecipientEffects.every((effect) => effect.condition?.kind === "hexerei_secret_rite")).toBe(true)
     expect(
       effects
         .filter((effect) => effect.id.includes(".magic-secret."))
@@ -118,7 +135,7 @@ describe("combat action effects", () => {
     ])
   })
 
-  it("declares The Catch, Emblem, and Xiangling's explicit current-action snapshots by source", () => {
+  it("declares equipment and separates Xiangling's automatic constellation preparations from optional chili", () => {
     const pyronado = requireAction("xiangling.burst.pyronado.reverse_vaporize")
     const effects = listCombatActionEffects()
 
@@ -132,13 +149,13 @@ describe("combat action effects", () => {
     )
     expect(listActiveCombatActionEffectsForAction(pyronado)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: "xiangling.guoba.chili.attack" }),
-        expect.objectContaining({ id: "xiangling.guoba.c1.pyro_resistance_shred" })
+        expect.objectContaining({ id: "xiangling.guoba.chili.attack" })
       ])
     )
-    expect(listActiveCombatActionEffectsForAction(pyronado)).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: "xiangling.pyronado.c6.pyro_damage_bonus" })])
-    )
+    for (const id of ["xiangling.guoba.c1.pyro_resistance_shred", "xiangling.pyronado.c6.pyro_damage_bonus"]) {
+      expect(effects).toContainEqual(expect.objectContaining({ id, activation: "automatic" }))
+      expect(listActiveCombatActionEffectsForAction(pyronado).some(effect => effect.id === id)).toBe(false)
+    }
     expect(
       isCombatActionEffectApplicable(
         effects.find((effect) => effect.id === "weapon.the-catch.burst-crit-rate")!,
@@ -965,7 +982,8 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
       },
       {
         id: "raiden.constellation.4.pledge_of_propriety.attack_percent",
-        label: "梦想一心结束后 · C4 其他队友攻击力提升",
+        activation: "automatic",
+        label: "誓奉常道 · C4 梦想一心结束后其他队友攻击力提升（30%，10秒）",
         source: { characterId: "RaidenShogun", kind: "character", minimumSourceConstellation: 4 },
         target: "attackPercent",
         targetFilter: { recipientSourceRelation: "not_source" },
@@ -973,10 +991,10 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
       },
       {
         id: "beidou.stormbreaker.c6.electro_resistance_shred",
-        label: "斫雷持续期间 · C6 雷元素抗性降低",
+        label: "北斗祓幽孽 · C6 斫雷持续，敌人雷元素抗性降低15%",
         source: { characterId: "Beidou", kind: "character", minimumSourceConstellation: 6 },
         target: "enemyResistanceReduction",
-        targetFilter: { elements: ["electro"] },
+        targetFilter: { elements: ["electro"], excludedActionIds: ["beidou.burst.stormbreaker.initial_aoe"] },
         value: { kind: "fixed", value: 0.15 }
       },
       {
@@ -989,7 +1007,7 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
       },
       {
         id: "xingqiu.raincutter.c2.hydro_resistance_shred",
-        label: "古华剑·裁雨留虹的剑雨命中后 · C2 水元素抗性降低",
+        label: "天青现虹 · C2 剑雨命中已准备，敌人水元素抗性降低15%",
         source: { characterId: "Xingqiu", kind: "character", minimumSourceConstellation: 2 },
         target: "enemyResistanceReduction",
         targetFilter: { elements: ["hydro"] },
@@ -1005,19 +1023,19 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
       },
       {
         id: "venti.skyward_sonnet.c2.anemo_resistance_shred",
-        label: "高天之歌命中后 · C2 风元素抗性降低（10秒，基础效果）",
+        label: "高天之歌命中后 · C2 风元素抗性降低24%（10秒，升级效果）",
         source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 2 },
         target: "enemyResistanceReduction",
         targetFilter: { elements: ["anemo"] },
-        value: { kind: "fixed", value: 0.12 }
+        value: { kind: "fixed", value: 0.24 }
       },
       {
         id: "venti.skyward_sonnet.c2.physical_resistance_shred",
-        label: "高天之歌命中后 · C2 物理抗性降低（10秒，基础效果）",
+        label: "高天之歌命中后 · C2 物理抗性降低24%（10秒，升级效果）",
         source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 2 },
         target: "enemyResistanceReduction",
         targetFilter: { elements: ["physical"] },
-        value: { kind: "fixed", value: 0.12 }
+        value: { kind: "fixed", value: 0.24 }
       },
       {
         id: "venti.windriders.c6.anemo_resistance_shred",
@@ -1040,7 +1058,7 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
       })),
       {
         id: "emilie.fragrance.c2.dendro_resistance_shred",
-        label: "香韵命中后 · C2 草元素抗性降低（10秒）",
+        label: "湖光顶调 · C2 E/Q/清露香氛此前命中后草抗降低30%（10秒）",
         source: { characterId: "Emilie", kind: "character", minimumSourceConstellation: 2 },
         target: "enemyResistanceReduction",
         targetFilter: { elements: ["dendro"] },
@@ -1048,7 +1066,7 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
       },
       {
         id: "kinich.scalespiker_cannon.c2.dendro_resistance_shred",
-        label: "迴猎贯鳞炮命中后 · C2 草元素抗性降低（6秒）",
+        label: "星虎之掌 · C2 此前战技已命中（草元素抗性降低30%）",
         source: { characterId: "Kinich", kind: "character", minimumSourceConstellation: 2 },
         target: "enemyResistanceReduction",
         targetFilter: { elements: ["dendro"] },
@@ -1056,25 +1074,25 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
       },
       {
         id: "navia.burst.c4.geo_resistance_shred",
-        label: "如同晴天般的霰落命中后 · C4 岩元素抗性降低（8秒）",
+        activation: "automatic",
+        label: "铭誓者的绝不姑息 · C4 此前如霰澄天的鸣礼命中，岩抗降低20%（8秒）",
         source: { characterId: "Navia", kind: "character", minimumSourceConstellation: 4 },
         target: "enemyResistanceReduction",
-        targetFilter: {
-          elements: ["geo"],
-          excludedActionIds: ["navia.burst.as_the_sunlit_skys_singing_salute.initial_aoe"]
-        },
+        targetFilter: { elements: ["geo"] },
         value: { kind: "fixed", value: 0.2 }
       },
       {
         id: "kamisato_ayaka.constellation.4.soumetsu.enemy_defense_reduction",
-        label: "目标减防已生效：神里流·霜灭命中后 · C4 防御力降低（30%，6秒；不作用于触发命中）",
+        activation: "automatic",
+        label: "盈缺流返 · C4 此前霜灭已命中，目标防御力降低30%",
         source: { characterId: "KamisatoAyaka", kind: "character", minimumSourceConstellation: 4 },
         target: "enemyDefenseReduction",
         value: { kind: "fixed", value: 0.3 }
       },
       {
         id: "klee.constellation.2.sparkling_burst.enemy_defense_reduction",
-        label: "目标减防已生效：蹦蹦炸弹诡雷爆炸命中后 · C2 防御力降低（23%，10秒；不作用于触发命中）",
+        activation: "automatic",
+        label: "破破弹片 · C2 默认此前战技已命中，目标防御降低23%（10秒）",
         source: { characterId: "Klee", kind: "character", minimumSourceConstellation: 2 },
         target: "enemyDefenseReduction",
         value: { kind: "fixed", value: 0.23 }
@@ -1092,9 +1110,13 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
     for (const expectedEffect of expectedEffects) {
       expect(effectsById.get(expectedEffect.id)).toEqual(expect.objectContaining(expectedEffect))
     }
+    expect([...effectsById.values()].filter((effect) =>
+      effect.source.kind === "character" && effect.source.characterId === "Venti" &&
+      effect.source.minimumSourceConstellation === 2 && effect.target === "enemyResistanceReduction"
+    )).toHaveLength(2)
   })
 
-  it("declares Kuki Shinobu C6's low-HP mastery as a self-owned single-Hyperbloom snapshot", () => {
+  it("declares Kuki Shinobu C6's low-HP mastery as a self-owned all-output snapshot", () => {
     const hyperbloom = requireAction("kuki_shinobu.skill.sanctifying_ring.grass_ring.single_hyperbloom")
     const skillDamage = requireAction("kuki_shinobu.skill.sanctifying_ring.skill_damage")
     const effectId = "kuki_shinobu.constellation.6.to_ward_weakness.low_hp.elemental_mastery"
@@ -1106,21 +1128,23 @@ it("declares Staff of Homa's final-HP attack bonuses as primary-only current-act
       label: "割舍软弱之心 · C6 生命值低于25%时的元素精通",
       source: { characterId: "KukiShinobu", kind: "character", minimumSourceConstellation: 6 },
       target: "elementalMastery",
-      targetFilter: { actionIds: [hyperbloom.id], recipientSourceRelation: "source" },
+      targetFilter: { recipientSourceRelation: "source" },
       value: { kind: "fixed", value: 150 }
     })
     expect(effect).toBeDefined()
     expect(isCombatActionEffectApplicable(effect!, hyperbloom)).toBe(true)
-    expect(isCombatActionEffectApplicable(effect!, skillDamage)).toBe(false)
-    expect(listActiveCombatActionEffectOptionsForAction(hyperbloom)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: effectId,
-          recipientSourceRelation: "source",
-          source: { characterId: "KukiShinobu", kind: "character", minimumSourceConstellation: 6 }
-        })
-      ])
-    )
+    expect(isCombatActionEffectApplicable(effect!, skillDamage)).toBe(true)
+    for (const action of [hyperbloom, skillDamage]) {
+      expect(listActiveCombatActionEffectOptionsForAction(action)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: effectId,
+            recipientSourceRelation: "source",
+            source: { characterId: "KukiShinobu", kind: "character", minimumSourceConstellation: 6 }
+          })
+        ])
+      )
+    }
   })
 
 it("gives every selectable weapon and artifact set an explicit coverage status", () => {
@@ -1174,7 +1198,7 @@ it("gives every selectable weapon and artifact set an explicit coverage status",
     }
   })
 
-  it("limits Yae Miko's C6 defense ignore to the declared level-three Sesshou Sakura metrics", () => {
+  it("applies Yae Miko's C6 defense ignore to all declared Sesshou Sakura ranks, not normal attacks", () => {
     const levelOneBolt = requireAction("yae_miko.skill.yakan_evocation.sesshou_sakura.level_one_bolt")
     const levelThreeBolt = requireAction("yae_miko.skill.yakan_evocation.sesshou_sakura.level_three_bolt")
     const levelThreeAggravate = requireAction(
@@ -1190,14 +1214,17 @@ it("gives every selectable weapon and artifact set an explicit coverage status",
         activation: "automatic",
         source: { characterId: "YaeMiko", kind: "character", minimumSourceConstellation: 6 },
         target: "enemyDefenseIgnore",
-        targetFilter: { actionIds: [levelThreeBolt.id, levelThreeAggravate.id] },
+        targetFilter: {
+          actionIds: [levelThreeBolt.id, levelThreeAggravate.id, levelOneBolt.id],
+          recipientSourceRelation: "source"
+        },
         value: { kind: "fixed", value: 0.6 }
       })
     )
     expect(effect).toBeDefined()
     expect(isCombatActionEffectApplicable(effect!, levelThreeBolt)).toBe(true)
     expect(isCombatActionEffectApplicable(effect!, levelThreeAggravate)).toBe(true)
-    expect(isCombatActionEffectApplicable(effect!, levelOneBolt)).toBe(false)
+    expect(isCombatActionEffectApplicable(effect!, levelOneBolt)).toBe(true)
     expect(isCombatActionEffectApplicable(effect!, normalAttack)).toBe(false)
   })
 
@@ -1360,7 +1387,7 @@ it("limits Daybreak Chronicles to Venti's automatically prepared six-stack norma
     )
   })
 
-  it("projects source-owned normal-attack overrides alongside action snapshots for eligible weapon families", () => {
+  it("projects source-owned infusions with existing field choices and hides automatic category children", () => {
     const bennettNormal = requireAction("bennett.normal.auto.first_hit")
     const bennettBurst = requireAction("bennett.burst.initial_hit")
     const options = listActiveScenarioEffectOptionsForAction(bennettNormal, "sword")
@@ -1384,6 +1411,10 @@ it("limits Daybreak Chronicles to Venti's automatically prepared six-stack norma
     expect(listActiveScenarioEffectOptionsForAction(bennettBurst, "sword")).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: "chongyun.skill.chonghuas_frost_field" })])
     )
+    const charged = requireAction("xinyan.constellation.6.rockin_in_a_flame.charged_attack.looping_hit")
+    const chargedOptions = listActiveScenarioEffectOptionsForAction(charged, "claymore")
+    expect(chargedOptions).toContainEqual(expect.objectContaining({ id: "chongyun.skill.chonghuas_frost_field" }))
+    expect(chargedOptions.some(option => option.id.endsWith(".charged_attack") || option.id.endsWith(".plunging_attack"))).toBe(false)
   })
 
   it("matches element-filtered effects against an override's final element", () => {

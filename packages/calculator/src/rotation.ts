@@ -39,7 +39,12 @@ export type TransformativeReaction =
 export type RotationReaction = AmplifyingReaction | AdditiveReaction | TransformativeReaction
 
 /** Identifies a kind of damage event which can receive a temporary elemental override. */
-export type RotationElementOverrideTarget = "normal_attack"
+export type RotationElementOverrideTarget = "normal_attack" | "charged_attack" | "plunging_attack"
+
+/** The finite set of authored attack kinds supported by existing infusion windows. */
+export function isRotationElementOverrideTarget(target: unknown): target is RotationElementOverrideTarget {
+  return target === "normal_attack" || target === "charged_attack" || target === "plunging_attack"
+}
 
 /** An element that can replace physical damage for a temporary elemental override. */
 export type RotationElementOverrideElement = Exclude<Element, "physical">
@@ -519,8 +524,8 @@ export function resolveRotationElementOverride(
 }
 
 function validateElementOverrideWindow(override: RotationElementOverrideWindow, duration: number): void {
-  if (override.target !== "normal_attack") {
-    throw new Error(`Element override ${override.id} must target normal_attack`)
+  if (!isRotationElementOverrideTarget(override.target)) {
+    throw new Error(`Element override ${override.id} must target a supported infusible attack kind`)
   }
   const element = (override as { readonly element: string }).element
   if (element === "physical") {
@@ -546,8 +551,8 @@ function isSupportedElementOverrideElement(element: string): element is Rotation
 
 function validateElementOverrideEvent(event: RotationDamageEvent): void {
   const target = (event as { readonly elementOverrideTarget?: unknown }).elementOverrideTarget
-  if (target === undefined || target === "normal_attack") return
-  throw new Error(`Event ${event.id} must target normal_attack for an elemental override`)
+  if (target === undefined || isRotationElementOverrideTarget(target)) return
+  throw new Error(`Event ${event.id} must target a supported infusible attack kind for an elemental override`)
 }
 
 function validateNoOverlappingElementOverrides(overrides: readonly RotationElementOverrideWindow[]): void {

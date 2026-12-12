@@ -46,18 +46,17 @@ describe("Collei C4 current-action effect", () => {
     const colleiC6 = createBuild("Collei", "test.collei.c6", 6)
     const kuki = createBuild("KukiShinobu", "test.kuki-shinobu.collei-c4-recipient", 0)
 
-    expect(() =>
-      evaluateDeclaredTransformativeScenarioAction({
-        action: hyperbloom,
-        activeEffectIds: [effectId],
-        activeEffectSourceBuildIds: { [effectId]: colleiC3.buildId },
-        build: kuki,
-        buffs: [],
-        enemy,
-        gameData,
-        teammates: [colleiC3]
-      })
-    ).toThrow(`Active effect ${effectId} requires Collei constellation 4`)
+    const belowGate = evaluateDeclaredTransformativeScenarioAction({
+      action: hyperbloom,
+      activeEffectIds: [effectId],
+      activeEffectSourceBuildIds: { [effectId]: colleiC3.buildId },
+      build: kuki,
+      buffs: [],
+      enemy,
+      gameData,
+      teammates: [colleiC3]
+    })
+    expect(belowGate.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
 
     const teammateBaseline = evaluateDeclaredTransformativeScenarioAction({
       action: hyperbloom,
@@ -65,12 +64,10 @@ describe("Collei C4 current-action effect", () => {
       buffs: [],
       enemy,
       gameData,
-      teammates: [colleiC4]
+      teammates: [colleiC3]
     })
     const teammateC4Snapshot = evaluateDeclaredTransformativeScenarioAction({
       action: hyperbloom,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: colleiC4.buildId },
       build: kuki,
       buffs: [],
       enemy,

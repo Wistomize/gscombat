@@ -14,6 +14,9 @@ import { type CharacterBuild, type EvaluationScenario } from "@gscombat/contract
 import type { GameDataRepository } from "@gscombat/game-data"
 
 import { countArtifactSet } from "../core/artifact-stats.js"
+import { AnalysisInputError } from "../core/errors.js"
+import { resolveFieldContext, resolveSupportFieldContext, type FieldContext } from "../core/field-presence.js"
+import { resolveCombatEffectLifecycle } from "../scenario/effect-lifecycle.js"
 import {
   resolveBuildElement,
   resolvePrimaryDifferentElementOrRegionPartyCount,
@@ -61,6 +64,17 @@ function isMaximumReachableEffectConditionSatisfied(
 ): boolean {
   const condition = effect.condition
   if (!condition) return true
+  if (condition.kind === "on_field_hp_fraction") {
+    const action = getCombatActionDefinition(scenario.targetActionId)
+    const onFieldBuildId = scenario.conditions.onFieldBuildId ??
+      (action?.kind === "damage" && action.fieldPresence !== "off_field" ? scenario.primary.buildId : null)
+    if (onFieldBuildId !== scenario.primary.buildId) return false
+    const currentHpFraction = scenario.conditions.onFieldCurrentHpFraction ?? 1
+    if (condition.comparison === "less_than") return currentHpFraction < condition.threshold
+    return condition.comparison === "at_most"
+      ? currentHpFraction <= condition.threshold
+      : currentHpFraction > condition.threshold
+  }
   if (condition.kind === "hexerei_secret_rite") {
     return hasHexereiSecretRite([scenario.primary, ...scenario.teammates].map((build) => build.characterId))
   }
@@ -132,15 +146,16 @@ function isMaximumReachableEffectConditionSatisfied(
   return condition.maximum === undefined || scenario.conditions.enemyCount <= condition.maximum
 }
 
-function addMaximumReachableEquipmentEffects(
+/** Prepares eligible maximum-reachable declarations, including a caller's scope-checked scalar references. */
+export function addMaximumReachableEquipmentEffects(
   selectedEffectIds: Set<string>,
   scenario: EvaluationScenario,
   action: CombatActionMetadata | undefined,
   gameData: GameDataRepository,
-  teamState: ResolvedTeamState
+  teamState: ResolvedTeamState,
+  effects: readonly CombatActionEffect[] = listCombatActionEffects()
 ): void {
   if (!action) return
-  const effects = listCombatActionEffects()
   const selectedExclusivityGroups = new Set(
     effects.flatMap((effect) =>
       selectedEffectIds.has(effect.id) &&
@@ -221,14 +236,81 @@ function selectAutomaticEffectSources(
   return selectedSources
 }
 
+/** Describes composition-qualified alternatives without choosing an arbitrary branch or treating each recipient as foreground. */
+export function describeExclusiveEffectOptions(
+  scenario: EvaluationScenario,
+  gameData: GameDataRepository,
+  teamState: ResolvedTeamState,
+  action: CombatActionMetadata | undefined = getCombatActionDefinition(scenario.targetActionId),
+  sharedFieldContext?: FieldContext
+): readonly { readonly group: string; readonly label: string; readonly options: readonly { readonly id: string; readonly variant: string }[] }[] {
+  if (!action) return []
+  const candidates = listCombatActionEffects().filter(effect =>
+    effect.exclusivity?.autoSelection === "only_eligible_variant" &&
+    isCombatActionEffectApplicable(effect, action) &&
+    isMaximumReachableEffectConditionSatisfied(effect, scenario, gameData, teamState) &&
+    getEquipmentEffectSourceBuilds(effect, scenario).length > 0)
+  if (candidates.length === 0) return []
+  const fieldContext = sharedFieldContext ?? (action.kind === "damage"
+    ? resolveFieldContext(action, scenario.primary, scenario.teammates, scenario.conditions.onFieldBuildId)
+    : resolveSupportFieldContext(scenario.primary.buildId, scenario.conditions.onFieldBuildId))
+  const groups = new Map<string, { group: string; label: string; options: { id: string; variant: string }[] }>()
+  for (const effect of candidates) {
+    if (effect.exclusivity?.autoSelection !== "only_eligible_variant") continue
+    if (!isCombatActionEffectApplicable(effect, action) ||
+      !isMaximumReachableEffectConditionSatisfied(effect, scenario, gameData, teamState)) continue
+    const eligible = getEquipmentEffectSourceBuilds(effect, scenario).some(source =>
+      resolveCombatEffectLifecycle({ ...(effect.lifecycle ? { lifecycle: effect.lifecycle } : {}), source, recipient: scenario.primary,
+        builds: [scenario.primary, ...scenario.teammates], fieldContext,
+        activeEffectIds: scenario.conditions.activeEffectIds, selected: true, gameData,
+        enemyCount: scenario.conditions.enemyCount }).eligible)
+    if (!eligible) continue
+    const group = groups.get(effect.exclusivity.group) ?? {
+      group: effect.exclusivity.group, label: effect.label.split(" · ")[0]!, options: []
+    }
+    group.options.push({ id: effect.id, variant: effect.exclusivity.variant })
+    groups.set(group.group, group)
+  }
+  return [...groups.values()]
+}
+
+function prepareExclusiveEffectOptions(
+  selected: Set<string>, scenario: EvaluationScenario, gameData: GameDataRepository, teamState: ResolvedTeamState,
+  action: CombatActionMetadata | undefined,
+  sharedFieldContext?: FieldContext
+): void {
+  const groups = describeExclusiveEffectOptions(scenario, gameData, teamState, action, sharedFieldContext)
+  const eligibleIds = new Set(groups.flatMap(group => group.options.map(option => option.id)))
+  const managed = listCombatActionEffects().filter(effect => effect.exclusivity?.autoSelection === "only_eligible_variant")
+  for (const effect of managed) if (selected.has(effect.id) && !eligibleIds.has(effect.id)) {
+    throw new AnalysisInputError("invalid_effect_selection", `所选准备条件不满足当前队伍：${effect.label}`)
+  }
+  for (const group of groups) {
+    const selectedVariants = new Set(group.options.filter(option => selected.has(option.id)).map(option => option.variant))
+    if (selectedVariants.size > 1) {
+      throw new AnalysisInputError("invalid_effect_selection", `${group.label}只能选择一种`)
+    }
+    if (selectedVariants.size === 0 && group.options.every(option =>
+      getCombatActionEffectDefinition(option.id)?.selectionMode === "optional")) continue
+    const variants = new Set(group.options.map(option => option.variant))
+    const chosen = selectedVariants.values().next().value ?? (variants.size === 1 ? variants.values().next().value : undefined)
+    if (chosen === undefined) {
+      throw new AnalysisInputError("invalid_effect_selection", `当前队伍可触发多种${group.label}，请选择一种`)
+    }
+    for (const option of group.options) if (option.variant === chosen) selected.add(option.id)
+  }
+}
+
 /** Normalizes implicit, dependent, and maximum-reachable effect selections for a scenario. */
 export function normalizeScenarioEffectSelections(
   scenario: EvaluationScenario,
   gameData: GameDataRepository,
-  teamState: ResolvedTeamState
+  teamState: ResolvedTeamState,
+  action: CombatActionMetadata | undefined = getCombatActionDefinition(scenario.targetActionId),
+  sharedFieldContext?: FieldContext
 ): EvaluationScenario {
   const activeEffectIds = new Set(scenario.conditions.activeEffectIds)
-  const action = getCombatActionDefinition(scenario.targetActionId)
+  prepareExclusiveEffectOptions(activeEffectIds, scenario, gameData, teamState, action, sharedFieldContext)
   if (scenario.conditions.equipmentEffectMode === "maximum_reachable") {
     addMaximumReachableEquipmentEffects(activeEffectIds, scenario, action, gameData, teamState)
   }

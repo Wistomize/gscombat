@@ -15,6 +15,43 @@ function sortedIds(ids: readonly string[]): string[] {
 }
 
 describe("shared catalog response", () => {
+  it("omits damage-only inputs from single-heal metrics without dropping their C6 unlock", () => {
+    const actions = new Map(listCombatActions().map(action => [action.id, action]))
+    const healingWithDamageInputs = listCombatMetrics().filter(metric => metric.kind === "healing" &&
+      actions.get(metric.sourceActionId)?.scenarioParameters?.length)
+    expect(sortedIds(healingWithDamageInputs.map(metric => metric.characterId)))
+      .toEqual(["Charlotte", "Dori", "Furina", "Xilonen"])
+    const catalog = createCatalogResponse()
+    for (const metric of healingWithDamageInputs) {
+      const projected = catalog.characters.find(character => character.characterId === metric.characterId)!
+        .supportMetrics.find(entry => entry.id === metric.id)!
+      expect(projected).toMatchObject({ id: metric.id, kind: "healing", minimumSourceConstellation: 6,
+        sourceActionId: metric.sourceActionId })
+      expect(projected).not.toHaveProperty("scenarioParameters")
+    }
+    const furina = catalog.characters.find(character => character.characterId === "Furina")!
+    expect(furina.supportMetrics.find(metric => metric.id === "furina.burst.let_the_people_rejoice.fanfare.damage_bonus")!
+      .scenarioParameters).toContainEqual(expect.objectContaining({ id: "fanfare-points" }))
+  })
+
+  it("keeps effective qualification internal while projecting the total veil input and constellation range", () => {
+    const id = "nefer.skill.senet_strategy.phantom_performance.second_hit"
+    const authored = listCombatActions().find(action => action.id === id)!.scenarioParameters![0]!
+    expect(authored.effectiveWhen).toMatchObject({ minimumSourceAscension: 1, minimumMoonsignLevel: "ascendant_gleam" })
+    const projected = createCatalogResponse().characters.find(character => character.characterId === "Nefer")!
+      .primaryActions.find(action => action.id === id)!.scenarioParameters![0]!
+    expect(projected).not.toHaveProperty("effectiveWhen")
+    expect(projected).toMatchObject({ defaultValue: 3, minimumValue: 0, maximumValue: 3,
+      rangeBySourceConstellation: [{ minimumSourceConstellation: 2, defaultValue: 5, maximumValue: 5 }] })
+    const kleeId = "klee.normal.charged_attack.single_hit"
+    expect(listCombatActions().find(action => action.id === kleeId)!.scenarioParameters![0]!.effectiveWhen)
+      .toEqual({ condition: { kind: "hexerei_secret_rite" } })
+    const kleeParameter = createCatalogResponse().characters.find(character => character.characterId === "Klee")!
+      .primaryActions.find(action => action.id === kleeId)!.scenarioParameters![0]!
+    expect(kleeParameter).not.toHaveProperty("effectiveWhen")
+    expect(kleeParameter).toMatchObject({ defaultValue: 3, minimumValue: 0, maximumValue: 3, allowedValues: [0, 1, 2, 3] })
+  })
+
   it("preserves maintained declarations, ordering, and equipment environmental controls", () => {
     const result = createCatalogResponse()
     expect(result.characters).toEqual(supportedCharacters)
@@ -116,7 +153,11 @@ describe("supported character catalog", () => {
         const sourceAction = actionById.get(action.id)
 
         expect(action.label.trim()).not.toHaveLength(0)
-        expect(action.scenarioParameters).toEqual(sourceAction?.scenarioParameters)
+        const editableParameters = sourceAction?.scenarioParameters?.filter(
+          (parameter) => parameter.minimumValue !== parameter.maximumValue
+            || parameter.rangeBySourceConstellation !== undefined
+        ) ?? []
+        expect(action.scenarioParameters ?? []).toEqual(editableParameters.map(({ effectiveWhen: _effectiveWhen, ...display }) => display))
         expect(
           selectedDamageMetrics.some(
             (metric) => metric.characterId === character.characterId && metric.actionId === action.id
@@ -127,7 +168,7 @@ describe("supported character catalog", () => {
         const sourceAction = actionById.get(metric.sourceActionId)
 
         expect(metric.label.trim()).not.toHaveLength(0)
-        expect(metric.scenarioParameters).toEqual(sourceAction?.scenarioParameters)
+        expect(metric.scenarioParameters).toEqual(metric.kind === "healing" ? undefined : sourceAction?.scenarioParameters)
         expect(
           selectedSupportMetrics.some(
             (candidate) => candidate.characterId === character.characterId && candidate.id === metric.id
@@ -260,7 +301,9 @@ describe("supported character catalog", () => {
         ]
       })
     )
-    expect(projectedMetricLabels).not.toContainEqual(expect.stringMatching(/C0|0命|零命/))
+    expect(projectedMetricLabels.filter(label => /C0|0命|零命/.test(label))).toEqual([
+      "惩戒·凌跃拳 / 强化重击本体（C0生命<60%；C1起已准备，无反应）"
+    ])
     expect(neferCoverage?.talentLevelConstellationBonuses).toContainEqual({
       minimumSourceConstellation: 3,
       talentSlot: "skill",
@@ -272,6 +315,18 @@ describe("supported character catalog", () => {
     expect(normalizeProjectedMetricLabel("示例 / C0 单次命中（无反应）")).toBe("示例 / 单次命中（无反应）")
     expect(normalizeProjectedMetricLabel("示例 / 单次命中（0命、无反应）")).toBe("示例 / 单次命中（无反应）")
     expect(normalizeProjectedMetricLabel("示例 / 单次命中（零命，无反应）")).toBe("示例 / 单次命中（无反应）")
+    const conditional = "惩戒·凌跃拳 / 强化重击本体（C0生命<60%；C1起已准备，无反应）"
+    expect(normalizeProjectedMetricLabel(conditional)).toBe(conditional)
+  })
+
+  it("projects reviewed cumulative metric names instead of obsolete baseline overrides", () => {
+    const actions = createCatalogResponse().characters.flatMap(character => character.primaryActions)
+    const metrics = listCombatMetrics().filter((metric): metric is CombatDamageMetricDefinition => metric.kind === "damage")
+    for (const id of ["kinich.skill.scalespiker_cannon.single_hit", "noelle.burst.sweeping_time.normal_attack_combo"]) {
+      const metric = metrics.find(candidate => candidate.actionId === id)!
+      expect(metric.label).toContain("C6")
+      expect(actions.find(action => action.id === id)?.label).toBe(metric.label)
+    }
   })
 })
 

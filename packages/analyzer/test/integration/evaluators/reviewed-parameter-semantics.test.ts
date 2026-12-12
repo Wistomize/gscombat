@@ -26,18 +26,22 @@ function scenario(characterId: string, weaponId: string, targetActionId: string)
 }
 
 // Independently reviewed against GO 98aafa1f135f086524b611c7d5b5bfb78d98bb6d:
-// Wriothesley charged auto[6]; C1 rebuke is charged damage bonus, not motion value.
+// Wriothesley charged auto[6]; C1 is additive damage bonus, while upgraded C2 scales only the own base.
 describe("reviewed parameter identity and multiplier stages", () => {
   it.each([
     "emilie.constellation.6.marcotte_sillage.lingering_fragrance.normal_attack.first_hit",
     "emilie.constellation.6.marcotte_sillage.lingering_fragrance.charged_attack"
-  ])("applies Emilie's Rectification only to an explicitly Burning C6 target: %s", (actionId) => {
+  ])("prepares Emilie's Rectification from party Pyro capability and actual Attack, not an old toggle: %s", (actionId) => {
     const s = scenario("Emilie", "BeginnersProtector", actionId)
     const effectId = "emilie.passive.rectification.burning_target.damage_bonus"
     expect(listActiveCombatActionEffectOptionsForAction(getCombatActionDefinition(actionId)!))
-      .toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
+      .not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
     const plain = evaluateScenario(s, gameData)
-    const burningScenario = { ...s, conditions: { ...s.conditions, activeEffectIds: [effectId] } }
+    // Batch 23 review replaces the manual Burning assumption with a Pyro-capable party preparation.
+    const oldToggleWithoutPyro = evaluateScenario({ ...s, conditions: { ...s.conditions, activeEffectIds: [effectId] } }, gameData)
+    expect(oldToggleWithoutPyro.actionExpectedDamage).toBeCloseTo(plain.actionExpectedDamage)
+    const pyro = { ...scenario("Bennett", "DullBlade", "bennett.normal.auto.first_hit").primary, constellation: 0 }
+    const burningScenario = { ...s, teammates: [pyro] }
     const burning = evaluateScenario(burningScenario, gameData)
     expect(plain.stats.damageBonus).toBe(0)
     expect(burning.stats.damageBonus).toBeCloseTo(Math.min(burning.stats.effectiveAttack * 0.00015, 0.36))
@@ -47,19 +51,19 @@ describe("reviewed parameter identity and multiplier stages", () => {
     const capped = evaluateScenario(burningScenario, gameData, { artifactStatDeltas: { atk: 10000 } })
     expect(capped.stats.damageBonus).toBeCloseTo(0.36)
     expect(burning.appliedEffects.filter((effect) => effect.id === effectId)).toHaveLength(1)
-    const levelTwo = { ...s, targetActionId: "emilie.skill.extraction_of_lacelight.lumidouce_case.level_two.attack" }
-    expect(evaluateScenario({ ...levelTwo, conditions: burningScenario.conditions }, gameData).actionExpectedDamage)
+    const levelTwo = { ...burningScenario, targetActionId: "emilie.skill.extraction_of_lacelight.lumidouce_case.level_two.attack" }
+    expect(evaluateScenario({ ...levelTwo, conditions: { ...levelTwo.conditions, activeEffectIds: [effectId] } }, gameData).actionExpectedDamage)
       .toBeCloseTo(evaluateScenario(levelTwo, gameData).actionExpectedDamage)
   })
 
-  it("keeps Wriothesley's C6 fist and icicle on the charged row and additive bonus stage", () => {
+  it("keeps Wriothesley's C6 fist/icicle on the charged row with separate C2 base and C1 bonus stages", () => {
     const s = scenario("Wriothesley", "ApprenticesNotes", "wriothesley.normal.rebuke_vaulting_fist.c6_maximum_reachable")
     const fist = evaluateScenario(s, gameData)
     const icicle = evaluateScenario({ ...s, targetActionId: "wriothesley.constellation.6.esteem_for_the_innocent.rebuke_vaulting_fist.icicle" }, gameData)
     const cup = evaluateScenario({ ...s, externalBuffs: [{ sourceId: "test.cup", label: "冰伤杯", stat: "damage_bonus", value: 0.466 }] }, gameData)
     const reference = getCombatActionDefinition(s.targetActionId)?.parameterReferences?.[0]
     expect(reference?.source === "talent" ? reference.parameterIndex : undefined).toBe(6)
-    expect(fist.stats.talentMultiplier).toBeCloseTo(3.2504)
+    expect(fist.stats.talentMultiplier).toBeCloseTo(3.2504 * 1.3) // C3 level 13, then approved C2/A4 full-stack own-base factor.
     expect(fist.stats.damageBonus).toBeCloseTo(2)
     expect(icicle.actionExpectedDamage).toBeCloseTo(fist.actionExpectedDamage)
     expect(cup.actionExpectedDamage / fist.actionExpectedDamage).toBeCloseTo(3.466 / 3)

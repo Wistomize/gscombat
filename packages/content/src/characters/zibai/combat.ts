@@ -2,8 +2,10 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { zibaiDefinition } from "./definition.js"
+import { zibaiConstellations, zibaiConstellationProjection, zibaiFourthLunarActionId } from "./constellations.js"
 
 export const zibaiCombatCoverage: CharacterCombatCoverage = {
+  constellations: zibaiConstellations,
   capabilities: [
     { id: "zibai.kit.lunar_crystallize-damage", label: "已维护的本人月曜伤害动作", kind: "special_reaction_damage", recipient: "self", sourceFieldPresence: "on_field", sustained: true, specialReactions: ["lunar_crystallize"] },
     declareSkillCastCapability("zibai", 4),
@@ -133,6 +135,25 @@ export const zibaiCombatCoverage: CharacterCombatCoverage = {
       specialReaction: { kind: "lunar_crystallize" },
       status: "verified",
       talentSlot: "skill"
+    },
+    {
+      characterId: "Zibai", id: zibaiFourthLunarActionId, kind: "damage", status: "verified",
+      fieldPresence: "on_field", damageKind: "direct", evaluator: "declared_direct",
+      element: "geo", scalingStat: "defense", talentSlot: "normal", attackKind: "normal",
+      damageParts: [{ id: "fourth-lunar-hit", coefficientParameterId: "fourth-lunar-hit",
+        snapshotChecks: [{ expectedCoefficient: 0.29456, talentLevel: 1 },
+          { expectedCoefficient: 0.530208, talentLevel: 10 }] }],
+      parameterReferences: [{ id: "fourth-lunar-hit", source: "talent", groupId: "skill",
+        parameterIndex: 2, talentSlot: "skill" }],
+      timeline: { duration: 1, damageEvents: [
+        { id: "fourth-lunar-hit", damagePartId: "fourth-lunar-hit", at: 0, snapshot: "hit",
+          minimumMoonsignLevel: "ascendant_gleam", maximumSourceConstellation: 3,
+          specialReaction: { kind: "lunar_crystallize" } },
+        { id: "moon-splendor-fourth-lunar-hit", damagePartId: "fourth-lunar-hit", at: 0, snapshot: "hit",
+          minimumMoonsignLevel: "ascendant_gleam", minimumSourceConstellation: 4,
+          coefficientMultiplier: { kind: "fixed", multiplier: 2.5 },
+          specialReaction: { kind: "lunar_crystallize" } }
+      ] }
     }
   ],
   actionEffects: [
@@ -281,63 +302,15 @@ export const zibaiCombatCoverage: CharacterCombatCoverage = {
         ]
       }
     },
-    {
-      activation: "maximum_reachable",
-      condition: { kind: "moonsign_level", minimum: "ascendant_gleam" },
-      id: "zibai.constellation.2.full_moonsign.spirit_steed_second_hit.base_damage",
-      label: "化于生而死于尸 · C2 满辉太阴降（灵驹飞踏第二段伤害额外增加值为550%防御力）",
-      source: { characterId: "Zibai", kind: "character", minimumSourceConstellation: 2 },
-      target: "specialReactionFlatDamageAddition",
-      targetFilter: {
-        actionIds: ["zibai.skill.spirit_steed_stride.second_hit.lunar_crystallize"],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["lunar_crystallize"]
-      },
-      value: {
-        kind: "source_final_defense",
-        multiplier: { kind: "fixed", value: 5.5 },
-        sourceDefenseSnapshotEffectIds: [
-          "zibai.passive.other_geo.defense_percent.stack_1",
-          "zibai.passive.other_geo.defense_percent.stack_2",
-          "zibai.passive.other_geo.defense_percent.stack_3",
-          "illuga.constellation.4.active_character.defense"
-        ]
-      }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "zibai.constellation.1.first_spirit_steed_stride.lunar_crystallize_damage_bonus",
-      label: "出勃然而入寥然 · C1 每次月转时隙首次灵驹飞踏第二段月结晶反应伤害提升220%",
-      source: { characterId: "Zibai", kind: "character", minimumSourceConstellation: 1 },
-      target: "specialReactionDamageBonus",
-      targetFilter: {
-        actionIds: ["zibai.skill.spirit_steed_stride.second_hit.lunar_crystallize"],
-        recipientSourceRelation: "source",
-        specialReactionKinds: ["lunar_crystallize"]
-      },
-      value: { kind: "fixed", value: 2.2 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "zibai.constellation.2.lunar_phase_shift.lunar_crystallize_damage_bonus",
-      label: "化于生而死于尸 · C2 月转时隙期间月结晶反应伤害提升30%",
-      source: { characterId: "Zibai", kind: "character", minimumSourceConstellation: 2 },
-      target: "specialReactionDamageBonus",
-      targetFilter: { recipientSourceRelation: "source", specialReactionKinds: ["lunar_crystallize"] },
-      value: { kind: "fixed", value: 0.3 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "zibai.constellation.6.maximum_time_gap.lunar_crystallize_elevation",
-      label: "天地忽如一远行 · C6 消耗100点时隙浮光（月结晶反应伤害擢升48%）",
-      source: { characterId: "Zibai", kind: "character", minimumSourceConstellation: 6 },
-      target: "specialReactionElevation",
-      targetFilter: { recipientSourceRelation: "source", specialReactionKinds: ["lunar_crystallize"] },
-      value: { kind: "fixed", value: 0.48 }
-    }
+    ...zibaiConstellationProjection.actionEffects
   ],
   characterId: "Zibai",
   metrics: [
+    {
+      actionId: zibaiFourthLunarActionId, sourceActionId: zibaiFourthLunarActionId, id: zibaiFourthLunarActionId,
+      characterId: "Zibai", kind: "damage", status: "verified", target: "enemy",
+      label: "天地忽然身 / 满辉普攻第四段额外月结晶单次伤害"
+    },
     {
       actionId: "zibai.skill.spirit_steed_stride.second_hit.lunar_crystallize",
       characterId: "Zibai",
@@ -370,11 +343,8 @@ export const zibaiCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The primary metric is Spirit Steed's Stride second-hit Lunar-Crystallize damage. It uses the generated skill parameter at index 1, while Selenic Descent's 60% DEF and C2 Full-Moonsign's 550% DEF are fixed additions after the Lunar reaction-bonus stage and before CRIT. It also includes Zibai's Geo/Hydro teammate stat passive, her capped 14% Lunar-Crystallize base-damage bonus, C1's first-use 220% and C2's 30% reaction-damage bonuses, and C6's maximum 48% elevation snapshot. Tri-Sphere Eminence's direct first hit and Lunar-Crystallize second hit remain selectable secondary metrics. C4's later fourth-normal hit, timing, and rotations remain unmodeled.",
+    "灵驹飞踏第二段读取有效E的skill[1]；突破一后的60%防御及满辉C2额外550%防御放在精通/反应增伤之后，仅飞踏使用。C1默认首次飞踏，C2默认月转时隙已准备、全队前后台月结晶增伤30%；C6默认消耗100浮光，本次及随后3秒本人月结晶擢升48%。满辉普攻第四段额外月结晶独立读取skill[2]，C4起默认月涣华已准备、自身倍率乘2.5，不放大外部后置加值；初辉整段不生成。Q第一段普通岩伤与第二段月结晶分别保留。不计算循环、资源生成或跨动作次数消耗。",
   label: zibaiDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: zibaiConstellationProjection.talentLevelConstellationBonuses
 }

@@ -14,7 +14,13 @@ export function explainArtifactPreparations(
   const action = getCombatActionDefinition(scenario.targetActionId)
   if (!action) return []
   const builds = [scenario.primary, ...scenario.teammates]
-  const fieldContext = resolveFieldContext(action, scenario.primary, scenario.teammates, scenario.conditions.onFieldBuildId)
+  const fieldContext = resolveFieldContext(
+    action,
+    scenario.primary,
+    scenario.teammates,
+    scenario.conditions.onFieldBuildId,
+    scenario.conditions.onFieldCurrentHpFraction
+  )
   const activeEffectIds = scenario.conditions.activeEffectIds ?? []
   const effects = listCombatActionEffects()
   return builds.flatMap((source) => effects.flatMap((effect) => {

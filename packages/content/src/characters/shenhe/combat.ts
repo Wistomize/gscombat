@@ -1,13 +1,17 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { shenheConstellations } from "./constellations.js"
 import { shenheDefinition } from "./definition.js"
+
+const constellationExecution = projectCombatConstellations(shenheConstellations)
 
 export const shenheCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "shenhe.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("shenhe", 7),
-    { ...declareSkillCastCapability("shenhe", 7, {"initialUses":2}), id: "shenhe.kit.extra-skill-charge", minimumSourceConstellation: 1 },
+    ...constellationExecution.capabilities,
     ...declareWeaponHitCapabilities(shenheDefinition),
     declareHitCapability("shenhe.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["cryo"]),
   ],
@@ -106,6 +110,7 @@ export const shenheCombatCoverage: CharacterCombatCoverage = {
   actionEffects: [
     {
       activation: "maximum_reachable",
+      hitQuota: { count: 7, nonConsuming: { minimumSourceConstellation: 6, attackKinds: ["normal", "charged"] } },
       id: "shenhe.skill.spring_spirit_summoning.icy_quill.single_cryo_flat_damage_increase",
       label: "冰翎 · 单次冰元素伤害增加值",
       source: { characterId: "Shenhe", kind: "character" },
@@ -128,17 +133,10 @@ export const shenheCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "active",
-      id: "shenhe.divine_maidens_deliverance.c2.current_character.cryo_damage_bonus",
-      label: "神女遣灵真诀领域内 · C2 当前场上角色冰元素伤害加成",
-      source: { characterId: "Shenhe", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
-      targetFilter: { elements: ["cryo"] },
-      value: { kind: "fixed", value: 0.15 }
-    }
+    ...constellationExecution.actionEffects
   ],
   characterId: "Shenhe",
+  constellations: shenheConstellations,
   metrics: [
     {
       affectedElement: "cryo",
@@ -170,11 +168,8 @@ export const shenheCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Spring Spirit Summoning's press damage and Divine Maiden's Deliverance initial AoE are verified as baseline C0 attack-scaling Cryo hits. One uninfused normal first hit is separately verified as baseline Physical damage. Icy Quill's one-hit raw Cryo flat-damage increase is verified independently as Shenhe's attack × skill[2] for normal, charged, plunge, skill, and burst damage; it does not convert into any recipient's final damage. The burst excludes field resistance reduction and later damage over time. C2 can be selected as an explicit current-action snapshot while Divine Maiden's Deliverance's field is already active: the current on-field Cryo action gains 15% Cryo Damage Bonus. It does not infer the burst cast, field existence, duration extension, recipient position, or timing. Icy Quill's press/hold duration, quota, multi-target consumption, C6 exception, elemental infusions, C1, C4, C6, reactions, energy availability, and other character states remain unmodeled.",
+    "The selected support metric reports Icy Quill's one-hit raw Cryo flat-damage increase using Shenhe's final Attack and the Skill parameter. C1 supplies the extra Skill use; C3/C5 cumulatively raise their talents. The explicitly selected C2 field snapshot adds 15% Crit DMG only to the current on-field recipient's Cryo damage, never ordinary Damage Bonus. Original field-duration changes do not multiply a single hit. C4 defaults to the maximum 50 Skyfrost-Mantra stacks and adds 250% Damage Bonus only to Shenhe's own selected Skill hit; it never raises Icy Quill's raw value, Burst damage, or a teammate's damage. C6 changes Icy Quill quota consumption only, so it does not alter the supported one-hit value and no rotation simulation is implied.",
   label: shenheDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

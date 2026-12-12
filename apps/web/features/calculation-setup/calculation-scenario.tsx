@@ -2,8 +2,13 @@ import type { ActionEffectOptionsResponse, CatalogResponse, CharacterBuild, Eval
 
 import { getCharacterLabel } from "../../lib/formatting/builds"
 import { numberValue } from "../../lib/formatting/numbers"
+import { PartyNightsoulControl } from "./party-nightsoul-control"
+import { ForegroundHpControl } from "./foreground-hp-control"
 import {
+  getSupportRecipientFieldRequirement,
   getScenarioParameterRange,
+  getSupportMetricRecipientCandidates,
+  hasRecipientIdentityConstraint,
   needsRecipientHpFraction,
   needsRecipientInSourceArea,
   needsSourceHpFraction,
@@ -85,10 +90,23 @@ export function CalculationScenario({
   onRunAnalysis,
   onSupportMetricContextChange
 }: CalculationScenarioProps) {
+  const supportRecipientIsOnField = selectedSupportMetric !== undefined &&
+    supportMetricContext.recipient?.buildId !== undefined &&
+    supportMetricContext.recipient.buildId === conditions.onFieldBuildId
+  const recipientCandidates = selectedSupportMetric?.target === "friendly_recipient"
+    ? getSupportMetricRecipientCandidates(selectedSupportMetric, targetBuild, partyBuilds, conditions.onFieldBuildId)
+    : partyBuilds
+  const hasRecipientRelation = selectedSupportMetric !== undefined && hasRecipientIdentityConstraint(selectedSupportMetric)
+  const recipientField = selectedSupportMetric && getSupportRecipientFieldRequirement(selectedSupportMetric)
+  const needsFieldAttackHp = selectedCharacterEffectIds.includes("bennett.burst.field") &&
+    partyBuilds.some(build => build.characterId === "Bennett" && build.constellation === 0) &&
+    !(selectedSupportMetric && supportRecipientIsOnField && needsRecipientHpFraction(selectedSupportMetric, targetBuild))
+  const showsForegroundSelector = selectedSupportMetric !== undefined ||
+    targetAction?.fieldPresence === "off_field" || targetAction?.fieldPresence === "any"
   return (
     <div className="calculationBlock">
       <div className="workspaceSectionHeading"><div><span>03</span><h2>敌人与 Buff</h2></div></div>
-      {selectedSupportMetric || targetAction?.fieldPresence === "off_field" ? (
+      {showsForegroundSelector ? (
         <div className="scenarioControls">
           <label>
             <span>本次计算的前台角色</span>
@@ -100,15 +118,27 @@ export function CalculationScenario({
                 return event.target.value ? { ...rest, onFieldBuildId: event.target.value } : rest
               })}
             >
-              <option value="">未指定（不启用需要确认前台身份的效果）</option>
-              {partyBuilds.filter((build) => selectedSupportMetric || build.buildId !== targetBuild.buildId).map((build) => (
+              <option value="">{targetAction?.fieldPresence === "any"
+                ? "默认（计算角色前台）"
+                : "未指定（不启用需要确认前台身份的效果）"}</option>
+              {partyBuilds.filter((build) => selectedSupportMetric || targetAction?.fieldPresence === "any" ||
+                build.buildId !== targetBuild.buildId).map((build) => (
                 <option key={build.buildId} value={build.buildId}>{getCharacterLabel(catalog, build.characterId)}</option>
               ))}
             </select>
           </label>
-          <p>{selectedSupportMetric ? "辅助指标与伤害指标共享队伍前台身份；选择前台不会切换计算对象。" : "当前指标由后台角色造成伤害；选择前台角色不会切换计算对象。"}</p>
+          <p>{selectedSupportMetric
+            ? "辅助指标与伤害指标共享队伍前台身份；选择前台不会切换计算对象。"
+            : targetAction?.fieldPresence === "any"
+              ? "当前指标允许计算角色处于前台或后台；未指定时默认计算角色在前台。"
+              : "当前指标由后台角色造成伤害；选择前台角色不会切换计算对象。"}</p>
         </div>
       ) : null}
+      <ForegroundHpControl partyBuilds={partyBuilds} conditions={conditions} supportMetricContext={supportMetricContext}
+        usesOnFieldHpFraction={needsFieldAttackHp || !!targetAction?.usesOnFieldHpFraction}
+        recipientIsOnField={supportRecipientIsOnField} onConditionsChange={onConditionsChange}
+        onSupportMetricContextChange={onSupportMetricContextChange} />
+      <PartyNightsoulControl partyBuilds={partyBuilds} conditions={conditions} onConditionsChange={onConditionsChange} />
       {(weaponChoices ?? []).length > 0 ? <div className="scenarioToggles">
         {(weaponChoices ?? []).flatMap((entry) => entry.choiceGroups.map((group) => {
           const source = partyBuilds.find((build) => build.buildId === entry.sourceBuildId)
@@ -132,25 +162,39 @@ export function CalculationScenario({
       </div> : null}
       {selectedSupportMetric ? (
         <div className="scenarioControls">
-          {selectedSupportMetric.target === "friendly_recipient" ? (
+          {recipientField === "recipient_on_field" && recipientCandidates[0] ? (
+            <p>{selectedSupportMetric.kind === "healing" ? "受治疗者" : "受益角色"}：{getCharacterLabel(catalog, recipientCandidates[0].characterId)}（当前前台）</p>
+          ) : null}
+          {selectedSupportMetric.target === "friendly_recipient" && recipientField !== "recipient_on_field" ? (
             <label>
               <span>受益角色</span>
               <select
                 aria-label="受益角色"
+                disabled={hasRecipientRelation && recipientCandidates.length === 0}
                 value={supportMetricContext.recipient?.buildId ?? ""}
                 onChange={(event) => onSupportMetricContextChange((current) => ({
                   ...current,
                   recipient: { ...current.recipient, buildId: event.target.value }
                 }))}
               >
-                <option value="">请选择</option>
-                {partyBuilds.map((build) => (
+                <option value="">
+                  {hasRecipientRelation && recipientCandidates.length === 0
+                    ? "当前队伍没有符合条件的受益角色"
+                    : "请选择"}
+                </option>
+                {recipientCandidates.map((build) => (
                   <option key={build.buildId} value={build.buildId}>
                     {getCharacterLabel(catalog, build.characterId)}
                   </option>
                 ))}
               </select>
             </label>
+          ) : null}
+          {selectedSupportMetric.target === "friendly_recipient" &&
+          hasRecipientRelation && recipientCandidates.length === 0 ? (
+            <p>{recipientField && !conditions.onFieldBuildId
+              ? "请先选择本次计算的前台角色。"
+              : "当前队伍没有符合该指标身份条件的受益角色，请调整队伍后再计算。"}</p>
           ) : null}
           {needsRecipientHpFraction(selectedSupportMetric, targetBuild) ? (
             <label>
@@ -163,10 +207,19 @@ export function CalculationScenario({
                 value={supportMetricContext.recipient?.currentHpFraction === undefined
                   ? ""
                   : supportMetricContext.recipient.currentHpFraction * 100}
-                onChange={(event) => onSupportMetricContextChange((current) => ({
-                  ...current,
-                  recipient: { ...current.recipient, currentHpFraction: parseOptionalPercent(event.target.value) }
-                }))}
+                onChange={(event) => {
+                  const currentHpFraction = parseOptionalPercent(event.target.value)
+                  onSupportMetricContextChange((current) => ({
+                    ...current,
+                    recipient: { ...current.recipient, currentHpFraction }
+                  }))
+                  if (supportRecipientIsOnField) {
+                    onConditionsChange((current) => ({
+                      ...current,
+                      onFieldCurrentHpFraction: currentHpFraction ?? 1
+                    }))
+                  }
+                }}
               />
             </label>
           ) : null}
@@ -361,36 +414,6 @@ export function CalculationScenario({
                 />
               </label>
             ))}
-            {selectableEffectGroups.map(([group, effects]) => {
-              const variants = [...effects.reduce((byVariant, effect) => {
-                const variant = effect.exclusiveVariant ?? effect.id
-                if (!byVariant.has(variant)) byVariant.set(variant, effect)
-                return byVariant
-              }, new Map<string, ScenarioEffectOption>()).values()]
-              const label = effects[0] ? splitEffectOptionLabel(effects[0].label)[0] : "可选效果"
-              const required = effects[0]?.selectionMode === "required"
-              const preparationDescription = effects.find((effect) => effect.preparationDescription)?.preparationDescription
-              const selectedVariant = variants.find((variant) => effects.some((effect) =>
-                (effect.exclusiveVariant ?? effect.id) === (variant.exclusiveVariant ?? variant.id) &&
-                selectedCharacterEffectIds.includes(effect.id)
-              ))
-              return (
-                <label className="optionalEffectSelect" key={group}>
-                  <span>{label}</span>
-                  <select
-                    aria-label={label}
-                    value={selectedVariant?.id ?? ""}
-                    onChange={(event) => onScenarioEffectSelect(effects, event.target.value)}
-                  >
-                    <option disabled={required} value="">{required ? "请选择" : "未选择 / 不触发"}</option>
-                    {variants.map((effect) => (
-                      <option key={effect.id} value={effect.id}>{splitEffectOptionLabel(effect.label)[1]}</option>
-                    ))}
-                  </select>
-                  {preparationDescription ? <small>{preparationDescription}</small> : null}
-                </label>
-              )
-            })}
             {catalog.buffPresets.map((preset) => (
               <label className="toggleRow" key={preset.id}>
                 <span>{preset.label}</span>
@@ -408,6 +431,35 @@ export function CalculationScenario({
           </p>
         </>
       )}
+      <div className="scenarioToggles">
+        {selectableEffectGroups.map(([group, effects]) => {
+          const variants = [...effects.reduce((byVariant, effect) => {
+            const variant = effect.exclusiveVariant ?? effect.id
+            if (!byVariant.has(variant)) byVariant.set(variant, effect)
+            return byVariant
+          }, new Map<string, ScenarioEffectOption>()).values()]
+          const label = effects[0] ? splitEffectOptionLabel(effects[0].label)[0] : "可选效果"
+          const required = effects[0]?.selectionMode === "required"
+          const preparationDescription = effects.find((effect) => effect.preparationDescription)?.preparationDescription
+          const selectedVariant = variants.find((variant) => effects.some((effect) =>
+            (effect.exclusiveVariant ?? effect.id) === (variant.exclusiveVariant ?? variant.id) &&
+            selectedCharacterEffectIds.includes(effect.id)
+          ))
+          return (
+            <label className="optionalEffectSelect" key={group}>
+              <span>{label}</span>
+              <select aria-label={label} value={selectedVariant?.id ?? ""}
+                onChange={(event) => onScenarioEffectSelect(effects, event.target.value)}>
+                <option disabled={required} value="">{required ? "请选择" : "未选择 / 不触发"}</option>
+                {variants.map((effect) => (
+                  <option key={effect.id} value={effect.id}>{splitEffectOptionLabel(effect.label)[1]}</option>
+                ))}
+              </select>
+              {preparationDescription ? <small>{preparationDescription}</small> : null}
+            </label>
+          )
+        })}
+      </div>
       {scenarioEffectOptionsStatus === "loading" ? (
         <p className="automaticEffectsNote">正在加载当前队伍可用的角色、武器与圣遗物效果…</p>
       ) : null}
@@ -420,13 +472,13 @@ export function CalculationScenario({
       <button
         className="workspacePrimaryButton calculateButton"
         disabled={Boolean(targetAction || selectedSupportMetric) &&
-          (scenarioEffectOptionsStatus !== "ready" || (!selectedSupportMetric && hasUnselectedRequiredEffect))}
+          (scenarioEffectOptionsStatus !== "ready" || hasUnselectedRequiredEffect)}
         type="button"
         onClick={() => void onRunAnalysis()}
       >
         {scenarioEffectOptionsStatus === "loading"
           ? "正在加载可用效果…"
-          : !selectedSupportMetric && hasUnselectedRequiredEffect
+          : hasUnselectedRequiredEffect
             ? "请先完成必选 Buff"
             : "开始计算"}
       </button>

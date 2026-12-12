@@ -1,120 +1,79 @@
-import { getCombatActionDefinition, xianglingNationalBuiltinBuild } from "@gscombat/content"
-import type { CharacterBuild } from "@gscombat/contracts"
+import { raidenNationalBuiltinScenario, xianglingNationalBuiltinBuild } from "@gscombat/content"
+import type { CharacterBuild, EvaluationScenario } from "@gscombat/contracts"
 import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 import { afterAll, describe, expect, it } from "vitest"
 
-import { evaluateDeclaredDirectScenarioAction } from "../../../src/evaluators/declared-scenario.js"
+import { evaluateScenario } from "../../../src/scenario/evaluate.js"
 
 const gameData = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
-const enemy = { defenseReduction: 0, level: 100, name: "训练木桩", resistance: 0.1 } as const
 const effectId = "yaoyao.constellation.1.adeptus_tutelage.white_jade_radish.active_character.dendro_damage_bonus"
+const colleiActionId = "collei.burst.trump_card_kitty.initial_explosion"
+const yaoyaoActionId = "yaoyao.burst.moonjade_descent.initial_aoe"
+const emilieActionId = "emilie.skill.extraction_of_lacelight.lumidouce_case.level_two.attack"
 
 afterAll(() => gameData.close())
 
-function requireAction(actionId: string) {
-  const action = getCombatActionDefinition(actionId)
-  if (!action) throw new Error(`Missing declared action: ${actionId}`)
-  return action
-}
-
-function createBuild(characterId: "Collei" | "Yaoyao", buildId: string, constellation: number): CharacterBuild {
+function createBuild(characterId: "Collei" | "Yaoyao" | "Emilie" | "Diluc", constellation = 0): CharacterBuild {
   return {
-    ...xianglingNationalBuiltinBuild,
-    artifacts: xianglingNationalBuiltinBuild.artifacts.map((artifact) => ({ ...artifact, setId: "TestNoArtifactSet" })),
-    buildId,
-    characterId,
-    constellation,
-    label: `${characterId} C${constellation} 瑶瑶 C1 当前动作效果测试配置`,
-    weapon: {
-      ascension: 6,
-      level: 90,
-      refinement: 1,
-      weaponId: characterId === "Collei" ? "FavoniusWarbow" : "FavoniusLance"
-    }
+    ...structuredClone(xianglingNationalBuiltinBuild),
+    artifacts: [], buildId: `test.yaoyao-c1.${characterId}`, characterId, constellation,
+    level: 90, ascension: 6, talents: { normal: 10, skill: 10, burst: 10 },
+    weapon: { ascension: 6, level: 90, refinement: 1,
+      weaponId: characterId === "Collei" ? "HuntersBow" : characterId === "Diluc" ? "WasterGreatsword" : "BeginnersProtector" }
   }
 }
 
-describe("Yaoyao C1 current-action effect", () => {
-  it("requires C1, raises the current on-field recipient's Dendro damage, and inherits at C6", () => {
-    const selfDendroAction = requireAction("yaoyao.burst.moonjade_descent.initial_aoe")
-    const teammateDendroAction = requireAction("collei.burst.trump_card_kitty.initial_explosion")
-    const yaoyaoC0 = createBuild("Yaoyao", "test.yaoyao.c0", 0)
-    const yaoyaoC1 = createBuild("Yaoyao", "test.yaoyao.c1", 1)
-    const yaoyaoC6 = createBuild("Yaoyao", "test.yaoyao.c6", 6)
-    const collei = createBuild("Collei", "test.collei.yaoyao-c1-recipient", 0)
+function evaluate(primary: CharacterBuild, targetActionId: string, teammates: CharacterBuild[],
+  conditions: Partial<EvaluationScenario["conditions"]> = {}) {
+  return evaluateScenario({ ...raidenNationalBuiltinScenario, primary, targetActionId, teammates, externalBuffs: [],
+    conditions: { activeEffectIds: [], enemyCount: 1, ...conditions } }, gameData)
+}
 
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
-        action: teammateDendroAction,
-        activeEffectIds: [effectId],
-        activeEffectSourceBuildIds: { [effectId]: yaoyaoC0.buildId },
-        build: collei,
-        buffs: [],
-        enemy,
-        gameData,
-        teammates: [yaoyaoC0]
-      })
-    ).toThrow(`Active effect ${effectId} requires Yaoyao constellation 1`)
+describe("Yaoyao C1 automatic foreground preparation", () => {
+  it("requires C1 and automatically grants one Dendro bonus to the actual foreground, including self and C6", () => {
+    const collei = createBuild("Collei"), sourceC0 = createBuild("Yaoyao")
+    const baseline = evaluate(collei, colleiActionId, [sourceC0], { onFieldBuildId: collei.buildId })
+    expect(baseline.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
 
-    const teammateBaseline = evaluateDeclaredDirectScenarioAction({
-      action: teammateDendroAction,
-      build: collei,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: [yaoyaoC1]
-    })
-    const teammateSnapshot = evaluateDeclaredDirectScenarioAction({
-      action: teammateDendroAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: yaoyaoC1.buildId },
-      build: collei,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: [yaoyaoC1]
-    })
-    const c6Snapshot = evaluateDeclaredDirectScenarioAction({
-      action: teammateDendroAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: yaoyaoC6.buildId },
-      build: collei,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: [yaoyaoC6]
-    })
-    const selfBaseline = evaluateDeclaredDirectScenarioAction({
-      action: selfDendroAction,
-      build: yaoyaoC1,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-    const selfSnapshot = evaluateDeclaredDirectScenarioAction({
-      action: selfDendroAction,
-      activeEffectIds: [effectId],
-      activeEffectSourceBuildIds: { [effectId]: yaoyaoC1.buildId },
-      build: yaoyaoC1,
-      buffs: [],
-      enemy,
-      gameData,
-      teammates: []
-    })
-
-    expect(teammateSnapshot.stats.damageBonus - teammateBaseline.stats.damageBonus).toBeCloseTo(0.15)
-    expect(teammateSnapshot.result.expectedDamage).toBeGreaterThan(teammateBaseline.result.expectedDamage)
-    expect(teammateSnapshot.appliedEffects).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: effectId, sourceId: yaoyaoC1.buildId, target: "damageBonus", value: 0.15 })
+    for (const constellation of [1, 2, 6]) for (const activeEffectIds of [[], [effectId]]) {
+      const source = createBuild("Yaoyao", constellation)
+      const result = evaluate(collei, colleiActionId, [source], { onFieldBuildId: collei.buildId, activeEffectIds })
+      expect(result.appliedEffects.filter(effect => effect.id === effectId)).toEqual([
+        expect.objectContaining({ id: effectId, sourceId: source.buildId, target: "damageBonus", value: 0.15 })
       ])
-    )
-    expect(c6Snapshot.stats.damageBonus - teammateBaseline.stats.damageBonus).toBeCloseTo(0.15)
-    expect(c6Snapshot.appliedEffects).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: yaoyaoC6.buildId, value: 0.15 })])
-    )
-    expect(selfSnapshot.stats.damageBonus - selfBaseline.stats.damageBonus).toBeCloseTo(0.15)
-    expect(selfSnapshot.result.expectedDamage).toBeGreaterThan(selfBaseline.result.expectedDamage)
+      expect(result.stats.damageBonus - baseline.stats.damageBonus).toBeCloseTo(0.15)
+      expect(result.actionExpectedDamage / baseline.actionExpectedDamage).toBeCloseTo(1.15)
+    }
+    // Automatic effects skip locked sources instead of treating retained IDs as manual activation requests.
+    const lockedLegacy = evaluate(collei, colleiActionId, [sourceC0], {
+      onFieldBuildId: collei.buildId, activeEffectIds: [effectId]
+    })
+    expect(lockedLegacy.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
+    expect(lockedLegacy.actionExpectedDamage).toBeCloseTo(baseline.actionExpectedDamage)
+
+    const self = createBuild("Yaoyao", 1)
+    const selfBaseline = evaluate(sourceC0, yaoyaoActionId, [], { onFieldBuildId: sourceC0.buildId })
+    const selfResult = evaluate(self, yaoyaoActionId, [], { onFieldBuildId: self.buildId })
+    expect(selfResult.stats.damageBonus - selfBaseline.stats.damageBonus).toBeCloseTo(0.15)
+    expect(selfResult.actionExpectedDamage / selfBaseline.actionExpectedDamage).toBeCloseTo(1.15)
+    const physical = evaluate(self, "yaoyao.normal.auto.first_hit", [], { onFieldBuildId: self.buildId })
+    expect(physical.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
+  })
+
+  it("does not infer an off-field or unknown recipient's history, even with the former explicit effect ID", () => {
+    const primary = createBuild("Emilie"), diluc = createBuild("Diluc")
+    for (const constellation of [1, 6]) {
+      const source = createBuild("Yaoyao", constellation)
+      for (const onFieldBuildId of [diluc.buildId, source.buildId, undefined]) {
+        const fieldConditions = onFieldBuildId === undefined ? {} : { onFieldBuildId }
+        const baseline = evaluate(primary, emilieActionId, [source, diluc], fieldConditions)
+        for (const activeEffectIds of [[], [effectId]]) {
+          const result = evaluate(primary, emilieActionId, [source, diluc], { ...fieldConditions, activeEffectIds })
+          expect(result.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
+          expect(result.stats.damageBonus).toBeCloseTo(baseline.stats.damageBonus)
+          expect(result.actionExpectedDamage).toBeCloseTo(baseline.actionExpectedDamage)
+        }
+      }
+    }
   })
 })

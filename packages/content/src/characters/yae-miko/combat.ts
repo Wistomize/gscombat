@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { yaeMikoConstellationProjection, yaeMikoConstellations } from "./constellations.js"
 import { yaeMikoDefinition } from "./definition.js"
 
 const stellarConductApplicationsParameter = {
@@ -24,6 +25,7 @@ const c2SesshouSakuraRankFourParameter = {
 } as const
 
 export const yaeMikoCombatCoverage: CharacterCombatCoverage = {
+  constellations: yaeMikoConstellations,
   capabilities: [
     { id: "yae-miko.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("yae-miko", 5, {"initialUses":3}),
@@ -79,6 +81,7 @@ export const yaeMikoCombatCoverage: CharacterCombatCoverage = {
       element: yaeMikoDefinition.element,
       evaluator: "declared_direct",
       id: "yae_miko.skill.yakan_evocation.sesshou_sakura.level_one_bolt",
+      fieldPresence: "any",
       kind: "damage",
       parameterReferences: [
         {
@@ -110,6 +113,7 @@ export const yaeMikoCombatCoverage: CharacterCombatCoverage = {
       element: yaeMikoDefinition.element,
       evaluator: "declared_direct",
       id: "yae_miko.skill.yakan_evocation.sesshou_sakura.level_three_bolt.aggravate",
+      fieldPresence: "any",
       intrinsicEffects: [
         {
           coefficientParameterId: "a4-sesshou-sakura-damage-bonus-per-elemental-mastery",
@@ -175,6 +179,7 @@ export const yaeMikoCombatCoverage: CharacterCombatCoverage = {
       element: yaeMikoDefinition.element,
       evaluator: "declared_special_reaction",
       id: "yae_miko.locked_passive.purification_proclamation.radiance.stellar_superconduct",
+      fieldPresence: "any",
       kind: "damage",
       parameterReferences: [
         {
@@ -210,6 +215,7 @@ export const yaeMikoCombatCoverage: CharacterCombatCoverage = {
       element: yaeMikoDefinition.element,
       evaluator: "declared_direct",
       id: "yae_miko.skill.yakan_evocation.sesshou_sakura.level_three_bolt",
+      fieldPresence: "any",
       intrinsicEffects: [
         {
           coefficientParameterId: "a4-sesshou-sakura-damage-bonus-per-elemental-mastery",
@@ -293,78 +299,7 @@ export const yaeMikoCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     }
   ],
-  actionEffects: [
-    {
-      activation: "maximum_reachable",
-      condition: { elements: ["cryo"], kind: "team_element_count", minimum: 1 },
-      id: "yae_miko.constellation.1.electro_damage_bonus",
-      label: "野狐供真篇 · C1 触发超导或星超导后（雷元素伤害提高50%）",
-      source: { characterId: "YaeMiko", kind: "character", minimumSourceConstellation: 1 },
-      target: "damageBonus",
-      targetFilter: { elements: ["electro"] },
-      value: { kind: "fixed", value: 0.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "yae_miko.constellation.1.stellar_superconduct_damage_bonus",
-      label: "野狐供真篇 · C1 触发星超导后（星超导反应伤害提高50%）",
-      source: { characterId: "YaeMiko", kind: "character", minimumSourceConstellation: 1 },
-      target: "specialReactionDamageBonus",
-      targetFilter: { specialReactionKinds: ["stellar_superconduct"] },
-      value: { kind: "fixed", value: 0.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "yae_miko.constellation.2.self.elemental_mastery",
-      label: "望月吼哕声 · C2 肆阶杀生樱（八重神子元素精通提高200点）",
-      source: { characterId: "YaeMiko", kind: "character", minimumSourceConstellation: 2 },
-      target: "elementalMastery",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 200 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "yae_miko.constellation.2.active_character.elemental_mastery",
-      requiresRecipientOnField: true,
-      label: "望月吼哕声 · C2 肆阶杀生樱（当前场上角色元素精通提高200点）",
-      source: { characterId: "YaeMiko", kind: "character", minimumSourceConstellation: 2 },
-      target: "elementalMastery",
-      targetFilter: { recipientSourceRelation: "not_source" },
-      value: { kind: "fixed", value: 200 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "yae_miko.constellation.4.sakura_channeling.after_sesshou_sakura_hit.electro_damage_bonus",
-      label: "绯樱引雷章 · C4 杀生樱落雷命中后的5秒内（队伍雷元素伤害加成20%）",
-      source: { characterId: "YaeMiko", kind: "character", minimumSourceConstellation: 4 },
-      target: "damageBonus",
-      targetFilter: { elements: ["electro"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "automatic",
-      id: "yae_miko.constellation.6.sesshou_sakura.level_three.enemy_defense_ignore",
-      label: "大杀生咒禁 · C6 杀生樱落雷无视60%防御力",
-      source: { characterId: "YaeMiko", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyDefenseIgnore",
-      targetFilter: {
-        actionIds: [
-          "yae_miko.skill.yakan_evocation.sesshou_sakura.level_three_bolt",
-          "yae_miko.skill.yakan_evocation.sesshou_sakura.level_three_bolt.aggravate"
-        ]
-      },
-      value: { kind: "fixed", value: 0.6 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "yae_miko.constellation.6.self.stellar_superconduct.crit_damage",
-      label: "大杀生咒禁 · C6 八重神子造成的星超导反应暴击伤害提高200%",
-      source: { characterId: "YaeMiko", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: { recipientSourceRelation: "source", specialReactionKinds: ["stellar_superconduct"] },
-      value: { kind: "fixed", value: 2 }
-    }
-  ],
+  actionEffects: yaeMikoConstellationProjection.actionEffects,
   characterId: "YaeMiko",
   metrics: [
     {
@@ -399,11 +334,8 @@ export const yaeMikoCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit, one level-one Sesshou Sakura bolt, one three-Sakura bolt, its Aggravate variant, Great Secret Art: Tenko Kenshin's initial lightning, and Purification Proclamation's 200% ATK Radiance follow-up are verified. The selected Sesshou Sakura metrics fix exactly three deployed Sakura: below C2 they use the rank-three skill[2] coefficient, while C2 and above automatically multiply that coefficient by 1.25, exactly matching the rank-four skill[3] table at every talent level. At ascension 4+, A4's Elemental Mastery × 0.15% Sesshou Sakura damage bonus is included. The selected Stellar-Superconduct metric contains only the locked passive's 200% ATK follow-up and excludes both its preceding 80% ATK ordinary Electro addition and A1's separate 50% ATK Stellar-Superconduct strike. Under Radiance: Stellar-Conduct, C1's reachable trigger grants the party 50% Electro and Stellar-Superconduct damage. C2 also grants 200 Elemental Mastery to Yae Miko and the current active character, while C4's maximum-reachable post-Sakura-hit state adds 20% Electro damage to the party. C3/C5 raise the matching skill/burst table. C6 makes either declared three-Sakura bolt ignore 60% enemy defense and grants Yae Miko's own Stellar-Superconduct damage 200% CRIT DMG. Placement, recurrence, duration, targeting, external infusions, other dynamic buff-state behavior, and rotation behavior remain outside these single-hit metrics.",
+    "保留三座杀生樱单次落雷、超激化及祓所之讬宣200%攻击星超导三个指标；不合入此前80%普通雷伤或A1另一段50%星伤。三座杀生樱默认已布置、相互连接并命中过，C2起肆阶倍率为叁阶的1.25倍，C3/C5累计读取有效E/Q等级。C1仅本人能触发超导／星超导或造成合法星超导伤害时，自动准备全队50%雷伤与星超导增伤；C2本人和真实前台各200精通，本人前台不重复，不给其他后台。C4命中后全队20%雷伤自动准备，升级C4本人Q另加100%普通增伤。C6杀生樱无视60%防御、本人星超导暴伤200%分别作用于对应类别。全部命座沿统一归属投影和真实前后台链路求值；范围、能量、持续时间和循环次数不折算单次伤害。",
   label: yaeMikoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: yaeMikoConstellationProjection.talentLevelConstellationBonuses
 }

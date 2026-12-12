@@ -2,11 +2,15 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { dahliaDefinition } from "./definition.js"
+import { dahliaConstellations, dahliaConstellationProjection, dahliaFavorPrepared, dahliaC6AttackSpeedEffectId } from "./constellations.js"
+
+const a4AttackSpeedEffectId = "dahlia.passive.spirited_prayer.attack_speed"
 
 export const dahliaCombatCoverage: CharacterCombatCoverage = {
+  constellations: dahliaConstellations,
   capabilities: [
     declareSkillCastCapability("dahlia", 1),
-    { id: "dahlia.kit.retained-shield", label: "圣护明辉护盾保护当前场上角色", kind: "shield", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
+    { id: "dahlia.kit.retained-shield", label: "圣眷护盾保护当前场上角色", kind: "shield", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     ...declareWeaponHitCapabilities(dahliaDefinition),
     declareHitCapability("dahlia.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["hydro"]),
   ],
@@ -97,8 +101,18 @@ export const dahliaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   characterId: "Dahlia",
+  actionEffects: [
+    ...dahliaConstellationProjection.actionEffects,
+    { activation: "automatic", id: a4AttackSpeedEffectId, label: "黠巧欢愉的祈颂 · A4 生命转攻速（上限20%）",
+      lifecycle: dahliaFavorPrepared, requiresRecipientOnField: true,
+      source: { characterId: "Dahlia", kind: "character", minimumSourceAscension: 4 },
+      target: "attackSpeedBonus", value: { kind: "final_hp", maximumValue: { kind: "fixed", value: 0.2 },
+        multiplier: { kind: "talent_parameter", parameter: { source: "talent", talentSlot: "passive", groupId: "passive2",
+          parameterIndex: 0, id: "spirited-prayer-hp-to-attack-speed" } } }
+    }
+  ],
   detail:
-    "One Mist-Ritual Purification hit and Radiant Psalter's initial AoE remain verified lower-level Hydro actions but are not selected outputs. The first support metric calculates one Favonian Favor's non-Hydro base absorption as Dahlia's Max HP × burst[2] plus burst[1], before recipient Shield Strength. The second reports C6's fixed 10% Attack Speed granted to the current active character while Favonian Favor is active; its revival clause changes survivability rather than a numeric combat metric. Shield renewal timing, Benediction stacks, and rotation behavior remain outside these outputs.",
+    "单面圣眷护盾为最终生命×有效Q等级burst[2]+burst[1]，再乘受盾者强效；C2默认祝颂重新唤盾后，前台获得25%强效。完整攻速为A4最终生命×0.000005（最多20%）再加C6的10%，分别校验突破/命座；仅真实前台受益。保留原指标ID兼容旧选择，低命也可查询攻速。不合计盾刷新次数，不把攻速换算成单次伤害，复活不另作治疗指标。",
   label: dahliaDefinition.name,
   metrics: [
     {
@@ -118,7 +132,7 @@ export const dahliaCombatCoverage: CharacterCombatCoverage = {
       },
       id: "dahlia.burst.radiant_psalter.favonian_favor.base_absorption",
       kind: "scalar",
-      label: "辉光圣歌 / 西风恩典护盾基础吸收量（非水元素伤害）",
+      label: "纯耀的祷咏 / 圣眷护盾吸收量（非水元素伤害）",
       ratioParameter: {
         reference: {
           groupId: "burst",
@@ -132,9 +146,10 @@ export const dahliaCombatCoverage: CharacterCombatCoverage = {
           { expectedValue: 0.06048, talentLevel: 10 }
         ]
       },
-      recipientRequirements: [],
+      recipientRequirements: [{ kind: "recipient_on_field", label: "受益角色必须为真实前台" }],
       scalingStat: "hp",
       semantic: "shield",
+      sourceShieldCapabilityId: "dahlia.kit.retained-shield",
       sourceActionId: "dahlia.burst.radiant_psalter.favonian_favor.shield",
       status: "verified",
       target: "friendly_recipient",
@@ -142,13 +157,13 @@ export const dahliaCombatCoverage: CharacterCombatCoverage = {
     },
     {
       characterId: "Dahlia",
-      id: "dahlia.constellation.6.may_all_rejoice.favonian_favor.attack_speed_bonus",
+      id: "dahlia.burst.radiant_psalter.favonian_favor.attack_speed_bonus",
+      legacyIds: ["dahlia.constellation.6.may_all_rejoice.favonian_favor.attack_speed_bonus"],
       kind: "scalar",
-      minimumSourceConstellation: 6,
-      label: "愿一切欢睦陪伴你 / C6 西风之眷状态下攻击速度提升",
+      label: "纯耀的祷咏 / 西风之眷·攻击速度提升",
       ratio: 0,
-      ratioConstellationBonuses: [{ minimumConstellation: 6, value: 0.1 }],
-      recipientRequirements: [],
+      postCapActionEffectIds: [a4AttackSpeedEffectId, dahliaC6AttackSpeedEffectId],
+      recipientRequirements: [{ kind: "recipient_on_field", label: "受益角色必须为真实前台" }],
       semantic: "attack_speed_bonus",
       sourceActionId: "dahlia.burst.radiant_psalter.favonian_favor.shield",
       status: "verified",
@@ -157,8 +172,5 @@ export const dahliaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: dahliaConstellationProjection.talentLevelConstellationBonuses
 }

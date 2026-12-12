@@ -1,4 +1,4 @@
-import { getCombatActionDefinition, type CombatActionMetadata, xianglingNationalBuiltinBuild } from "@gscombat/content"
+import { getCombatActionDefinition, getCombatActionEffectDefinition, type CombatActionMetadata, xianglingNationalBuiltinBuild } from "@gscombat/content"
 import { afterAll, describe, expect, it } from "vitest"
 import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 
@@ -12,6 +12,14 @@ function requireAction(actionId: string) {
   const action = getCombatActionDefinition(actionId)
   if (!action) throw new Error(`Missing declared action: ${actionId}`)
   return action
+}
+
+/** Compares equipment contributions without treating an automatic character talent as a weapon value. */
+function equipmentDamageBonus(result: ReturnType<typeof resolveCombatActionEffects>): number {
+  return result.appliedEffects.filter(effect => {
+    const kind = getCombatActionEffectDefinition(effect.id)?.source.kind
+    return effect.target === "damageBonus" && (kind === "weapon" || kind === "artifact_set")
+  }).reduce((total, effect) => total + effect.value, 0)
 }
 
 function withArtifactSet(setId: string) {
@@ -117,7 +125,7 @@ describe("current-action equipment effects", () => {
     const result = resolveCombatActionEffects({ gameData, action, primary,
       teammates: providers.map((characterId) => withCharacter(characterId)), activeEffectIds: [],
       baseEnergyRecharge: 1, enemyCount: 1 })
-    expect(result[stat]).toBeCloseTo(value, 10)
+    expect(stat === "damageBonus" ? equipmentDamageBonus(result) : result[stat]).toBeCloseTo(value, 10)
   })
 
   it("converts Flowing Purity's fully cleared 24%-HP bond only with applicable healing", () => {
@@ -182,7 +190,8 @@ describe("current-action equipment effects", () => {
       teammates: [holder, conversion, hydro], activeEffectIds: [], baseEnergyRecharge: 1, enemyCount: 1
     })
     expect(gameData.getWeapon(holder.weapon.weaponId)?.weaponType).toBe(gameData.getCharacter("Gorou")?.weaponType)
-    expect(teammateResult.damageBonus).toBeCloseTo(0.4)
+    expect(equipmentDamageBonus(teammateResult)).toBeCloseTo(0.4)
+    expect(teammateResult.damageBonus).toBeCloseTo(0.4 + 0.12) // Qualified weapon plus prepared Ningguang A4.
     expect(teammateResult.specialReactionDamageBonus).toBe(0)
     expect(teammateResult.appliedEffects).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: partyEffectId, sourceId: holder.buildId, value: 0.4 })
@@ -191,7 +200,7 @@ describe("current-action equipment effects", () => {
       gameData, action: requireAction("gorou.skill.inuzaka_all_round_defense"), primary: holder,
       teammates: [geoRecipient, conversion, hydro], activeEffectIds: [], baseEnergyRecharge: 1, enemyCount: 1
     })
-    expect(holderResult.damageBonus).toBeCloseTo(0.8)
+    expect(equipmentDamageBonus(holderResult)).toBeCloseTo(0.8)
     expect(holderResult.appliedEffects.some((effect) => effect.id === partyEffectId)).toBe(false)
   })
 
@@ -216,7 +225,8 @@ describe("current-action equipment effects", () => {
       activeEffectIds: effectIds,
       baseEnergyRecharge: 1,
       enemyCount: 1,
-      primary: { ...withWeapon("Azurelight"), characterId: "Skirk" },
+      // Isolate the weapon from Skirk's automatically prepared C2 attack bonus.
+      primary: { ...withWeapon("Azurelight"), characterId: "Skirk", constellation: 0 },
       teammates: []
     })
 
@@ -399,7 +409,7 @@ describe("current-action equipment effects", () => {
       enemyCount: 1,
       moonsignLevel: "ascendant_gleam",
       primary: withArtifactSet("TestNoArtifactSet"),
-      teammates: [withArtifactSet("SilkenMoonsSerenade")]
+      teammates: [{ ...withArtifactSet("SilkenMoonsSerenade"), characterId: "Xingqiu", constellation: 0 }]
     })
 
     expect(initial.elementalMastery).toBeCloseTo(120) // Actual full Moonsign wins over a retired initial-state selection.
@@ -476,11 +486,14 @@ describe("current-action equipment effects", () => {
       activeEffectIds: ["artifact.viridescent-venerer.4pc.after-pyro-swirl.pyro-resistance-shred"],
       baseEnergyRecharge: 1,
       enemyCount: 1,
-      primary: withArtifactSet("TestNoArtifactSet"),
+      // Isolate the set's 40% shred from Xiangling's automatically prepared C1.
+      primary: { ...withArtifactSet("TestNoArtifactSet"), constellation: 0 },
       teammates: [{ ...withArtifactSet("ViridescentVenerer"), characterId: "KaedeharaKazuha" }]
     })
 
-    expect(blizzardStrayer.damageBonus).toBeCloseTo(0.15)
+    // Isolate this set from Ganyu's independently prepared A4 and C4 bonuses.
+    expect(blizzardStrayer.appliedEffects.filter(effect => effect.id.startsWith("artifact.blizzard-strayer.") &&
+      effect.target === "damageBonus").reduce((sum, effect) => sum + effect.value, 0)).toBeCloseTo(0.15)
     expect(blizzardStrayer.critRate).toBeCloseTo(0.4)
     expect(viridescentTwoPiece.damageBonus).toBeCloseTo(0.15)
     expect(viridescentTeammate.enemyResistanceReduction).toBeCloseTo(0.4)
@@ -499,7 +512,7 @@ describe("current-action equipment effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: withArtifactSet("TestNoArtifactSet"),
-      teammates: [withArtifactSet("ArchaicPetra")]
+      teammates: [{ ...withArtifactSet("ArchaicPetra"), characterId: "Ningguang", constellation: 0 }]
     })
     const wrongElement = resolveEffects("xiangling.burst.pyronado.reverse_vaporize", "ArchaicPetra", [hydroEffectId])
 
@@ -516,7 +529,7 @@ describe("current-action equipment effects", () => {
         baseEnergyRecharge: 1,
         enemyCount: 1,
         primary: withArtifactSet("TestNoArtifactSet"),
-        teammates: [withArtifactSet("ArchaicPetra")]
+        teammates: [{ ...withArtifactSet("ArchaicPetra"), characterId: "Ningguang", constellation: 0 }]
       })
     ).toThrow("archaic-petra-crystallize-element")
   })
@@ -665,8 +678,8 @@ describe("current-action equipment effects", () => {
     expect(gladiatorsFinale.damageBonus).toBeCloseTo(0.35)
     expect(gladiatorsFinaleCatalyst.damageBonus).toBeCloseTo(0)
     expect(wanderersTroupe.elementalMastery).toBeCloseTo(80)
-    expect(wanderersTroupe.damageBonus).toBeCloseTo(0.35)
-    expect(wanderersTroupeSkill.damageBonus).toBeCloseTo(0)
+    expect(equipmentDamageBonus(wanderersTroupe)).toBeCloseTo(0.35)
+    expect(equipmentDamageBonus(wanderersTroupeSkill)).toBeCloseTo(0)
   })
 
   it("resolves fully reviewed current-state artifact sets without inferring a rotation", () => {
@@ -677,6 +690,7 @@ describe("current-action equipment effects", () => {
     const deepGalleriesNormalEffectId =
       "artifact.finale-of-the-deep-galleries.4pc.zero-energy.normal-damage-bonus"
     const resolveDeepGalleriesNormal = (actionId: string, characterId: string) => resolveCombatActionEffects({
+      gameData,
       action: requireAction(actionId),
       activeEffectIds: [deepGalleriesNormalEffectId],
       baseEnergyRecharge: 1,
@@ -721,7 +735,22 @@ describe("current-action equipment effects", () => {
     )
     expect(deepGalleriesSkirkNormal.damageBonus).toBeCloseTo(0.75)
     expect(deepGalleriesSkirkNormal.appliedEffects.map((effect) => effect.id)).toContain(deepGalleriesNormalEffectId)
-    expect(deepGalleriesMavuikaNormal.damageBonus).toBeCloseTo(0.6)
+    // This fixture inherits a C6 build. The set still contributes 60%; prepared A4/C4 are separate character effects.
+    const mavuikaArtifactBonus = deepGalleriesMavuikaNormal.appliedEffects
+      .filter((effect) => effect.id.startsWith("artifact.finale-of-the-deep-galleries.") && effect.target === "damageBonus")
+      .reduce((sum, effect) => sum + effect.value, 0)
+    expect(mavuikaArtifactBonus).toBeCloseTo(0.6)
+    const mavuikaKiongozi = deepGalleriesMavuikaNormal.appliedEffects.filter((effect) => [
+      "mavuika.passive.kiongozi.after_burst.on_field_damage_bonus",
+      "mavuika.constellation.4.the-leaders-resolve.kiongozi.damage-bonus"
+    ].includes(effect.id))
+    expect(mavuikaKiongozi).toHaveLength(2)
+    expect(mavuikaKiongozi).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "mavuika.passive.kiongozi.after_burst.on_field_damage_bonus", target: "damageBonus", value: 0.4 }),
+      expect.objectContaining({ id: "mavuika.constellation.4.the-leaders-resolve.kiongozi.damage-bonus", target: "damageBonus", value: 0.1 })
+    ]))
+    expect(deepGalleriesMavuikaNormal.damageBonus).toBeCloseTo(
+      mavuikaArtifactBonus + mavuikaKiongozi.reduce((sum, effect) => sum + effect.value, 0))
     expect(deepGalleriesMavuikaNormal.appliedEffects.map((effect) => effect.id)).toContain(deepGalleriesNormalEffectId)
     expect(nighttimeWhispers.attackPercent).toBeCloseTo(0.18)
     expect(nighttimeWhispers.damageBonus).toBeCloseTo(0.2) // No Geo/Hydro conversion or ordinary crystallize partner.
@@ -977,16 +1006,16 @@ describe("current-action equipment effects", () => {
     ])
     const kitain = resolveQualifiedWeaponEffects("xiangling.skill.guoba.single_flame_breath", "KitainCrossSpear")
 
-    expect(festering.damageBonus).toBeCloseTo(0.16)
+    expect(equipmentDamageBonus(festering)).toBeCloseTo(0.16)
     expect(festering.critRate).toBeCloseTo(0.06)
-    expect(blackSword.damageBonus).toBeCloseTo(0.2)
-    expect(katsuragikiri.damageBonus).toBeCloseTo(0.06)
-    expect(whiteTassel.damageBonus).toBeCloseTo(0.24)
-    expect(skywardPride.damageBonus).toBeCloseTo(0.08)
+    expect(equipmentDamageBonus(blackSword)).toBeCloseTo(0.2)
+    expect(equipmentDamageBonus(katsuragikiri)).toBeCloseTo(0.06)
+    expect(equipmentDamageBonus(whiteTassel)).toBeCloseTo(0.24)
+    expect(equipmentDamageBonus(skywardPride)).toBeCloseTo(0.08)
     expect(skywardPride.additionalDamageEvents).toEqual([])
-    expect(seaLord.damageBonus).toBeCloseTo(0.12)
+    expect(equipmentDamageBonus(seaLord)).toBeCloseTo(0.12)
     expect(seaLord.additionalDamageEvents).toEqual([])
-    expect(kitain.damageBonus).toBeCloseTo(0.06)
+    expect(equipmentDamageBonus(kitain)).toBeCloseTo(0.06)
   })
 
   it("resolves a self-owned same-hit additive term without creating an independent damage event", () => {
@@ -1051,11 +1080,8 @@ describe("current-action equipment effects", () => {
       "xiangling.burst.pyronado.reverse_vaporize",
       "MouunsMoon",
       [],
-      [
-        { ...xianglingNationalBuiltinBuild, buildId: "test.mouun.teammate-1" },
-        { ...xianglingNationalBuiltinBuild, buildId: "test.mouun.teammate-2" },
-        { ...xianglingNationalBuiltinBuild, buildId: "test.mouun.teammate-3" }
-      ]
+      // Three distinct 80-energy teammates preserve the 320-energy refinement fixture.
+      ["Xingqiu", "Beidou", "Qiqi"].map((characterId) => withCharacter(characterId))
     )
     const raven = resolveWeaponEffects("xiangling.skill.guoba.single_flame_breath", "RavenBow", [
       "weapon.raven-bow.hydro-or-pyro-aura.damage-bonus"
@@ -1078,14 +1104,14 @@ describe("current-action equipment effects", () => {
 
     expect(stringless.damageBonus).toBeCloseTo(0.24)
     expect(rustNormal.damageBonus).toBeCloseTo(0.4)
-    expect(rustCharged.damageBonus).toBeCloseTo(-0.1)
+    expect(equipmentDamageBonus(rustCharged)).toBeCloseTo(-0.1)
     expect(mouunsMoon.damageBonus).toBeCloseTo(0.384)
     expect(raven.damageBonus).toBeCloseTo(0.12)
     // A solo Pyro holder cannot supply a Hydro/Electro aura or a Hydro reaction.
     expect(magicGuide.damageBonus).toBe(0)
     expect(emeraldOrb.attackPercent).toBe(0)
     expect(solarPearl.damageBonus).toBeCloseTo(0.2)
-    expect(dodoco.damageBonus).toBeCloseTo(0.16)
+    expect(equipmentDamageBonus(dodoco)).toBeCloseTo(0.16)
     expect(oathswornEye.energyRecharge).toBeCloseTo(0.24)
   })
 
@@ -1153,7 +1179,7 @@ describe("current-action equipment effects", () => {
       "weapon.skyrider-sword.after-burst.attack-percent"
     ])
 
-    expect(calamityOfEshu.damageBonus).toBe(0) // No applicable shield, despite the legacy IDs.
+    expect(equipmentDamageBonus(calamityOfEshu)).toBe(0) // No applicable shield, despite the legacy IDs.
     expect(calamityOfEshu.critRate).toBe(0)
     expect(fluteOfEzpitzal.defensePercent).toBeCloseTo(0.16)
     expect(tidalShadow.attackPercent).toBe(0) // No healer.
@@ -1171,11 +1197,8 @@ describe("current-action equipment effects", () => {
       "xiangling.burst.pyronado.reverse_vaporize",
       "Akuoumaru",
       [],
-      [
-        { ...xianglingNationalBuiltinBuild, buildId: "test.akuoumaru.teammate-1" },
-        { ...xianglingNationalBuiltinBuild, buildId: "test.akuoumaru.teammate-2" },
-        { ...xianglingNationalBuiltinBuild, buildId: "test.akuoumaru.teammate-3" }
-      ]
+      // Same 320-energy budget without duplicating a character's automatic effects.
+      ["Xingqiu", "Beidou", "Qiqi"].map((characterId) => withCharacter(characterId))
     )
     const beacon = resolveWeaponEffects("xiangling.skill.guoba.single_flame_breath", "BeaconOfTheReedSea", [
       "weapon.beacon-of-the-reed-sea.after-skill-hit.attack-percent",
@@ -1218,7 +1241,8 @@ describe("current-action equipment effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: withWeapon("TestNoWeapon"),
-      teammates: [{ ...withWeapon("WolfsGravestone", 5), buildId: "test.wolfs-gravestone.r5-teammate" }]
+      teammates: [{ ...withWeapon("WolfsGravestone", 5), characterId: "Diluc", constellation: 0,
+        buildId: "test.wolfs-gravestone.r5-teammate" }]
     })
 
     expect(akuoumaru.damageBonus).toBeCloseTo(0.384)
@@ -1674,7 +1698,7 @@ describe("current-action equipment effects", () => {
       teammates: []
     })
 
-    expect(teammateGeoAction.damageBonus).toBe(0) // No Lunar-Crystallize provider for Mooncage.
+    expect(equipmentDamageBonus(teammateGeoAction)).toBe(0) // No Lunar-Crystallize provider for Mooncage.
     expect(teammateGeoAction.appliedEffects).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: goldenFrostboundOathR5Teammate.buildId })])
     )
@@ -1875,7 +1899,7 @@ describe("current-action equipment effects", () => {
     expect(calamityQuellerOffField.attackPercent).toBeCloseTo(0.192) // Legacy off-field ID cannot alter capture presence.
     expect(cashflowNormal.attackPercent).toBeCloseTo(0.16)
     expect(cashflowNormal.damageBonus).toBeCloseTo(0.48)
-    expect(cashflowCharged.damageBonus).toBeCloseTo(0.42)
+    expect(equipmentDamageBonus(cashflowCharged)).toBeCloseTo(0.42)
     expect(cloudforged.elementalMastery).toBe(40) // Diona can pay once, but her 20-second burst cannot pay twice in 18 seconds.
     expect(compoundBow.attackPercent).toBeCloseTo(0.16)
     expect(() =>
@@ -2013,7 +2037,7 @@ describe("current-action equipment effects", () => {
     expect(gestOfTheMightyWolf.damageBonus).toBeCloseTo(0.3)
     expect(gestOfTheMightyWolf.critDamage).toBe(0) // The wearer lacks Hexerei qualification.
     expect(goldenFrostboundOath.defensePercent).toBeCloseTo(0.16)
-    expect(goldenFrostboundOath.damageBonus).toBeCloseTo(0.4)
+    expect(equipmentDamageBonus(goldenFrostboundOath)).toBeCloseTo(0.4)
     expect(hakushinRing.damageBonus).toBeCloseTo(0.2)
     expect(hakushinRing.appliedEffects).toEqual(
       expect.arrayContaining([expect.objectContaining({ sourceId: "test.hakushin-ring.r5-teammate" })])
@@ -2150,7 +2174,7 @@ describe("current-action equipment effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: withWeapon("TestNoWeapon"),
-      teammates: [withWeapon("PrimordialJadeCutter")]
+      teammates: [{ ...withWeapon("PrimordialJadeCutter"), characterId: "Kaeya", constellation: 0 }]
     })
     const primordialJadeWingedSpear = resolveWeaponEffects(
       "xiangling.skill.guoba.single_flame_breath",
@@ -2314,7 +2338,7 @@ describe("current-action equipment effects", () => {
     expect(sacrificersStaff.attackPercent).toBeCloseTo(0.08) // Solo team has one elemental type.
     expect(sacrificersStaff.energyRecharge).toBeCloseTo(0.06)
     expect(scionOfTheBlazingSun.additionalDamageEvents).toEqual([])
-    expect(scionOfTheBlazingSun.damageBonus).toBeCloseTo(0.28)
+    expect(equipmentDamageBonus(scionOfTheBlazingSun)).toBeCloseTo(0.28)
     expect(sequenceOfSolitude.additionalDamageEvents).toEqual([])
     expect(sequenceOfSolitudeSkill.additionalDamageEvents).toEqual([])
     expect(sequenceOfSolitudeBurst.additionalDamageEvents).toEqual([])
@@ -2388,7 +2412,7 @@ describe("current-action equipment effects", () => {
     expect(theDaybreakChronicles.damageBonus).toBe(0) // Holder is not off field.
     expect(theDockhandsAssistant.elementalMastery).toBe(0) // No healing provider.
     expect(theFirstGreatMagic.attackPercent).toBe(0)
-    expect(theFirstGreatMagic.damageBonus).toBeCloseTo(0.16)
+    expect(equipmentDamageBonus(theFirstGreatMagic)).toBeCloseTo(0.16)
     expect(theFluteR4.additionalDamageEvents).toEqual([])
     expect(theUnforged.attackPercent).toBeCloseTo(0.2)
     expect(() =>
@@ -2501,7 +2525,7 @@ describe("current-action equipment effects", () => {
     expect(thunderingPulse.attackPercent).toBeCloseTo(0.2)
     expect(thunderingPulse.damageBonus).toBeCloseTo(0.4)
     expect(tomeOfTheEternalFlow.hpPercent).toBeCloseTo(0.16)
-    expect(tomeOfTheEternalFlow.damageBonus).toBeCloseTo(0.42)
+    expect(equipmentDamageBonus(tomeOfTheEternalFlow)).toBeCloseTo(0.42)
     expect(tulaytullahsRemembrance.damageBonus).toBeCloseTo(0.48)
     expect(ultimateOverlordsMegaMagicSword.attackPercent).toBeCloseTo(0.24)
     expect(verdict.attackPercent).toBeCloseTo(0.2)
@@ -2560,7 +2584,7 @@ describe("current-action equipment effects", () => {
     expect(coolSteel.damageBonus).toBe(0) // No Hydro/Cryo provider.
     expect(darkIronSword.attackPercent).toBe(0) // No Electro reaction partner.
     expect(debateClub.additionalDamageEvents).toEqual([])
-    expect(ferrousShadow.damageBonus).toBeCloseTo(0.3)
+    expect(equipmentDamageBonus(ferrousShadow)).toBeCloseTo(0.3)
     expect(() =>
       resolveWeaponEffects("xiangling.skill.guoba.single_flame_breath", "WolfFang", [
         "weapon.wolf-fang.skill-hit.1-stack.crit-rate",
@@ -2587,7 +2611,7 @@ describe("current-action equipment effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: withWeapon("TestNoWeapon"),
-      teammates: [withWeapon("ThrillingTalesOfDragonSlayers")]
+      teammates: [{ ...withWeapon("ThrillingTalesOfDragonSlayers"), characterId: "Barbara", constellation: 0 }]
     })
     const twinNephrite = resolveWeaponEffects("xiangling.skill.guoba.single_flame_breath", "TwinNephrite", [
       "weapon.twin-nephrite.after-defeat.attack-percent"
@@ -2659,7 +2683,9 @@ describe("current-action equipment effects", () => {
     const r1 = resolveFinale(1, true)
     const r5 = resolveFinale(5, true)
     const unavailable = resolveFinale(5, false, [afterSkillEffectId, fullClearEffectId])
-    expect(r1.attackPercent).toBeCloseTo(0.12)
+    expect(r1.appliedEffects.filter((effect) => effect.id === afterSkillEffectId)).toEqual([
+      expect.objectContaining({ target: "attackPercent", value: 0.12 })
+    ])
     expect(resolveFinalHpToFlatAttack(20_000, r1)).toBeCloseTo(120)
     expect(resolveFinalHpToFlatAttack(30_000, r1)).toBeCloseTo(150)
     expect(resolveFinalHpToFlatAttack(20_000, r5)).toBeCloseTo(240)

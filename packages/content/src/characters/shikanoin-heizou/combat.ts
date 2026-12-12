@@ -2,6 +2,7 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { shikanoinHeizouDefinition } from "./definition.js"
+import { shikanoinHeizouConstellations, shikanoinHeizouConstellationProjection } from "./constellations.js"
 
 export const shikanoinHeizouCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
@@ -139,6 +140,7 @@ export const shikanoinHeizouCombatCoverage: CharacterCombatCoverage = {
       element: shikanoinHeizouDefinition.element,
       evaluator: "declared_direct",
       id: "shikanoin_heizou.skill.heartstopper_strike.four_declension_conviction",
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -178,32 +180,23 @@ export const shikanoinHeizouCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
+    ...shikanoinHeizouConstellationProjection.actionEffects,
     {
-      activation: "automatic",
-      id: "shikanoin_heizou.constellation.6.arresting_mystery.four_declension_conviction.crit_rate",
-      label: "奇想天开捕物帐 · C6 四层变格·正论暴击率提高16%",
-      source: { characterId: "ShikanoinHeizou", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: {
-        actionIds: ["shikanoin_heizou.skill.heartstopper_strike.four_declension_conviction"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.16 }
-    },
-    {
-      activation: "automatic",
-      id: "shikanoin_heizou.constellation.6.arresting_mystery.four_declension_conviction.crit_damage",
-      label: "奇想天开捕物帐 · C6 四层变格·正论暴击伤害提高32%",
-      source: { characterId: "ShikanoinHeizou", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["shikanoin_heizou.skill.heartstopper_strike.four_declension_conviction"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.32 }
+      id: "shikanoin_heizou.passive.penetrative_reasoning.party_mastery", activation: "automatic",
+      label: "因由勘破 · 勠心拳命中后其他队友元素精通提高80点",
+      source: { kind: "character", characterId: "ShikanoinHeizou", minimumSourceAscension: 4 },
+      lifecycle: { kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "capability", sourceFieldPresence: "on_field",
+          capability: { kind: "damage_hit", provider: "source", recipient: "source", hitKinds: ["skill"] } },
+        explanation: "默认此前勠心拳已命中、10秒窗口已准备，退场保留；其他队友前后台均可受益，本人不吃。" },
+      target: "elementalMastery", targetFilter: { recipientSourceRelation: "not_source" },
+      value: { kind: "talent_parameter", parameter: {
+        id: "a4-party-mastery", groupId: "passive2", parameterIndex: 1, source: "talent", talentSlot: "passive"
+      } }
     }
   ],
   characterId: "ShikanoinHeizou",
+  constellations: shikanoinHeizouConstellations,
   metrics: [
     {
       actionId: "shikanoin_heizou.skill.heartstopper_strike.four_declension_conviction",
@@ -217,11 +210,8 @@ export const shikanoinHeizouCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit, one Heartstopper Strike tap at zero Declension stacks, and Windmuster Kick's Vacuum Slug remain verified baseline C0 attack-scaling Anemo damage. The selected C0 metric is one Heartstopper Strike at exactly four Declension stacks with Conviction: skill[0] plus four times skill[1] plus skill[2], all times Attack. That is 568.8% Attack at Talent Level 1 and 1023.84% at Level 10. The fixed four-stack input does not infer stack generation, hold timing, or Conviction activation. Because the selected action already fixes all four Declension stacks, C6 automatically adds its corresponding 16% Crit Rate and 32% Crit DMG to that action only. It does not preset a target aura or reaction, so it excludes Windmuster Iris, its later elemental explosion, and target count. No external infusion, passives, other constellations, timing, external effects, or other character states are modeled.",
+    "勠心拳按四层变格与正论单次命中：最终攻击×(skill[0]+4×skill[1]+skill[2])；累计C3加级，C6仅该满层E增加16%暴击率和32%暴伤。A4默认此前E命中，80精通给予其他队友、退场保留，不给本人。C1不突破四层上限，攻速、聚怪和回能不折算单次伤害。",
   label: shikanoinHeizouDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: shikanoinHeizouConstellationProjection.talentLevelConstellationBonuses
 }

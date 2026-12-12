@@ -9,6 +9,7 @@ import type {
 import type { CharacterBuild } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
 import type { FieldContext } from "../core/field-presence.js"
+import type { ConstellationEffectObserver } from "../core/constellation-observation.js"
 
 /** One content-owned automatic or explicitly selected snapshot contribution resolved for a target action. */
 export interface AppliedCombatActionEffect {
@@ -36,6 +37,11 @@ export interface ResolvedAdditionalDamageEvent {
   readonly coefficient: number
   readonly element: Element
   readonly expectedTriggerProbability: number
+  /** Present until the evaluator supplies the named triggering event's final Crit Rate. */
+  readonly expectedTriggerProbabilitySource?: Extract<
+    CombatActionAdditionalDamageEvent["expectedTriggerProbability"],
+    { readonly kind: "action_final_crit_rate" }
+  >
   readonly flatDamage?: number
   readonly id: string
   readonly label: string
@@ -62,6 +68,16 @@ export interface ResolvedFinalHpSourcedDamageBonus {
   readonly multiplier: number
 }
 
+/** One eligible ordinary flat addition with its resolved source-owned charge policy. */
+export interface ResolvedBaseDamageFlatHitQuota {
+  readonly effectId: string
+  readonly sourceId: string
+  readonly groupId: string
+  readonly count: number
+  readonly consumes: boolean
+  readonly value: number
+}
+
 /** Stat-stage totals and auditable source entries materialized for the selected action only. */
 export interface ResolvedCombatActionEffects {
   readonly additionalDamageEvents: readonly ResolvedAdditionalDamageEvent[]
@@ -70,6 +86,8 @@ export interface ResolvedCombatActionEffects {
   /** Flat addition to character plus weapon Base ATK, multiplied by every applicable ATK% contribution. */
   readonly baseAttackFlat: number
   readonly baseDamageFlat: number
+  /** Internal event preparation, not mutable state or a saved/requested remaining-charge input. */
+  readonly baseDamageFlatHitQuotas?: readonly ResolvedBaseDamageFlatHitQuota[]
   readonly flatAttack: number
   readonly critDamage: number
   readonly critRate: number
@@ -102,6 +120,8 @@ export interface ResolvedCombatActionEffects {
   readonly enemyResistanceReduction: number
   readonly energyRecharge: number
   readonly elementalMastery: number
+  /** Source-side outgoing healing bonus consumed only by support metrics. */
+  readonly healingBonus: number
   /** Sum of self-owned final-maximum-HP-to-flat-attack ratios, applied after final HP is known. */
   readonly finalHpToFlatAttack: number
   /** Sum of self-owned final-maximum-HP-to-elemental-mastery ratios, applied after final HP is known. */
@@ -157,6 +177,7 @@ export const EMPTY_COMBAT_ACTION_EFFECTS: ResolvedCombatActionEffects = {
   enemyResistanceReduction: 0,
   energyRecharge: 0,
   elementalMastery: 0,
+  healingBonus: 0,
   finalHpToFlatAttack: 0,
   finalHpToElementalMastery: 0,
   finalElementalMasteryToFlatAttack: 0,
@@ -168,6 +189,9 @@ export const EMPTY_COMBAT_ACTION_EFFECTS: ResolvedCombatActionEffects = {
 }
 
 export interface ResolveCombatActionEffectCandidatesInput {
+  readonly constellationObserver?: ConstellationEffectObserver | undefined
+  /** Validated parameters of this action, shared with source-stat assembly and additional hits. */
+  readonly resolvedActionParameters?: ReadonlyMap<string, number>
   readonly targetFrozen?: boolean
   readonly fieldContext?: FieldContext
   readonly action: CombatActionMetadata
@@ -205,14 +229,18 @@ export interface ResolveCombatActionEffectCandidatesInput {
   readonly actionOwnerBuildId?: string
   /** Final maximum HP keyed by eligible effect source build, resolved before source-owned conversion effects. */
   readonly sourceFinalHpByBuildId?: ReadonlyMap<string, number>
+  /** Source panel CR before percentage sharing, never target/action-dependent hit CR. */
+  readonly sourcePanelCritRateByBuildId?: ReadonlyMap<string, number>
   /** Final elemental mastery keyed by eligible effect source build, resolved before source-owned conversion effects. */
   readonly sourceFinalElementalMasteryByBuildId?: ReadonlyMap<string, number>
   /** Elemental mastery before final-EM party sharing, used to keep those shares non-recursive. */
   readonly sourceElementalMasteryBeforeShareByBuildId?: ReadonlyMap<string, number>
   /** Final defense keyed by eligible effect source build, resolved before source-owned conversion effects. */
   readonly sourceFinalDefenseByBuildId?: ReadonlyMap<string, number>
-  /** Final attack keyed by eligible effect source build, resolved before source-owned conversion effects. */
+  /** Final attack keyed by eligible effect source build before non-recursive party ATK sharing. */
   readonly sourceFinalAttackByBuildId?: ReadonlyMap<string, number>
+  /** Final attack after one non-recursive party-share stage, keyed by eligible effect source build. */
+  readonly sourceAttackAfterShareByBuildId?: ReadonlyMap<string, number>
   /** Number of configured teammates whose elemental identity differs from the primary build. */
   readonly primaryDifferentElementTeammateCount?: number
   /** Number of configured teammates whose elemental identity matches the primary build. */
@@ -237,6 +265,12 @@ export interface ResolveAdditionalDamageEventEffectsInput extends ResolveCombatA
 
 /** Input for effects that are always available from the metric source's own equipped weapon or artifact set. */
 export interface ResolveSelfAutomaticEquipmentEffectsInput {
+  /** Optional read-only consumer of the existing local source-stat pass. */
+  readonly constellationObserver?: ConstellationEffectObserver
+  readonly resolvedActionParameters?: ReadonlyMap<string, number>
+  /** Optional standalone-support selections; only source-owned direct/deferred stat effects are eligible. */
+  readonly activeEffectIds?: readonly string[]
+  readonly activeEffectSourceBuildIds?: Readonly<Record<string, string>>
   /** Source-stat assembly adds these once through its prepared-equipment map; standalone support keeps them here. */
   readonly excludePreparedWeaponChoiceStats?: boolean
   readonly fieldContext?: FieldContext

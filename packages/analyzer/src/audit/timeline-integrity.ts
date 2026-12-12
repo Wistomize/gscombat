@@ -1,3 +1,4 @@
+import { isRotationElementOverrideTarget } from "@gscombat/calculator"
 import {
   type CombatActionMetadata,
   type CombatDamageEventTemplate,
@@ -76,6 +77,14 @@ export function validateActionTimeline(
   let previousEventTime: number | undefined
 
   for (const event of damageEvents) {
+    if (event.minimumMoonsignLevel !== undefined && !["nascent_gleam", "ascendant_gleam"].includes(event.minimumMoonsignLevel)) {
+      issues.push({ actionId: action.id, characterId, code: "invalid-damage-event-moonsign", damageEventId: event.id,
+        message: `Damage event ${event.id} must declare nascent_gleam or ascendant_gleam as its minimum Moonsign` })
+    }
+    if (event.damageCategory !== undefined && (event.damageCategory !== "independent" || !event.specialReaction)) {
+      issues.push({ actionId: action.id, characterId, code: "invalid-damage-event-category", damageEventId: event.id,
+        message: `Damage event ${event.id}: independent category requires direct special-reaction damage` })
+    }
     if (typeof event.id !== "string" || event.id.trim().length === 0) {
       issues.push({
         actionId: action.id,
@@ -87,6 +96,20 @@ export function validateActionTimeline(
     }
     validateDamageEventSnapshot(characterId, action, event, timeline.duration, issues)
     validateDamageEventSourceConstellation(characterId, action, event, issues)
+    const minimumAscension = event.minimumSourceAscension
+    const maximumAscension = event.maximumSourceAscension
+    if ((minimumAscension !== undefined && (!Number.isInteger(minimumAscension) || minimumAscension < 0 || minimumAscension > 6)) ||
+        (maximumAscension !== undefined && (!Number.isInteger(maximumAscension) || maximumAscension < 0 || maximumAscension > 5)) ||
+        (minimumAscension !== undefined && maximumAscension !== undefined && minimumAscension > maximumAscension)) {
+      issues.push({ actionId: action.id, characterId, code: "invalid-damage-event-source-ascension", damageEventId: event.id,
+        message: `Damage event ${event.id} must declare a reachable ascension range within zero through six` })
+    }
+    const hpRequirement = event.sourceOnFieldHpRequirement
+    if (hpRequirement && (!Number.isFinite(hpRequirement.threshold) || hpRequirement.threshold < 0 ||
+        hpRequirement.threshold > 1 || !["above", "less_than"].includes(hpRequirement.comparison))) {
+      issues.push({ actionId: action.id, characterId, code: "invalid-damage-event-source-hp", damageEventId: event.id,
+        message: `Damage event ${event.id} must declare a source foreground HP threshold within zero through one` })
+    }
     validateDamageEventScenarioParameters(
       characterId,
       talentParameterOwnerIds,
@@ -260,9 +283,44 @@ function validateDamageEventScenarioParameters(
       parameterId: hitCount.parameterId
     })
   }
+  if (typeof hitCount === "object" && hitCount.kind === "scenario_parameter_lookup") {
+    const values = new Set<number>()
+    for (const entry of hitCount.values) {
+      if (!Number.isInteger(entry.parameterValue) || !Number.isInteger(entry.hitCount) || entry.hitCount < 0 ||
+          values.has(entry.parameterValue)) {
+        issues.push({ actionId: action.id, characterId, code: "invalid-damage-event-scenario-parameter",
+          damageEventId: event.id, message: `Damage event ${event.id} for action ${action.id} has an invalid hit count lookup` })
+      }
+      values.add(entry.parameterValue)
+    }
+    const parameter = scenarioParameters.get(hitCount.parameterId)
+    if (parameter) for (const parameterValue of getActionScenarioParameterValues(parameter)) {
+      if (values.has(parameterValue)) continue
+      issues.push({ actionId: action.id, characterId, code: "invalid-action-scenario-parameter-reference",
+        damageEventId: event.id, parameterId: hitCount.parameterId,
+        message: `Damage event ${event.id} for action ${action.id} has no hit count for ${hitCount.parameterId}=${parameterValue}` })
+    }
+  }
 
   const coefficientMultiplier = event.coefficientMultiplier
   if (!coefficientMultiplier) return
+  if (coefficientMultiplier.kind === "source_final_attack_bonus") {
+    const minimum = coefficientMultiplier.minimumSourceAscension
+    if (!Number.isFinite(coefficientMultiplier.bonusPerAttack) || coefficientMultiplier.bonusPerAttack < 0 ||
+        !Number.isFinite(coefficientMultiplier.maximumBonus) || coefficientMultiplier.maximumBonus < 0 ||
+        (minimum !== undefined && (!Number.isInteger(minimum) || minimum < 0 || minimum > 6))) {
+      issues.push({ actionId: action.id, characterId, code: "invalid-damage-scaling-term", damageEventId: event.id,
+        message: `Damage event ${event.id} requires a finite non-negative attack bonus/cap and a valid ascension gate` })
+    }
+    return
+  }
+  if (coefficientMultiplier.kind === "fixed") {
+    if (!Number.isFinite(coefficientMultiplier.multiplier) || coefficientMultiplier.multiplier < 0) {
+      issues.push({ actionId: action.id, characterId, code: "invalid-damage-scaling-term", damageEventId: event.id,
+        message: `Damage event ${event.id} for action ${action.id} has an invalid fixed coefficient multiplier` })
+    }
+    return
+  }
   const parameter = scenarioParameters.get(coefficientMultiplier.parameterId)
   if (!parameter) {
     issues.push({
@@ -351,24 +409,25 @@ function validateElementOverrideTarget(
 ): void {
   const target = (event as { readonly elementOverrideTarget?: unknown }).elementOverrideTarget
   if (target === undefined) return
-  if (target !== "normal_attack") {
+  if (!isRotationElementOverrideTarget(target)) {
     issues.push({
       actionId: action.id,
       characterId,
       code: "invalid-element-override-target",
       damageEventId: event.id,
-      message: `Damage event ${event.id} for action ${action.id} must target normal_attack for an elemental override`
+      message: `Damage event ${event.id} for action ${action.id} must declare a supported infusible attack kind`
     })
     return
   }
 
   const weaponType = gameData.getCharacter(characterId)?.weaponType
-  const supportsPhysicalMeleeNormalAttack =
+  const requiredAttackKind = target === "normal_attack" ? "normal" : target === "charged_attack" ? "charged" : "plunge"
+  const supportsPhysicalMeleeAttack =
     action.talentSlot === "normal" &&
     action.element === "physical" &&
-    weaponType !== "bow" &&
-    weaponType !== "catalyst"
-  if (supportsPhysicalMeleeNormalAttack) return
+    (action.attackKind ?? "normal") === requiredAttackKind &&
+    (weaponType === "sword" || weaponType === "claymore" || weaponType === "polearm")
+  if (supportsPhysicalMeleeAttack) return
 
   issues.push({
     actionId: action.id,
@@ -377,7 +436,7 @@ function validateElementOverrideTarget(
     damageEventId: event.id,
     message:
       `Damage event ${event.id} for action ${action.id} can receive an elemental override only when it is a ` +
-      "Physical melee normal-attack event"
+      "Physical melee event matching its declared normal, charged or plunging attack kind"
   })
 }
 

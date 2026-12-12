@@ -1,7 +1,15 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { candaceConstellationProjection, candaceConstellations } from "./constellations.js"
 import { candaceDefinition } from "./definition.js"
+
+const prayerBonusId = "candace.burst.sacred_rite_wagtails_tide.prayer_of_the_crimson_crown.elemental_normal_damage_bonus"
+const a4BonusId = "candace.passive.celestial_dome_of_sand.elemental_normal_damage_bonus"
+const elementalNormalFilter = {
+  attackKinds: ["normal"],
+  elements: ["anemo", "cryo", "dendro", "electro", "geo", "hydro", "pyro"]
+} as const
 
 export const candaceCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
@@ -142,6 +150,7 @@ export const candaceCombatCoverage: CharacterCombatCoverage = {
       element: candaceDefinition.element,
       evaluator: "declared_direct",
       id: "candace.constellation.6.the_overflow.hydro_wave.no_reaction",
+      fieldPresence: "off_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -183,6 +192,10 @@ export const candaceCombatCoverage: CharacterCombatCoverage = {
             damagePartId: "c6-the-overflow-hydro-wave",
             hitCount: { kind: "scenario_parameter", parameterId: "c6-the-overflow-trigger-count" },
             id: "c6-the-overflow-hydro-wave",
+            minimumSourceConstellation: 6,
+            triggerCapability: {
+              kind: "elemental_normal_hit", provider: "on_field", recipient: "source", excludeSourceProvider: true
+            },
             snapshot: "hit"
           }
         ],
@@ -192,15 +205,13 @@ export const candaceCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "maximum_reachable",
-      id: "candace.burst.sacred_rite_wagtails_tide.prayer_of_the_crimson_crown.elemental_normal_damage_bonus",
+      activation: "automatic",
+      id: prayerBonusId,
       label: "赤冕祝祷 · 元素普通攻击伤害加成",
+      requiresRecipientOnField: true,
       source: { characterId: "Candace", kind: "character" },
       target: "damageBonus",
-      targetFilter: {
-        attackKinds: ["normal"],
-        elements: ["anemo", "cryo", "dendro", "electro", "geo", "hydro", "pyro"]
-      },
+      targetFilter: elementalNormalFilter,
       value: {
         kind: "talent_parameter",
         parameter: {
@@ -213,53 +224,35 @@ export const candaceCombatCoverage: CharacterCombatCoverage = {
       }
     },
     {
-      activation: "active",
-      id: "candace.constellation.2.moon_piercing_brilliance.after_skill_hit.hp_percent",
-      label: "贯月的耀锋 · C2 元素战技命中后的15秒内（生命值上限提高20%）",
-      source: { characterId: "Candace", kind: "character", minimumSourceConstellation: 2 },
-      target: "hpPercent",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
       activation: "automatic",
-      id: "candace.constellation.6.the_overflow.hydro_wave.base_damage",
-      label: "衍溢的汐潮 · C6 水波基础伤害（坎蒂丝生命值上限的15%）",
-      source: { characterId: "Candace", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["candace.constellation.6.the_overflow.hydro_wave.no_reaction"],
-        recipientSourceRelation: "source"
-      },
+      id: a4BonusId,
+      label: "漫沙陨穹 · A4 每1000点坎蒂丝生命上限增加0.5%元素普攻伤害",
+      requiresRecipientOnField: true,
+      source: { characterId: "Candace", kind: "character", minimumSourceAscension: 4 },
+      target: "damageBonus",
+      targetFilter: elementalNormalFilter,
       value: {
-        coefficient: { kind: "fixed", value: 0.15 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "hp"
+        kind: "final_hp",
+        multiplier: {
+          kind: "talent_parameter", multiplier: 0.001,
+          parameter: { groupId: "passive2", id: "celestial-dome-of-sand-bonus-per-1000-hp",
+            parameterIndex: 0, source: "talent", talentSlot: "passive" }
+        }
       }
-    }
+    },
+    ...candaceConstellationProjection.actionEffects
   ],
   characterId: "Candace",
   metrics: [
     {
       characterId: "Candace",
       appliesTo: ["normal"],
-      id: "candace.burst.sacred_rite_wagtails_tide.prayer_of_the_crimson_crown.elemental_normal_damage_bonus",
+      id: prayerBonusId,
       kind: "scalar",
-      label: "圣仪·苍鹭庇卫 / 赤冕祝祷元素普通攻击伤害加成",
-      ratioParameter: {
-        reference: {
-          groupId: "burst",
-          id: "prayer-of-the-crimson-crown-elemental-normal-damage-bonus",
-          parameterIndex: 2,
-          source: "talent",
-          talentSlot: "burst"
-        },
-        snapshotChecks: [
-          { expectedValue: 0.2, talentLevel: 1 },
-          { expectedValue: 0.2, talentLevel: 10 }
-        ]
-      },
-      recipientRequirements: [],
+      label: "圣仪·灰鸰衒潮 / 赤冕祝祷元素普通攻击伤害加成",
+      flat: 0,
+      postCapActionEffectIds: [prayerBonusId, a4BonusId],
+      recipientRequirements: [{ kind: "recipient_on_field", label: "赤冕祝祷只作用于真实前台角色" }],
       semantic: "elemental_normal_attack_damage_bonus",
       sourceActionId: "candace.burst.sacred_rite_wagtails_tide.prayer_of_the_crimson_crown.normal_damage_bonus",
       status: "verified",
@@ -272,18 +265,16 @@ export const candaceCombatCoverage: CharacterCombatCoverage = {
       id: "candace.constellation.6.the_overflow.hydro_wave.no_reaction",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "衍溢的汐潮 / C6 水波单次伤害（无反应）",
+      label: "衍溢的汐潮 / C6 水波单次伤害（后台，无反应）",
       sourceActionId: "candace.constellation.6.the_overflow.hydro_wave.no_reaction",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "Sacred Rite: Wagtail's Tide's initial skill damage plus Sacred Rite: Heron's Sanctum's press hit and one hold release remain verified health-scaling Hydro actions from the pinned game-data snapshot, but none is selected as Candace's display output. The selected support metric calculates Prayer of the Crimson Crown's 20% elemental Normal Attack damage bonus for one friendly recipient from burst[2]. It is deliberately scoped to elemental Normal Attacks of any element: it neither grants nor simulates Hydro infusion, and it does not apply to Physical attacks, Charged Attacks, Plunges, Skills, Bursts, or any flat-damage effect. At C6, the dedicated water-wave metric is absent through C5 and evaluates exactly 15% of Candace's own final Max HP as Hydro Elemental Burst damage after another affected character deals elemental Normal Attack damage. Selecting the explicit C2 post-Skill snapshot first adds its 20% Max-HP increase, so the inherited lower constellation changes this C6 result. The wave intentionally has no preset reaction and is not evaluated with the triggering character's stats. Its 2.3-second cooldown and the Burst-field setup are represented by selecting this one ready trigger rather than inferred as a rotation. Duration handling, target count, A4's separate Max-HP-scaled bonus, C1/C4, external effects, and rotation behavior remain outside this metric.",
+    "赤冕祝祷默认已准备：元素普攻增伤由有效Q的burst[2]基础20%与突破四后的漫沙陨穹共同提供，A4为坎蒂丝最终生命×0.000005。辅助与实际伤害引用相同效果、来源生命及真实前台资格；后台或未知前台不生效，物理普攻、重击、下落、E/Q和独立加值不享受。C2仍由既有开关准备，其20%生命参与A4和C6水波，不重复叠加。C6保留独立后台单次水波，15%坎蒂丝最终生命，按爆发伤害结算；仅由她以外的真实前台元素普攻能力触发，低命不可选。保留E/Q原动作但不新增展示指标，不按持续时间、目标数或2.3秒冷却推算循环。",
   label: candaceDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: candaceConstellationProjection.talentLevelConstellationBonuses,
+  constellations: candaceConstellations
 }

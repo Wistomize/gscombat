@@ -1,24 +1,30 @@
 import { prepareSources, type SourcePreparation } from "./source-preparation.js"
-import { countArtifactSet } from "../core/artifact-stats.js"
-import { getCombatActionEffectDefinition } from "@gscombat/content"
+import type { ConstellationEffectObserver } from "../core/constellation-observation.js"
+import { mapSourceStatSnapshots } from "../core/source-stat-observation.js"
+import { resolveSourcePanelCritRateByBuildId } from "./source-crit-rate.js"
+import { countArtifactSet, getArtifactSetCounts } from "../core/artifact-stats.js"
+import { getCombatActionEffectDefinition, listCombatActionEffectsForSources } from "@gscombat/content"
 import { resolveFieldContext, type FieldContext } from "../core/field-presence.js"
-import { listCombatActionEffects, type CombatActionMetadata } from "@gscombat/content"
+import { type CombatActionMetadata, type MoonsignLevel } from "@gscombat/content"
 import type { ArtifactStat, CharacterBuild, EvaluationScenario, ExternalBuff } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
 
 import {
   listSelectedSourceAttackSnapshotActivationEffectIds, listSelectedSourceDefenseSnapshotActivationEffectIds, resolveCombatActionAttackEffects,
+  resolveCombatActionEffectsForCandidates,
   resolveCombatActionCharacterElementalMasteryEffects,
   resolveCombatActionDefenseEffects,
   resolveCombatActionFinalElementalMasteryShareEffects,
   resolveCombatActionPartyEquipmentElementalMasteryEffects,
   resolveFinalHpToElementalMastery,
-  resolveSelfMaximumReachableCharacterHpEffects,
+  resolveSourceCharacterHpEffects,
   resolveSelfMaximumReachableEquipmentStatEffects,
   type ResolvedCombatActionEffects
 } from "../effects/action-effects.js"
 import { normalizeScenarioEffectSelections } from "../effects/effect-selection.js"
+import { listSourceCandidates } from "../effects/source-selection.js"
 import { resolveTeamState } from "../scenario/team-state.js"
+import { resolveHydroResonanceHpBonus } from "../scenario/buffs.js"
 import { getBuffTotal, getDelta, resolvePartyElements } from "./context.js"
 
 /**
@@ -43,7 +49,12 @@ function resolveSourceSelfMaximumReachableEquipmentStatEffects(
   fieldContext: FieldContext
 ): ResolvedCombatActionEffects {
   const sourceScenario: EvaluationScenario = {
-    conditions: { activeEffectIds: [...selectedEffectIds], enemyCount, equipmentEffectMode: "maximum_reachable" },
+    conditions: {
+      activeEffectIds: [...selectedEffectIds], enemyCount, equipmentEffectMode: "maximum_reachable",
+      ...(fieldContext.onFieldBuildId === null ? {} : { onFieldBuildId: fieldContext.onFieldBuildId }),
+      ...(fieldContext.onFieldCurrentHpFraction === undefined
+        ? {} : { onFieldCurrentHpFraction: fieldContext.onFieldCurrentHpFraction })
+    },
     enemy: { defenseReduction: 0, level: 100, name: "来源属性快照", resistance: 0.1 },
     externalBuffs: [],
     gameDataVersion: gameData.getManifest().gameVersion,
@@ -54,7 +65,9 @@ function resolveSourceSelfMaximumReachableEquipmentStatEffects(
   const normalizedScenario = normalizeScenarioEffectSelections(
     sourceScenario,
     gameData,
-    resolveTeamState(source, sourceTeammates, gameData)
+    resolveTeamState(source, sourceTeammates, gameData),
+    action,
+    fieldContext
   )
   return resolveSelfMaximumReachableEquipmentStatEffects({
     action,
@@ -78,7 +91,8 @@ function resolveSourceSelfMaximumReachableEquipmentStatEffects(
   })
 }
 
-function listSelectedSelfEquipmentEffectIds(
+/** Keeps selected self equipment plus neutral parent choices needed only by preparation normalization. */
+function listSourceEquipmentPreparationEffectIds(
   source: CharacterBuild,
   isScenarioPrimary: boolean,
   activeEffectIds: readonly string[],
@@ -86,7 +100,14 @@ function listSelectedSelfEquipmentEffectIds(
 ): readonly string[] {
   return activeEffectIds.filter((effectId) => {
     const effect = getCombatActionEffectDefinition(effectId)
-    if (!effect || effect.source.kind === "character" || effect.source.holder === "party_member") return false
+    if (!effect) return false
+    if (effect.source.kind === "character") {
+      if (effect.exclusivity?.autoSelection !== "only_eligible_variant") return false
+      // A validated self-only choice is not a teammate's equipment-preparation choice.
+      return effect.targetFilter?.recipientSourceRelation !== "source" ||
+        listSourceCandidates(effect, source, []).length > 0
+    }
+    if (effect.source.holder === "party_member") return false
     const effectSource = effect.source
     const selectedSourceBuildId = activeEffectSourceBuildIds[effectId]
     if (selectedSourceBuildId !== undefined && selectedSourceBuildId !== source.buildId) return false
@@ -115,7 +136,7 @@ export function resolveSourceSelfMaximumReachableEquipmentEffectsByBuildId(
     party.map((source) => {
       const { sourceTeammates, base, primaryElement, primaryDifferentElementTeammateCount,
         primarySameElementTeammateCount } = prepared.get(source)
-      const selectedEffectIds = listSelectedSelfEquipmentEffectIds(
+      const selectedEffectIds = listSourceEquipmentPreparationEffectIds(
         source,
         source.buildId === primary.buildId,
         activeEffectIds,
@@ -164,17 +185,26 @@ export function resolveSourceFinalHpByBuildId(
   enemyCount: number,
   sourceSelfMaximumEquipmentEffectsByBuildId: ReadonlyMap<string, ResolvedCombatActionEffects>,
   fieldContext: FieldContext = resolveFieldContext(action, primary, teammates),
-  preparation?: SourcePreparation
+  preparation?: SourcePreparation,
+  resolvedActionParameters?: ReadonlyMap<string, number>,
+  activeEffectIds: readonly string[] = [],
+  activeEffectSourceBuildIds?: Readonly<Record<string, string>>
 ): ReadonlyMap<string, number> {
   const prepared = preparation ?? prepareSources(primary, teammates, action, gameData, enemyCount, fieldContext)
   const { party, teamUniqueElementCount } = prepared
-  return new Map(
-    party.map((source) => {
+  const resonanceHp = resolveHydroResonanceHpBonus(resolveTeamState(primary, teammates, gameData))
+  const primaryHpBuffs = getBuffTotal(buffs, "hp_percent") -
+    (resonanceHp > 0 ? getBuffTotal(buffs.filter(buff => buff.sourceId === "resonance.hydro"), "hp_percent") : 0)
+  return mapSourceStatSnapshots(party, prepared.observeConstellations, "生命", (source, observation) => {
       const { sourceTeammates, base, primaryElement, primaryDifferentElementTeammateCount,
         primarySameElementTeammateCount } = prepared.get(source)
       const automaticEffects = prepared.get(source).automaticEffects()
-      const maximumReachableCharacterHpEffects = resolveSelfMaximumReachableCharacterHpEffects({
+      const characterHpEffects = resolveSourceCharacterHpEffects({
+        ...(observation ? { constellationObserver: observation.evaluator } : {}),
         action,
+        activeEffectIds,
+        ...(activeEffectSourceBuildIds ? { activeEffectSourceBuildIds } : {}),
+        ...(source.buildId === primary.buildId && resolvedActionParameters ? { resolvedActionParameters } : {}),
         fieldContext,
         baseEnergyRecharge: base.energyRecharge,
         enemyCount,
@@ -195,17 +225,17 @@ export function resolveSourceFinalHpByBuildId(
       const isPrimary = source.buildId === primary.buildId
       const hpPercent =
         automaticEffects.hpPercent +
-        maximumReachableCharacterHpEffects.hpPercent +
+        characterHpEffects.hpPercent + resonanceHp +
         maximumReachableEffects.hpPercent +
-        (isPrimary ? getDelta(deltas, "hp_percent") + getBuffTotal(buffs, "hp_percent") : 0)
+        (isPrimary ? getDelta(deltas, "hp_percent") + primaryHpBuffs : 0)
       const flatHp =
         automaticEffects.hpFlat +
-        maximumReachableCharacterHpEffects.hpFlat +
+        characterHpEffects.hpFlat +
         maximumReachableEffects.hpFlat +
         (isPrimary ? getDelta(deltas, "hp") + getBuffTotal(buffs, "hp_flat") : 0)
-      return [source.buildId, base.hp + base.baseHp * hpPercent + flatHp] as const
+      observation?.applied(characterHpEffects.appliedEffects)
+      return base.hp + base.baseHp * hpPercent + flatHp
     })
-  )
 }
 
 /** Resolves each source build's elemental mastery immediately before and after non-recursive final-EM party shares. */
@@ -221,9 +251,11 @@ export function resolveSourceElementalMasterySnapshotsByBuildId(
   activeEffectSourceBuildIds: Readonly<Record<string, string>> | undefined,
   sourceFinalHpByBuildId: ReadonlyMap<string, number>,
   sourceFinalAttackByBuildId: ReadonlyMap<string, number>,
+  sourceFinalDefenseByBuildId: ReadonlyMap<string, number>,
   sourceSelfMaximumEquipmentEffectsByBuildId: ReadonlyMap<string, ResolvedCombatActionEffects>,
   fieldContext: FieldContext = resolveFieldContext(action, primary, teammates),
-  preparation?: SourcePreparation
+  preparation?: SourcePreparation,
+  resolvedActionParameters?: ReadonlyMap<string, number>
 ): {
   readonly sourceElementalMasteryBeforeShareByBuildId: ReadonlyMap<string, number>
   readonly sourceFinalElementalMasteryByBuildId: ReadonlyMap<string, number>
@@ -231,15 +263,17 @@ export function resolveSourceElementalMasterySnapshotsByBuildId(
   const prepared = preparation ?? prepareSources(primary, teammates, action, gameData, enemyCount, fieldContext)
   const { party, teamUniqueElementCount } = prepared
   const moonsignLevel = resolveTeamState(primary, teammates, gameData).moonsign.level
-  const preShareElementalMasteryByBuildId = new Map(
-    party.map((source) => {
+  const preShareElementalMasteryByBuildId = mapSourceStatSnapshots(party, prepared.observeConstellations,
+    "分享前精通", (source, observation) => {
       const { sourceTeammates, base, primaryElement, primaryDifferentElementTeammateCount,
         primarySameElementTeammateCount } = prepared.get(source)
       const automaticEquipmentEffects = prepared.get(source).automaticEffects()
       const sourceEffectInput = {
+        constellationObserver: observation?.evaluator,
         action,
         fieldContext,
         actionOwnerBuildId: primary.buildId,
+        ...(source.buildId === primary.buildId && resolvedActionParameters ? { resolvedActionParameters } : {}),
         activeEffectIds,
         ...(activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds }),
         baseEnergyRecharge: base.energyRecharge,
@@ -250,6 +284,7 @@ export function resolveSourceElementalMasterySnapshotsByBuildId(
         primary: source,
         sourceFinalHpByBuildId,
         sourceFinalAttackByBuildId,
+        sourceFinalDefenseByBuildId,
         ...(primaryDifferentElementTeammateCount === null
           ? {}
           : { primaryDifferentElementTeammateCount }),
@@ -278,14 +313,20 @@ export function resolveSourceElementalMasterySnapshotsByBuildId(
         resolveFinalHpToElementalMastery(sourceFinalHp, partyEquipmentEffects) +
         resolveFinalHpToElementalMastery(sourceFinalHp, maximumReachableEffects) +
         (isPrimary ? getDelta(deltas, "elemental_mastery") + getBuffTotal(buffs, "elemental_mastery") : 0)
-      return [source.buildId, elementalMastery] as const
+      observation?.applied(characterEffects.appliedEffects)
+      observation?.applied(partyEquipmentEffects.appliedEffects)
+      if (observation && [automaticEquipmentEffects, characterEffects, partyEquipmentEffects, maximumReachableEffects]
+        .some(effects => effects.appliedEffects.some(effect => effect.target === "finalHpToElementalMastery"))) {
+        observation.inherit(sourceFinalHpByBuildId, source.buildId)
+      }
+      return elementalMastery
     })
-  )
-  const sourceFinalElementalMasteryByBuildId = new Map(
-    party.map((source) => {
+  const sourceFinalElementalMasteryByBuildId = mapSourceStatSnapshots(party, prepared.observeConstellations,
+    "分享后精通", (source, observation) => {
       const { sourceTeammates, base, primaryElement, primaryDifferentElementTeammateCount,
         primarySameElementTeammateCount } = prepared.get(source)
       const shareEffects = resolveCombatActionFinalElementalMasteryShareEffects({
+        constellationObserver: observation?.evaluator,
         action,
         fieldContext,
         actionOwnerBuildId: primary.buildId,
@@ -311,9 +352,10 @@ export function resolveSourceElementalMasterySnapshotsByBuildId(
       if (preShareElementalMastery === undefined) {
         throw new Error(`Missing pre-share final Elemental Mastery for source build ${source.buildId}`)
       }
-      return [source.buildId, preShareElementalMastery + shareEffects.elementalMastery] as const
+      observation?.applied(shareEffects.appliedEffects)
+      observation?.inherit(preShareElementalMasteryByBuildId, source.buildId)
+      return preShareElementalMastery + shareEffects.elementalMastery
     })
-  )
   return {
     sourceElementalMasteryBeforeShareByBuildId: preShareElementalMasteryByBuildId,
     sourceFinalElementalMasteryByBuildId
@@ -333,21 +375,16 @@ export function resolveSourceFinalDefenseByBuildId(
   activeEffectSourceBuildIds: Readonly<Record<string, string>> | undefined,
   sourceSelfMaximumEquipmentEffectsByBuildId: ReadonlyMap<string, ResolvedCombatActionEffects>,
   fieldContext: FieldContext = resolveFieldContext(action, primary, teammates),
-  preparation?: SourcePreparation
+  preparation?: SourcePreparation,
+  sourceFinalHpByBuildId?: ReadonlyMap<string, number>,
+  moonsignLevel: MoonsignLevel = resolveTeamState(primary, teammates, gameData).moonsign.level
 ): ReadonlyMap<string, number> {
   const prepared = preparation ?? prepareSources(primary, teammates, action, gameData, enemyCount, fieldContext)
   const { party, teamUniqueElementCount } = prepared
-  const selectedCharacterDefenseEffectIds = new Set(
-    listCombatActionEffects().flatMap((effect) =>
-      activeEffectIds.includes(effect.id) &&
-      effect.source.kind === "character" &&
-      (effect.target === "defenseFlat" || effect.target === "defensePercent")
-        ? [effect.id]
-        : []
-    )
-  )
-  return new Map(
-    party.map((source) => {
+  const finalHp = sourceFinalHpByBuildId ?? resolveSourceFinalHpByBuildId(primary, teammates, action, gameData,
+    buffs, deltas, enemyCount, sourceSelfMaximumEquipmentEffectsByBuildId, fieldContext, prepared,
+    undefined, activeEffectIds, activeEffectSourceBuildIds)
+  return mapSourceStatSnapshots(party, prepared.observeConstellations, "防御", (source, observation) => {
       const sourceDefenseSnapshotActivationEffectIds = listSelectedSourceDefenseSnapshotActivationEffectIds({
         activeEffectIds,
         ...(activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds }),
@@ -363,18 +400,22 @@ export function resolveSourceFinalDefenseByBuildId(
         source.buildId
       )
       const sourceDefenseEffects = resolveCombatActionDefenseEffects({
+        constellationObserver: observation?.evaluator,
         action,
         fieldContext,
+        sourceFinalHpByBuildId: finalHp,
         actionOwnerBuildId: primary.buildId,
         activeEffectIds: [
           ...new Set([
-            ...activeEffectIds.filter((effectId) => selectedCharacterDefenseEffectIds.has(effectId)),
+            ...activeEffectIds,
             ...sourceDefenseSnapshotActivationEffectIds
           ])
         ],
+        ...(activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds }),
         baseEnergyRecharge: base.energyRecharge,
         enemyCount,
         gameData,
+        moonsignLevel,
         ...(primaryElement === null ? {} : { primaryElement }),
         primary: source,
         ...(primaryDifferentElementTeammateCount === null
@@ -396,9 +437,9 @@ export function resolveSourceFinalDefenseByBuildId(
         maximumReachableEffects.defenseFlat +
         sourceDefenseEffects.defenseFlat +
         (isPrimary ? getDelta(deltas, "def") + getBuffTotal(buffs, "defense_flat") : 0)
-      return [source.buildId, base.defense + base.baseDefense * defensePercent + flatDefense] as const
+      observation?.applied(sourceDefenseEffects.appliedEffects)
+      return base.defense + base.baseDefense * defensePercent + flatDefense
     })
-  )
 }
 
 /** Resolves each configured source build's final attack before an active party effect reads that source stat. */
@@ -415,21 +456,18 @@ export function resolveSourceFinalAttackByBuildId(
   sourceSelfMaximumEquipmentEffectsByBuildId: ReadonlyMap<string, ResolvedCombatActionEffects>,
   fieldContext: FieldContext = resolveFieldContext(action, primary, teammates),
   preparation?: SourcePreparation,
-  sourceFinalHpByBuildId?: ReadonlyMap<string, number>
+  sourceFinalHpByBuildId?: ReadonlyMap<string, number>,
+  moonsignLevel: MoonsignLevel = resolveTeamState(primary, teammates, gameData).moonsign.level
 ): ReadonlyMap<string, number> {
   const prepared = preparation ?? prepareSources(primary, teammates, action, gameData, enemyCount, fieldContext)
   const { party, teamUniqueElementCount } = prepared
   const finalHp = sourceFinalHpByBuildId ?? resolveSourceFinalHpByBuildId(primary, teammates, action, gameData,
-    buffs, deltas, enemyCount, sourceSelfMaximumEquipmentEffectsByBuildId, fieldContext, prepared)
-  // Include selected front-recipient stat buffs in the same pre-conversion ATK snapshot.
-  // Source-final-stat conversions remain staged separately and must not recursively feed themselves.
-  const frontAttackEffectIds = new Set(listCombatActionEffects().filter((effect) =>
-    effect.requiresRecipientOnField && effect.source.kind === "character" &&
-    ["attackPercent", "flatAttack", "baseAttackFlat"].includes(effect.target) &&
-    (effect.value.kind === "fixed" || effect.value.kind === "talent_parameter" || effect.value.kind === "source_base_attack")
-  ).map((effect) => effect.id))
-  return new Map(
-    party.map((source) => {
+    buffs, deltas, enemyCount, sourceSelfMaximumEquipmentEffectsByBuildId, fieldContext, prepared,
+    undefined, activeEffectIds, activeEffectSourceBuildIds)
+  // Keep complete normalized parent choices; candidate selection enforces the non-recursive attribute stage.
+  // HP is already finalized, so its conversions can feed later ATK/DEF conversions without a dependency cycle.
+  // ATK- or EM-derived ATK still stays in its own non-recursive stage.
+  return mapSourceStatSnapshots(party, prepared.observeConstellations, "分享前攻击", (source, observation) => {
       const sourceAttackSnapshotActivationEffectIds = listSelectedSourceAttackSnapshotActivationEffectIds({
         activeEffectIds,
         ...(activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds }),
@@ -445,15 +483,19 @@ export function resolveSourceFinalAttackByBuildId(
         source.buildId
       )
       const sourceAttackEffects = resolveCombatActionAttackEffects({
+        constellationObserver: observation?.evaluator,
         action,
         sourceFinalHpByBuildId: finalHp,
         fieldContext,
+        actionOwnerBuildId: primary.buildId,
         activeEffectIds: [...new Set([
-          ...activeEffectIds.filter((id) => frontAttackEffectIds.has(id)), ...sourceAttackSnapshotActivationEffectIds
+          ...activeEffectIds, ...sourceAttackSnapshotActivationEffectIds
         ])],
+        ...(activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds }),
         baseEnergyRecharge: base.energyRecharge,
         enemyCount,
         gameData,
+        moonsignLevel,
         ...(primaryElement === null ? {} : { primaryElement }),
         primary: source,
         ...(primaryDifferentElementTeammateCount === null
@@ -478,19 +520,79 @@ export function resolveSourceFinalAttackByBuildId(
         automaticEffects.baseAttackFlat +
         maximumReachableEffects.baseAttackFlat +
         sourceAttackEffects.baseAttackFlat
-      return [
-        source.buildId,
-        base.attack +
+      observation?.applied(sourceAttackEffects.appliedEffects)
+      return base.attack +
           base.baseAttack * attackPercent +
           flatAttack +
           baseAttackFlat * (1 + base.attackPercent + attackPercent)
-      ] as const
     })
+}
+
+/** Resolves one non-recursive ATK-sharing stage on top of the stable pre-share source snapshots. */
+export function resolveSourceAttackAfterShareByBuildId(
+  primary: CharacterBuild,
+  teammates: readonly CharacterBuild[],
+  action: CombatActionMetadata,
+  gameData: GameDataRepository,
+  enemyCount: number,
+  activeEffectIds: readonly string[],
+  activeEffectSourceBuildIds: Readonly<Record<string, string>> | undefined,
+  sourceFinalAttackByBuildId: ReadonlyMap<string, number>,
+  fieldContext: FieldContext = resolveFieldContext(action, primary, teammates),
+  preparation?: SourcePreparation,
+  moonsignLevel: MoonsignLevel = resolveTeamState(primary, teammates, gameData).moonsign.level
+): ReadonlyMap<string, number> {
+  const prepared = preparation ?? prepareSources(primary, teammates, action, gameData, enemyCount, fieldContext)
+  const { party, teamUniqueElementCount } = prepared
+  const afterShareCandidates = listCombatActionEffectsForSources(party.map(build => ({
+    characterId: build.characterId, weaponId: build.weapon.weaponId,
+    artifactSetIds: Object.keys(getArtifactSetCounts(build))
+  }))).filter((effect) =>
+    effect.target === "flatAttack" &&
+    ((effect.value.kind === "source_final_attack" && effect.value.sourceAttackSnapshot !== "after_share") ||
+      (effect.statResolutionStage === "post_source_attack_share" &&
+        ["fixed", "talent_parameter", "refinement_table"].includes(effect.value.kind)))
   )
+  if (afterShareCandidates.length === 0) return sourceFinalAttackByBuildId
+  return mapSourceStatSnapshots(party, prepared.observeConstellations, "分享后攻击", (recipient, observation) => {
+      const { sourceTeammates, base, primaryElement, primaryDifferentElementTeammateCount,
+        primarySameElementTeammateCount } = prepared.get(recipient)
+      const effects = resolveCombatActionEffectsForCandidates({
+        constellationObserver: observation?.evaluator,
+        action,
+        actionOwnerBuildId: primary.buildId,
+        fieldContext,
+        activeEffectIds,
+        ...(activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds }),
+        baseEnergyRecharge: base.energyRecharge,
+        enemyCount,
+        gameData,
+        moonsignLevel,
+        ...(primaryElement === null ? {} : { primaryElement }),
+        primary: recipient,
+        sourceFinalAttackByBuildId,
+        ...(primaryDifferentElementTeammateCount === null
+          ? {}
+          : { primaryDifferentElementTeammateCount }),
+        ...(primarySameElementTeammateCount === null ? {} : { primarySameElementTeammateCount }),
+        ...(teamUniqueElementCount === null ? {} : { teamUniqueElementCount }),
+        teamElements: resolvePartyElements(recipient, sourceTeammates, gameData),
+        teammates: sourceTeammates
+      }, afterShareCandidates)
+      const beforeShareAttack = sourceFinalAttackByBuildId.get(recipient.buildId)
+      if (beforeShareAttack === undefined) {
+        throw new Error(`Missing pre-share final attack for source build ${recipient.buildId}`)
+      }
+      observation?.applied(effects.appliedEffects)
+      observation?.inherit(sourceFinalAttackByBuildId, recipient.buildId)
+      return beforeShareAttack + effects.flatAttack
+    })
 }
 
 /** Resolves final source stats consumed by party effects before evaluating the selected recipient action. */
 export function resolveScenarioSourceStatMaps(input: {
+  readonly constellationObserver?: ConstellationEffectObserver | undefined
+  readonly resolvedActionParameters?: ReadonlyMap<string, number>
   readonly fieldContext?: FieldContext
   readonly action: CombatActionMetadata
   readonly activeEffectIds: readonly string[]
@@ -499,9 +601,12 @@ export function resolveScenarioSourceStatMaps(input: {
   readonly buffs: readonly ExternalBuff[]
   readonly enemyCount: number
   readonly gameData: GameDataRepository
+  readonly moonsignLevel?: MoonsignLevel
   readonly primary: CharacterBuild
   readonly teammates: readonly CharacterBuild[]
-}): {
+}, prepared?: SourcePreparation): {
+  readonly sourcePanelCritRateByBuildId: ReadonlyMap<string, number>
+  readonly sourceAttackAfterShareByBuildId: ReadonlyMap<string, number>
   readonly sourceFinalAttackByBuildId: ReadonlyMap<string, number>
   readonly sourceFinalDefenseByBuildId: ReadonlyMap<string, number>
   readonly sourceFinalElementalMasteryByBuildId: ReadonlyMap<string, number>
@@ -509,7 +614,9 @@ export function resolveScenarioSourceStatMaps(input: {
   readonly sourceFinalHpByBuildId: ReadonlyMap<string, number>
 } {
   const fieldContext = input.fieldContext ?? resolveFieldContext(input.action, input.primary, input.teammates)
-  const preparation = prepareSources(input.primary, input.teammates, input.action, input.gameData, input.enemyCount, fieldContext)
+  const moonsignLevel = input.moonsignLevel ?? resolveTeamState(input.primary, input.teammates, input.gameData).moonsign.level
+  const originalPreparation = prepared ?? prepareSources(input.primary, input.teammates, input.action, input.gameData, input.enemyCount, fieldContext)
+  const preparation = input.constellationObserver ? { ...originalPreparation, observeConstellations: true } : originalPreparation
   const sourceSelfMaximumEquipmentEffectsByBuildId = resolveSourceSelfMaximumReachableEquipmentEffectsByBuildId(
     input.primary,
     input.teammates,
@@ -531,7 +638,10 @@ export function resolveScenarioSourceStatMaps(input: {
     input.enemyCount,
     sourceSelfMaximumEquipmentEffectsByBuildId,
     fieldContext,
-    preparation
+    preparation,
+    input.resolvedActionParameters,
+    input.activeEffectIds,
+    input.activeEffectSourceBuildIds
   )
   // Attack-derived mastery must read a complete source attack snapshot before mastery sharing starts.
   const sourceFinalAttackByBuildId = resolveSourceFinalAttackByBuildId(
@@ -547,7 +657,38 @@ export function resolveScenarioSourceStatMaps(input: {
     sourceSelfMaximumEquipmentEffectsByBuildId,
     fieldContext,
     preparation,
-    sourceFinalHpByBuildId
+    sourceFinalHpByBuildId,
+    moonsignLevel
+  )
+  const sourceAttackAfterShareByBuildId = resolveSourceAttackAfterShareByBuildId(
+    input.primary,
+    input.teammates,
+    input.action,
+    input.gameData,
+    input.enemyCount,
+    input.activeEffectIds,
+    input.activeEffectSourceBuildIds,
+    sourceFinalAttackByBuildId,
+    fieldContext,
+    preparation,
+    moonsignLevel
+  )
+  // DEF-derived mastery must observe the same finalized defense used by party conversions.
+  const sourceFinalDefenseByBuildId = resolveSourceFinalDefenseByBuildId(
+    input.primary,
+    input.teammates,
+    input.action,
+    input.gameData,
+    input.buffs,
+    input.artifactStatDeltas,
+    input.enemyCount,
+    input.activeEffectIds,
+    input.activeEffectSourceBuildIds,
+    sourceSelfMaximumEquipmentEffectsByBuildId,
+    fieldContext,
+    preparation,
+    sourceFinalHpByBuildId,
+    moonsignLevel
   )
   const {
     sourceElementalMasteryBeforeShareByBuildId,
@@ -564,25 +705,20 @@ export function resolveScenarioSourceStatMaps(input: {
     input.activeEffectSourceBuildIds,
     sourceFinalHpByBuildId,
     sourceFinalAttackByBuildId,
+    sourceFinalDefenseByBuildId,
     sourceSelfMaximumEquipmentEffectsByBuildId,
     fieldContext,
-    preparation
+    preparation,
+    input.resolvedActionParameters
   )
-  const sourceFinalDefenseByBuildId = resolveSourceFinalDefenseByBuildId(
-    input.primary,
-    input.teammates,
-    input.action,
-    input.gameData,
-    input.buffs,
-    input.artifactStatDeltas,
-    input.enemyCount,
-    input.activeEffectIds,
-    input.activeEffectSourceBuildIds,
-    sourceSelfMaximumEquipmentEffectsByBuildId,
-    fieldContext,
-    preparation
-  )
+  const sourcePanelCritRateByBuildId = resolveSourcePanelCritRateByBuildId({
+    ...input, fieldContext, moonsignLevel, baseEnergyRecharge: preparation.get(input.primary).base.energyRecharge,
+    sourceFinalHpByBuildId, sourceFinalAttackByBuildId, sourceAttackAfterShareByBuildId,
+    sourceFinalDefenseByBuildId, sourceFinalElementalMasteryByBuildId, sourceElementalMasteryBeforeShareByBuildId
+  }, preparation)
   return {
+    sourcePanelCritRateByBuildId,
+    sourceAttackAfterShareByBuildId,
     sourceFinalAttackByBuildId,
     sourceFinalDefenseByBuildId,
     sourceFinalElementalMasteryByBuildId,

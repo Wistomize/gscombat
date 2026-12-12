@@ -1,6 +1,7 @@
 import Type from "typebox"
 
 import { ArtifactSlotSchema, ArtifactStatSchema, CharacterBuildSchema } from "./builds.js"
+import { ConstellationWarningsSchema, ConstellationExplanationSchema } from "./constellations.js"
 import { EvaluationScenarioSchema, ExternalBuffSchema } from "./scenarios.js"
 
 const ScalingStatSchema = Type.Union([
@@ -537,6 +538,8 @@ export type WeaponComparisonRequest = Type.Static<typeof WeaponComparisonRequest
 export type WeaponComparisonResponse = Type.Static<typeof WeaponComparisonResponseSchema>
 
 export const AnalysisResponseSchema = Type.Object({
+  constellationWarnings: Type.Optional(ConstellationWarningsSchema),
+  constellationExplanation: Type.Optional(ConstellationExplanationSchema),
   artifactPreparations: Type.Optional(Type.Array(Type.Object({
     effectId: Type.String(), label: Type.String(), sourceBuildId: Type.String(), sourceCharacterId: Type.String(),
     sourcePresence: Type.Union([Type.Literal("on_field"), Type.Literal("off_field"), Type.Literal("unknown")]),
@@ -588,6 +591,10 @@ export const AnalysisResponseSchema = Type.Object({
           Type.Literal("critDamage"),
           Type.Literal("critRate"),
           Type.Literal("damageBonus"),
+          Type.Literal("healingBonus"),
+          Type.Literal("incomingHealingBonus"),
+          Type.Literal("shieldStrength"),
+          Type.Literal("attackSpeedBonus"),
           Type.Literal("amplifyingReactionBonus"),
           Type.Literal("reactionDamageBonus"),
           Type.Literal("transformativeReactionFlatDamageAddition"),

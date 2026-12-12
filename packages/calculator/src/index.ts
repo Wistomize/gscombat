@@ -73,6 +73,7 @@ export type {
   StellarSwirlReactionParticipantInput
 } from "./special-reaction.js"
 export {
+  isRotationElementOverrideTarget,
   evaluateRotation,
   getSustainedAuraReaction,
   resolveRotationElementOverride,

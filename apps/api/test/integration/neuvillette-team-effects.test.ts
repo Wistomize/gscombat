@@ -172,7 +172,8 @@ describe("Neuvillette team effects API integration", () => {
   it("applies three Past Draconic Glories stacks to the action coefficient", () => {
     const scaling = evaluation.rotation.events[0]?.trace.find((entry) => entry.kind === "scaling")
 
-    expect(evaluation.stats.talentMultiplier).toBeCloseTo(0.14467)
+    // Ascension/constellation-gated events use the resolved event coefficient in the summary too.
+    expect(evaluation.stats.talentMultiplier).toBeCloseTo(0.14467 * 1.6)
     expect(scaling?.coefficient).toBeCloseTo(0.14467 * 1.6)
   })
 

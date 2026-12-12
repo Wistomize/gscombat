@@ -2,12 +2,13 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { xiaoDefinition } from "./definition.js"
+import { xiaoConstellations, xiaoConstellationProjection } from "./constellations.js"
 
 export const xiaoCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "xiao.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("xiao", 1, {"initialUses":2}),
-    { ...declareSkillCastCapability("xiao", 1, {"initialUses":3}), id: "xiao.kit.extra-skill-charge", minimumSourceConstellation: 1 },
+    ...xiaoConstellationProjection.capabilities,
     { id: "xiao.kit.plunge-access", label: "靖妖傩舞提高自身跳跃能力", kind: "plunge_access", recipient: "self", sourceFieldPresence: "on_field", sustained: true },
     ...declareWeaponHitCapabilities(xiaoDefinition),
     declareHitCapability("xiao.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill"], ["anemo"]),
@@ -78,6 +79,7 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
     },
     {
       attackKind: "plunge",
+      plungeImpactDamagePartIds: ["bane-of-all-evil-high-plunge"],
       characterId: "Xiao",
       damageKind: "direct",
       deterministicSnapshotCapabilities: ["after_primary_burst"],
@@ -94,6 +96,7 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
       element: xiaoDefinition.element,
       evaluator: "declared_direct",
       id: "xiao.burst.bane_of_all_evil.high_plunge",
+      fieldPresence: "on_field",
       intrinsicEffects: [
         {
           coefficientParameterId: "bane-of-all-evil-damage-bonus",
@@ -153,7 +156,7 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
       scenarioParameters: [
         {
           allowedValues: [0, 1, 2, 3, 4],
-          defaultValue: 0,
+          defaultValue: 4,
           id: "a1-bane-extra-stage-count",
           label: "A1 靖妖傩舞额外层数（每3秒+5%）",
           maximumValue: 4,
@@ -179,6 +182,7 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
       element: xiaoDefinition.element,
       evaluator: "declared_direct",
       id: "xiao.constellation.6.conqueror_of_evil.guardian_yaksha.free_lemniscatic_wind_cycling",
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -220,6 +224,11 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
             damagePartId: "c6-free-lemniscatic-wind-cycling",
             elementalApplication: { icd: { kind: "none" } },
             id: "c6-free-lemniscatic-wind-cycling",
+            minimumSourceConstellation: 6,
+            triggerCapability: {
+              kind: "damage_hit", provider: "source", recipient: "source",
+              hitKinds: ["plunge"], elements: ["anemo"]
+            },
             snapshot: "hit"
           }
         ],
@@ -228,11 +237,13 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   actionEffects: [
+    ...xiaoConstellationProjection.actionEffects,
     {
       activation: "maximum_reachable",
       id: "xiao.passive.conqueror_of_evil.tamer_of_demons.c6_skill.maximum_damage_bonus",
       label: "降魔·平妖大圣 · C6 免费风轮两立处于靖妖傩舞满5层（伤害提高25%）",
       source: { characterId: "Xiao", kind: "character", minimumSourceAscension: 1 },
+      requiresSourceOnField: true,
       target: "damageBonus",
       targetFilter: {
         actionIds: ["xiao.constellation.6.conqueror_of_evil.guardian_yaksha.free_lemniscatic_wind_cycling"],
@@ -248,6 +259,7 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
       id: "xiao.passive.dissolution.eon_fall.c6_skill.maximum_damage_bonus",
       label: "坏劫·国土碾尘 · C6 免费风轮两立已有3层（元素战技伤害提高45%）",
       source: { characterId: "Xiao", kind: "character", minimumSourceAscension: 4 },
+      requiresSourceOnField: true,
       target: "damageBonus",
       targetFilter: {
         actionIds: ["xiao.constellation.6.conqueror_of_evil.guardian_yaksha.free_lemniscatic_wind_cycling"],
@@ -260,6 +272,7 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   characterId: "Xiao",
+  constellations: xiaoConstellations,
   metrics: [
     {
       actionId: "xiao.burst.bane_of_all_evil.high_plunge",
@@ -284,11 +297,8 @@ export const xiaoCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "High Plunge during Bane of All Evil reads Attack × auto[12] (204.3855% at level 1, 404.0179% at level 10), not charged auto[8]. Burst[0] and its selected A1 5–25% state enter the ordinary damage-bonus stage. The separate C6-only free Wind Cycling represents one Skill hit after a burst-state plunge hit two enemies. Its explicitly maximum-reachable state includes A1 five-stage 25% and A4 three-stack 45% Skill damage, but never the Burst's normal/charged/plunge-only damage bonus. It does not count charge generation, additional free Skills, low plunge, collision, target count, or a rotation.",
+    "靖妖傩舞高空下落以最终攻击×auto[12]结算，Q增伤及A1的5%至25%进入普通增伤区；A1默认满25%，可调。C2仅本人真实后台25%充能；C4仅本人真实前台生命严格低于50%时100%防御，后台生命未知不推断。C6免费风轮两立需真实前台且至少两名敌人，只算一次E，准备A1满25%与A4满45%战技增伤，不吃Q的普攻/重击/下落专属增伤，不推算一秒连放次数或循环。",
   label: xiaoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: xiaoConstellationProjection.talentLevelConstellationBonuses
 }

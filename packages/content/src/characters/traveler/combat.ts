@@ -3,9 +3,24 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import { travelerDefinition } from "./definition.js"
 
 import { travelerCryoCombatCoverage } from "./cryo-combat.js"
+import { travelerPyroNightsoulActions, travelerPyroNightsoulMetrics } from "./pyro-combat.js"
+import { travelerConstellations, travelerConstellationProjection } from "./constellations.js"
+import { travelerAnemoConstellationProjection } from "./constellations/anemo.js"
+import { travelerGeoConstellationProjection } from "./constellations/geo.js"
+import { travelerElectroConstellationProjection } from "./constellations/electro.js"
+import { travelerDendroConstellationProjection } from "./constellations/dendro.js"
+import { travelerPyroConstellationProjection } from "./constellations/pyro.js"
 
 export const travelerCombatCoverage: CharacterCombatCoverage = {
+  constellations: travelerConstellations,
   capabilities: [
+    ...travelerConstellationProjection.capabilities,
+    { ...declareSkillCastCapability("traveler.electro.passive.thunderflash", 5, { cooldownReductionSeconds: 3 }),
+      label: "转瞬的迅雷 · 其他真实前台拾齐两枚勾玉，雷影剑固定减冷却3秒",
+      minimumSourceAscension: 1, sourceFieldPresence: "off_field", onFieldSourceRelation: "not_source",
+      travelerElement: "electro" },
+    { id: "traveler.geo.kit.geo-construct", label: "岩潮叠嶂/荒星可生成岩创造物", kind: "geo_construct",
+      recipient: "party", sourceFieldPresence: "any", sustained: false, travelerElement: "geo" },
     ...(["anemo", "geo", "electro", "dendro"] as const).map((travelerElement) => ({
       id: `traveler.${travelerElement}.kit.particle-generation`, label: "已核验的旅行者产球准备",
       kind: "particle_generation" as const, recipient: "party" as const, sourceFieldPresence: "any" as const,
@@ -16,7 +31,7 @@ export const travelerCombatCoverage: CharacterCombatCoverage = {
     { id: "traveler.cryo.kit.stellar-damage", label: "冰元素旅行者辉映特殊重击与爆发", kind: "special_reaction_damage",
       recipient: "self", sourceFieldPresence: "on_field", sustained: true, travelerElement: "cryo", specialReactions: ["stellar_superconduct"], requiredTeamReaction: "stellar_superconduct" },
     ...(["anemo", "geo", "electro", "dendro", "hydro", "pyro", "cryo"] as const).map((element) => ({
-      ...declareSkillCastCapability(`traveler.${element}`, { anemo: 4, geo: 2, electro: 5, dendro: 1, hydro: 7, pyro: 4, cryo: 3 }[element]),
+      ...declareSkillCastCapability(`traveler.${element}`, { anemo: 4, geo: 2, electro: 5, dendro: 1, hydro: 7, pyro: 4, cryo: 2 }[element]),
       travelerElement: element
     })),
     ...declareWeaponHitCapabilities(travelerDefinition), ...(["anemo", "geo", "electro", "dendro", "hydro", "pyro", "cryo"] as const).map((element) => ({
@@ -139,7 +154,6 @@ export const travelerCombatCoverage: CharacterCombatCoverage = {
           coefficientParameterId: "a4-razorgrass-blade-damage-bonus-per-elemental-mastery",
           kind: "source_stat",
           label: "固有天赋 · 繁庑的丛草",
-          maximumValue: 0.15,
           minimumSourceAscension: 4,
           snapshotChecks: [{ expectedCoefficient: 0.0015, talentLevel: 1 }],
           sourceStat: "elementalMastery",
@@ -294,97 +308,21 @@ export const travelerCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst",
       travelerElement: "pyro"
     },
-    ...travelerCryoCombatCoverage.actions
+    ...travelerCryoCombatCoverage.actions,
+    ...travelerPyroNightsoulActions
   ],
   actionEffects: [
     {
-      activation: "maximum_reachable",
-      id: "traveler.pyro.constellation.1.starfires_flowing_light.active_character.damage_bonus",
-      requiresRecipientOnField: true,
-      label: "星火流转 · 火元素旅行者C1（流火剑界持续期间，场上角色伤害提高6%）",
-      source: {
-        characterId: "Traveler",
-        kind: "character",
-        minimumSourceConstellation: 1,
-        travelerElement: "pyro"
-      },
-      target: "damageBonus",
-      value: { kind: "fixed", value: 0.06 }
+      activation: "automatic", id: "traveler.dendro.passive.verdant_overgrowth.foreground.elemental_mastery",
+      label: "蔓生的埜草 · 莲光遍照默认已满10层，真实前台元素精通提高60点",
+      source: { kind: "character", characterId: "Traveler", travelerElement: "dendro", minimumSourceAscension: 1 },
+      requiresRecipientOnField: true, target: "elementalMastery", value: { kind: "fixed", value: 60 }
     },
-    {
-      activation: "maximum_reachable",
-      condition: { kind: "primary_nightsoul_blessing", required: true },
-      id: "traveler.pyro.constellation.1.starfires_flowing_light.nightsoul_active_character.extra_damage_bonus",
-      requiresRecipientOnField: true,
-      label: "星火流转 · 火元素旅行者C1（场上角色处于夜魂加持，额外伤害提高9%）",
-      source: {
-        characterId: "Traveler",
-        kind: "character",
-        minimumSourceConstellation: 1,
-        travelerElement: "pyro"
-      },
-      target: "damageBonus",
-      value: { kind: "fixed", value: 0.09 }
-    },
-    {
-      activation: "active",
-      id: "traveler.dendro.constellation.6.withered_aggregation.dendro_damage_bonus",
-      label: "枯叶连绵 · 草元素旅行者C6（处于草灯莲攻击范围内，草元素伤害加成提高12%）",
-      source: {
-        characterId: "Traveler",
-        kind: "character",
-        minimumSourceConstellation: 6,
-        travelerElement: "dendro"
-      },
-      target: "damageBonus",
-      targetFilter: { elements: ["dendro"] },
-      value: { kind: "fixed", value: 0.12 }
-    },
-    {
-      activation: "active",
-      exclusivity: { group: "traveler-dendro-c6-lamp-transformation", variant: "electro" },
-      id: "traveler.dendro.constellation.6.withered_aggregation.electro_lamp.party_damage_bonus",
-      label: "枯叶连绵 · 草元素旅行者C6（草灯莲完成雷元素转化后，雷元素伤害加成提高12%）",
-      source: {
-        characterId: "Traveler",
-        kind: "character",
-        minimumSourceConstellation: 6,
-        travelerElement: "dendro"
-      },
-      target: "damageBonus",
-      targetFilter: { elements: ["electro"] },
-      value: { kind: "fixed", value: 0.12 }
-    },
-    {
-      activation: "active",
-      exclusivity: { group: "traveler-dendro-c6-lamp-transformation", variant: "hydro" },
-      id: "traveler.dendro.constellation.6.withered_aggregation.hydro_lamp.party_damage_bonus",
-      label: "枯叶连绵 · 草元素旅行者C6（草灯莲完成水元素转化后，水元素伤害加成提高12%）",
-      source: {
-        characterId: "Traveler",
-        kind: "character",
-        minimumSourceConstellation: 6,
-        travelerElement: "dendro"
-      },
-      target: "damageBonus",
-      targetFilter: { elements: ["hydro"] },
-      value: { kind: "fixed", value: 0.12 }
-    },
-    {
-      activation: "active",
-      exclusivity: { group: "traveler-dendro-c6-lamp-transformation", variant: "pyro" },
-      id: "traveler.dendro.constellation.6.withered_aggregation.pyro_lamp.party_damage_bonus",
-      label: "枯叶连绵 · 草元素旅行者C6（草灯莲完成火元素转化后，火元素伤害加成提高12%）",
-      source: {
-        characterId: "Traveler",
-        kind: "character",
-        minimumSourceConstellation: 6,
-        travelerElement: "dendro"
-      },
-      target: "damageBonus",
-      targetFilter: { elements: ["pyro"] },
-      value: { kind: "fixed", value: 0.12 }
-    },
+    ...travelerAnemoConstellationProjection.actionEffects,
+    ...travelerGeoConstellationProjection.actionEffects,
+    ...travelerElectroConstellationProjection.actionEffects,
+    ...travelerPyroConstellationProjection.actionEffects,
+    ...travelerDendroConstellationProjection.actionEffects,
     ...(travelerCryoCombatCoverage.actionEffects ?? [])
   ],
   characterId: "Traveler",
@@ -459,25 +397,12 @@ export const travelerCombatCoverage: CharacterCombatCoverage = {
       status: "verified",
       target: "enemy"
     },
-    ...(travelerCryoCombatCoverage.metrics ?? [])
+    ...(travelerCryoCombatCoverage.metrics ?? []),
+    ...travelerPyroNightsoulMetrics
   ],
   detail:
-    "旅行者的七种元素形态互斥；动作和角色效果都按当前构筑的元素变体筛选，并从对应性别天赋表解析参数。冰元素形态提供辉映·星超导特殊重击与满寒辉聚冰成锋指标。火元素旅行者可进入夜魂加持，但不会增加队伍夜魂迸发人数。火元素C1在流火剑界持续期间自动为场上角色提供6%伤害加成；若计算对象可进入夜魂加持，再追加9%。其余动作仍按单次、单段指标结算，不模拟循环、持续命中、资源恢复和时序。",
+    "旅行者的七种元素形态互斥；动作和角色效果都按当前构筑的元素变体筛选，并从对应性别天赋表解析参数。冰元素形态提供辉映·星超导特殊重击与聚冰成锋指标，后者按寒辉0～7层三段、8层五段独立结算后合计。火元素旅行者可进入夜魂加持，但不会增加队伍夜魂迸发人数；C6仅解锁本人真实前台的不可覆盖夜魂火普攻首段及蒸发/融化结果，40%暴伤不加给Q。火元素C1在流火剑界持续期间自动为场上角色提供6%伤害加成；若计算对象可进入夜魂加持，再追加9%。不模拟循环、持续命中次数、资源恢复和时序。",
   label: "旅行者",
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", travelerElement: "anemo", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", travelerElement: "anemo", value: 3 },
-    { minimumSourceConstellation: 3, talentSlot: "burst", travelerElement: "geo", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", travelerElement: "geo", value: 3 },
-    { minimumSourceConstellation: 3, talentSlot: "burst", travelerElement: "electro", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", travelerElement: "electro", value: 3 },
-    { minimumSourceConstellation: 3, talentSlot: "skill", travelerElement: "dendro", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", travelerElement: "dendro", value: 3 },
-    { minimumSourceConstellation: 3, talentSlot: "skill", travelerElement: "hydro", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", travelerElement: "hydro", value: 3 },
-    { minimumSourceConstellation: 3, talentSlot: "skill", travelerElement: "pyro", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", travelerElement: "pyro", value: 3 },
-    ...(travelerCryoCombatCoverage.talentLevelConstellationBonuses ?? [])
-  ]
+  talentLevelConstellationBonuses: travelerConstellationProjection.talentLevelConstellationBonuses
 }

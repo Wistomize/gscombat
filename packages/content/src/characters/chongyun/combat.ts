@@ -2,9 +2,16 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { chongyunDefinition } from "./definition.js"
+import { chongyunConstellations, chongyunConstellationProjection } from "./constellations.js"
 
 export const chongyunCombatCoverage: CharacterCombatCoverage = {
+  constellations: chongyunConstellations,
+  scenarioEffectOptions: [{
+    id: "chongyun.skill.chonghuas_frost_field", minimumSourceConstellation: 2,
+    label: "灵刃·重华叠霜 / 领域已准备（C2：领域内施放E/Q冷却缩短15%；近战普攻冰附魔）"
+  }],
   capabilities: [
+    ...chongyunConstellationProjection.capabilities,
     { id: "chongyun.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "chongyun.kit.normal-infusion", label: "灵刃重华叠霜近战冰附魔", kind: "normal_attack_infusion", elements: ["cryo"], recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     declareSkillCastCapability("chongyun", 2),
@@ -174,23 +181,7 @@ export const chongyunCombatCoverage: CharacterCombatCoverage = {
       }
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "chongyun.constellation.6.gallant_journey.cloud_parting_star.damage_bonus",
-      label: "四灵捧圣 · C6 目标生命值百分比低于重云时，灵刃·云开星落伤害提高15%",
-      source: { characterId: "Chongyun", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: {
-        actionIds: [
-          "chongyun.burst.spirit_blade_cloud_parting_star.single_blade",
-          "chongyun.burst.spirit_blade_cloud_parting_star.full_cast"
-        ],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.15 }
-    }
-  ],
+  actionEffects: chongyunConstellationProjection.actionEffects,
   characterId: "Chongyun",
   metrics: [
     {
@@ -215,9 +206,10 @@ export const chongyunCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One Cloud-Parting Star blade and the complete cast are selected no-reaction, attack-scaling Cryo metrics. Each blade uses the burst's first parameter (142.4% ATK at talent level 1; 256.32% at level 10). The complete cast contains three blades through C5 and automatically contains the fourth blade at C6. At C6, its 15% damage bonus is an explicit snapshot selected only when the target's current HP percentage is lower than Chongyun's. The first normal hit and one Spirit Blade: Chonghua's Layered Frost hit are separately verified. Chonghua's Frost Field is a source-locked Cryo normal-attack override for eligible melee weapons when its active effect is selected. Field infusion, elemental aura and reactions, external buffs, timing, and rotation behavior remain unmodeled.",
-  effects: [
-    {
+    "One Cloud-Parting Star blade and the complete cast remain separate no-reaction Cryo metrics, reading cumulative C3/C5 talent levels. The complete cast has three blades through C5 and four at C6; C6's 15% bonus retains the explicit lower-target-HP choice. C1's independent normal-attack ice blades are excluded by user decision, never added to Q. The selected Frost Field supplies Cryo infusion to explicitly infusible melee normal, charged and plunging attacks by the actual foreground character and, from C2, a separate 15% E/Q cooldown reduction for bounded equipment preparation. The same field selection is exposed for non-infusion actions at C2; cooldown changes do not add damage events or create a rotation total.",
+  effects: (["normal_attack", "charged_attack", "plunging_attack"] as const).map(target => ({
+      ...(target === "normal_attack" ? {} : { activation: "automatic" as const }),
+      ...(target === "normal_attack" ? {} : { requiredActiveEffectIds: ["chongyun.skill.chonghuas_frost_field"] }),
       durationChecks: [
         { expectedCoefficient: 15, talentLevel: 1 },
         { expectedCoefficient: 15, talentLevel: 10 }
@@ -231,16 +223,13 @@ export const chongyunCombatCoverage: CharacterCombatCoverage = {
       },
       eligibleWeaponTypes: ["sword", "claymore", "polearm"],
       element: "cryo",
-      id: "chongyun.skill.chonghuas_frost_field",
+      id: target === "normal_attack" ? "chongyun.skill.chonghuas_frost_field" :
+        `chongyun.skill.chonghuas_frost_field.${target}`,
       label: "灵刃·重华叠霜 / 领域附魔",
       sourceCharacterId: "Chongyun",
-      target: "normal_attack"
-    }
-  ],
+      target
+  })),
   label: chongyunDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: chongyunConstellationProjection.talentLevelConstellationBonuses
 }

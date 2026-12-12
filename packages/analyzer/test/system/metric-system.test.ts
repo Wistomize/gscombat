@@ -15,7 +15,7 @@ import {
   type CombatMetricFormulaNode,
   type CombatMetricFormulaTerm
 } from "../../src/metrics/evaluate.js"
-import { raidenNationalBuiltinScenario } from "../../src/scenario/evaluate.js"
+import { evaluateScenario, raidenNationalBuiltinScenario } from "../../src/scenario/evaluate.js"
 
 const gameData = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
 
@@ -92,6 +92,22 @@ function findTalentParameterTerm(
 }
 
 describe("registered combat metrics", () => {
+  it("rejects every constellation-exclusive metric below its gate in both maintained evaluation entries", () => {
+    const metrics = listCombatMetrics().filter(metric =>
+      metric.status === "verified" && (metric.minimumSourceConstellation ?? 0) > 0)
+    expect(new Set(metrics.map(metric => metric.kind))).toEqual(new Set(["damage", "healing", "scalar"]))
+    for (const metric of metrics) {
+      const minimum = metric.minimumSourceConstellation!
+      const build = { ...createSystemMetricBuild(metric), constellation: minimum - 1 }
+      const rejection = `requires source constellation ${minimum}, but build has constellation ${minimum - 1}`
+      expect(() => evaluateCombatMetric({ build, gameData, metricId: metric.id })).toThrow(rejection)
+      if (metric.kind === "damage") {
+        expect(() => evaluateScenario({ ...createSystemMetricScenario(build), targetActionId: metric.actionId },
+          gameData)).toThrow(rejection)
+      }
+    }
+  })
+
   it("evaluates every verified metric through the public registry without leaking another action's manual input", () => {
     const metrics = listCombatMetrics().filter((metric) => metric.status === "verified")
 

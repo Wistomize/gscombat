@@ -1,13 +1,18 @@
 import {
   bennettNationalBuiltinBuild,
   getCombatActionDefinition,
+  getCombatActionEffectDefinition,
   raidenNationalBuiltinBuild,
   xianglingNationalBuiltinBuild,
   xingqiuNationalBuiltinBuild
 } from "@gscombat/content"
-import { describe, expect, it } from "vitest"
+import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
+import { afterAll, describe, expect, it } from "vitest"
 
-import { resolveCombatActionEffects } from "../../../src/effects/action-effects.js"
+import { resolveCombatActionEffects, resolveCombatActionEffectsForCandidates } from "../../../src/effects/action-effects.js"
+
+const gorouGameData = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
+afterAll(() => gorouGameData.close())
 
 function requireAction(actionId: string) {
   const action = getCombatActionDefinition(actionId)
@@ -28,22 +33,22 @@ describe("current-action constellation effects", () => {
     }
     const c6Build = { ...c0Build, buildId: "test.xiangling.current-action-c6", constellation: 6 }
 
-    expect(() =>
-      resolveCombatActionEffects({
-        action: guobaAction,
-        activeEffectIds: [c6EffectId],
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: c0Build,
-        teammates: []
-      })
-    ).toThrow(`Active effect ${c6EffectId} requires Xiangling constellation 6`)
+    const lowConstellation = resolveCombatActionEffects({
+      action: guobaAction,
+      activeEffectIds: [c6EffectId],
+      baseEnergyRecharge: 1,
+      enemyCount: 1,
+      primary: c0Build,
+      teammates: []
+    })
+    expect(lowConstellation.appliedEffects.some(effect => effect.id === c6EffectId)).toBe(false)
 
     const baseline = resolveCombatActionEffects({
       action,
       activeEffectIds: [],
       baseEnergyRecharge: 1,
       enemyCount: 1,
+      gameData: gorouGameData,
       primary: c6Build,
       teammates: []
     })
@@ -52,6 +57,7 @@ describe("current-action constellation effects", () => {
       activeEffectIds: [c1EffectId, c6EffectId],
       baseEnergyRecharge: 1,
       enemyCount: 1,
+      gameData: gorouGameData,
       primary: c6Build,
       teammates: []
     })
@@ -81,8 +87,10 @@ describe("current-action constellation effects", () => {
     })
 
     expect(effects.enemyResistanceReduction).toBeCloseTo(0.15)
+    expect(baseline.enemyResistanceReduction).toBeCloseTo(0.15)
     expect(effects.damageBonus).toBeCloseTo(baseline.damageBonus)
-    expect(guobaEffects.damageBonus - guobaBaseline.damageBonus).toBeCloseTo(0.15)
+    expect(guobaBaseline.appliedEffects).toContainEqual(expect.objectContaining({ id: c6EffectId, value: 0.15 }))
+    expect(guobaEffects.damageBonus).toBeCloseTo(guobaBaseline.damageBonus)
     expect(guobaTriggerEffects.enemyResistanceReduction).toBe(0)
     expect(effects.appliedEffects).toEqual(
       expect.arrayContaining([
@@ -100,7 +108,7 @@ describe("current-action constellation effects", () => {
     )
   })
 
-  it("applies Xingqiu C4 only to Fatal Rainscreen while Raincutter is active", () => {
+  it("automatically prepares Xingqiu C4's base coefficient flag only for his own E, preserving legacy selections", () => {
     const effectId = "xingqiu.raincutter.c4.fatal_rainscreen.damage_bonus"
     const normalSkill = requireAction("xingqiu.skill.fatal_rainscreen")
     const vaporizeSkill = requireAction("xingqiu.skill.fatal_rainscreen.double_pyro_aura_vaporize")
@@ -109,7 +117,7 @@ describe("current-action constellation effects", () => {
     const c4Build = { ...c3Build, buildId: "test.xingqiu.c4", constellation: 4 }
     const c6Build = { ...c3Build, buildId: "test.xingqiu.c6", constellation: 6 }
 
-    expect(() =>
+    const lowConstellation =
       resolveCombatActionEffects({
         action: normalSkill,
         activeEffectIds: [effectId],
@@ -118,7 +126,7 @@ describe("current-action constellation effects", () => {
         primary: c3Build,
         teammates: []
       })
-    ).toThrow(`Active effect ${effectId} requires Xingqiu constellation 4`)
+    expect(lowConstellation.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
 
     const baseline = resolveCombatActionEffects({
       action: normalSkill,
@@ -177,10 +185,14 @@ describe("current-action constellation effects", () => {
       teammates: []
     })
 
-    expect(normalSkillEffects.damageBonus - baseline.damageBonus).toBeCloseTo(0.5)
+    expect(normalSkillEffects.damageBonus).toBeCloseTo(baseline.damageBonus)
     expect(vaporizeSkillEffects.damageBonus).toBeCloseTo(normalSkillEffects.damageBonus)
     expect(rainSwordEffects.damageBonus).toBeCloseTo(rainSwordBaseline.damageBonus)
-    expect(c6Effects.damageBonus - c6Baseline.damageBonus).toBeCloseTo(0.5)
+    expect(c6Effects.damageBonus).toBeCloseTo(c6Baseline.damageBonus)
+    for (const result of [baseline, normalSkillEffects, vaporizeSkillEffects, c6Baseline, c6Effects]) {
+      expect(result.appliedEffects).toContainEqual(expect.objectContaining({ id: effectId, target: "actionParameter", value: 50 }))
+    }
+    expect(rainSwordEffects.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
   })
 
   it("applies Bennett C2 only to Bennett's own current action after its below-70% snapshot is selected", () => {
@@ -261,17 +273,21 @@ describe("current-action constellation effects", () => {
     const c3Build = { ...raidenNationalBuiltinBuild, buildId: "test.raiden.c3", constellation: 3 }
     const c4Build = { ...c3Build, buildId: "test.raiden.c4", constellation: 4 }
     const c6Build = { ...c3Build, buildId: "test.raiden.c6", constellation: 6 }
+    const fieldContext = {
+      actionOwnerBuildId: xianglingNationalBuiltinBuild.buildId,
+      onFieldBuildId: xianglingNationalBuiltinBuild.buildId
+    }
 
-    expect(() =>
-      resolveCombatActionEffects({
-        action: xianglingBurst,
-        activeEffectIds: [effectId],
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: xianglingNationalBuiltinBuild,
-        teammates: [c3Build]
-      })
-    ).toThrow(`Active effect ${effectId} requires RaidenShogun constellation 4`)
+    const lockedSelection = resolveCombatActionEffects({
+      action: xianglingBurst,
+      activeEffectIds: [effectId],
+      baseEnergyRecharge: 1,
+      enemyCount: 1,
+      primary: xianglingNationalBuiltinBuild,
+      fieldContext,
+      teammates: [c3Build]
+    })
+    expect(lockedSelection.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
 
     const teammateBaseline = resolveCombatActionEffects({
       action: xianglingBurst,
@@ -279,6 +295,16 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: xianglingNationalBuiltinBuild,
+      fieldContext,
+      teammates: [c3Build]
+    })
+    const automaticEffects = resolveCombatActionEffects({
+      action: xianglingBurst,
+      activeEffectIds: [],
+      baseEnergyRecharge: 1,
+      enemyCount: 1,
+      primary: xianglingNationalBuiltinBuild,
+      fieldContext,
       teammates: [c4Build]
     })
     const teammateEffects = resolveCombatActionEffects({
@@ -287,6 +313,7 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: xianglingNationalBuiltinBuild,
+      fieldContext,
       teammates: [c4Build]
     })
     const selfEffects = resolveCombatActionEffects({
@@ -295,6 +322,7 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: c4Build,
+      fieldContext: { actionOwnerBuildId: c4Build.buildId, onFieldBuildId: c4Build.buildId },
       teammates: []
     })
     const c6Effects = resolveCombatActionEffects({
@@ -303,15 +331,17 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: xianglingNationalBuiltinBuild,
+      fieldContext,
       teammates: [c6Build]
     })
 
     expect(teammateEffects.attackPercent - teammateBaseline.attackPercent).toBeCloseTo(0.3)
+    expect(automaticEffects.attackPercent).toBeCloseTo(teammateEffects.attackPercent)
     expect(selfEffects.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
     expect(c6Effects.attackPercent - teammateBaseline.attackPercent).toBeCloseTo(0.3)
   })
 
-  it("excludes Navia C4 from the triggering initial burst hit but keeps it on later cannonfire", () => {
+  it("prepares Navia C4 from an earlier Q hit and retains it for the current Geo hit", () => {
     const effectId = "navia.burst.c4.geo_resistance_shred"
     const initialAoe = requireAction("navia.burst.as_the_sunlit_skys_singing_salute.initial_aoe")
     const supportCannonfire = requireAction("navia.burst.as_the_sunlit_skys_singing_salute.support_cannonfire")
@@ -323,20 +353,19 @@ describe("current-action constellation effects", () => {
     }
     const c4Build = { ...c3Build, buildId: "test.navia.c4", constellation: 4 }
 
-    expect(() =>
-      resolveCombatActionEffects({
-        action: supportCannonfire,
-        activeEffectIds: [effectId],
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: c3Build,
-        teammates: []
-      })
-    ).toThrow(`Active effect ${effectId} requires Navia constellation 4`)
+    const lockedEffects = resolveCombatActionEffects({
+      action: supportCannonfire,
+      activeEffectIds: [effectId],
+      baseEnergyRecharge: 1,
+      enemyCount: 1,
+      primary: c3Build,
+      teammates: []
+    })
+    expect(lockedEffects.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
 
     const initialEffects = resolveCombatActionEffects({
       action: initialAoe,
-      activeEffectIds: [effectId],
+      activeEffectIds: [],
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: c4Build,
@@ -351,8 +380,9 @@ describe("current-action constellation effects", () => {
       teammates: []
     })
 
-    expect(initialEffects.enemyResistanceReduction).toBe(0)
-    expect(initialEffects.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
+    // Reviewed preparation is a previous hit inside the eight-second window, not this hit's after-effect.
+    expect(initialEffects.enemyResistanceReduction).toBeCloseTo(0.2)
+    expect(initialEffects.appliedEffects).toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
     expect(cannonfireEffects.enemyResistanceReduction).toBeCloseTo(0.2)
     expect(cannonfireEffects.appliedEffects).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: c4Build.buildId })])
@@ -430,7 +460,7 @@ describe("current-action constellation effects", () => {
     )
   })
 
-  it("applies Venti C4 only to Venti's own Anemo action after the pickup snapshot is selected", () => {
+  it("automatically prepares upgraded Venti C4 for himself and the foreground without duplicating old selection", () => {
     const effectId = "venti.constellation.4.hurricane_of_freedom.anemo_damage_bonus"
     const ventiAction = requireAction("venti.skill.skyward_sonnet.press")
     const xiaoAction = requireAction("xiao.burst.bane_of_all_evil.high_plunge")
@@ -451,16 +481,12 @@ describe("current-action constellation effects", () => {
       weapon: { ascension: 6, level: 90, refinement: 1, weaponId: "FavoniusLance" }
     }
 
-    expect(() =>
-      resolveCombatActionEffects({
-        action: ventiAction,
-        activeEffectIds: [effectId],
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: c3Venti,
-        teammates: []
-      })
-    ).toThrow(`Active effect ${effectId} requires Venti constellation 4`)
+    const belowC4 = resolveCombatActionEffects({
+      action: ventiAction, activeEffectIds: [effectId], baseEnergyRecharge: 1, enemyCount: 1,
+      primary: c3Venti, teammates: []
+    })
+    // The legacy selection cannot unlock an automatic C4 rule on a C3 build.
+    expect(belowC4.appliedEffects.some((effect) => effect.id === effectId)).toBe(false)
 
     const baseline = resolveCombatActionEffects({
       action: ventiAction,
@@ -496,15 +522,20 @@ describe("current-action constellation effects", () => {
       teammates: [c4Venti]
     })
 
-    expect(c4Effects.damageBonus - baseline.damageBonus).toBeCloseTo(0.25)
-    expect(c4Effects.appliedEffects).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: c4Venti.buildId, value: 0.25 })])
-    )
-    expect(c6Effects.damageBonus - baseline.damageBonus).toBeCloseTo(0.25)
-    expect(teammateEffects.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
+    for (const [result, source] of [[baseline, c4Venti], [c4Effects, c4Venti],
+      [c6Effects, c6Venti], [teammateEffects, c4Venti]] as const) {
+      expect(result.appliedEffects.filter((effect) => effect.id === effectId)).toEqual([
+        expect.objectContaining({ sourceId: source.buildId, target: "damageBonus", value: 0.25 })])
+    }
+    expect(c4Effects.damageBonus).toBeCloseTo(baseline.damageBonus)
+    expect(c6Effects.damageBonus).toBeCloseTo(baseline.damageBonus)
+    const backgroundTeammate = resolveCombatActionEffects({ action: xiaoAction, activeEffectIds: [],
+      baseEnergyRecharge: 1, enemyCount: 1, primary: xiao, teammates: [c4Venti],
+      fieldContext: { actionOwnerBuildId: c4Venti.buildId, onFieldBuildId: c4Venti.buildId } })
+    expect(backgroundTeammate.appliedEffects.some((effect) => effect.id === effectId)).toBe(false)
   })
 
-  it("applies Albedo C4 to a teammate's selected in-field Plunging Attack only", () => {
+  it("automatically prepares Albedo C4 without duplicating its legacy selection", () => {
     const effectId = "albedo.constellation.4.descent_of_divinity.plunge_damage_bonus"
     const plungeAction = requireAction("gaming.skill.bestial_ascent.plunging_attack_charmed_cloudstrider")
     const nonPlungeAction = requireAction("gaming.burst.suannis_gilded_dance.man_chai_smash")
@@ -525,17 +556,10 @@ describe("current-action constellation effects", () => {
       weapon: { ascension: 6, level: 90, refinement: 1, weaponId: "FavoniusGreatsword" }
     }
 
-    expect(() =>
-      resolveCombatActionEffects({
-        action: plungeAction,
-        activeEffectIds: [effectId],
-        activeEffectSourceBuildIds: { [effectId]: c3Albedo.buildId },
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: gaming,
-        teammates: [c3Albedo]
-      })
-    ).toThrow(`Active effect ${effectId} requires Albedo constellation 4`)
+    const belowRank = resolveCombatActionEffects({ action: plungeAction, activeEffectIds: [effectId],
+      activeEffectSourceBuildIds: { [effectId]: c3Albedo.buildId }, baseEnergyRecharge: 1, enemyCount: 1,
+      primary: gaming, teammates: [c3Albedo] })
+    expect(belowRank.appliedEffects.some((effect) => effect.id === effectId)).toBe(false)
 
     const baseline = resolveCombatActionEffects({
       action: plungeAction,
@@ -573,11 +597,18 @@ describe("current-action constellation effects", () => {
       teammates: [c4Albedo]
     })
 
-    expect(c4Effects.damageBonus - baseline.damageBonus).toBeCloseTo(0.3)
+    expect(baseline.appliedEffects).toContainEqual(expect.objectContaining({ id: effectId, value: 0.3 }))
+    expect(c4Effects.damageBonus).toBeCloseTo(baseline.damageBonus)
     expect(c4Effects.appliedEffects).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: effectId, sourceId: c4Albedo.buildId, value: 0.3 })])
     )
-    expect(c6Effects.damageBonus - baseline.damageBonus).toBeCloseTo(0.3)
+    expect(c6Effects.damageBonus).toBeCloseTo(baseline.damageBonus)
+    const secondHexerei = { ...c3Albedo, characterId: "Fischl", buildId: "test.fischl.albedo-c4-hexerei",
+      constellation: 0, weapon: { ascension: 6, level: 90, refinement: 1, weaponId: "HuntersBow" } }
+    const preparedLanding = resolveCombatActionEffects({ action: plungeAction, activeEffectIds: [],
+      baseEnergyRecharge: 1, enemyCount: 1, primary: gaming, teammates: [c4Albedo, secondHexerei] })
+    expect(preparedLanding.appliedEffects.filter((effect) => effect.id.startsWith("albedo.constellation.4."))
+      .reduce((sum, effect) => sum + effect.value, 0)).toBeCloseTo(0.6)
     expect(nonPlungeEffects.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: effectId })]))
   })
 
@@ -753,6 +784,14 @@ describe("current-action constellation effects", () => {
       primary: xianglingNationalBuiltinBuild,
       teammates: [razorC2]
     })
+    const razorC6Baseline = resolveCombatActionEffects({
+      action: razorFourthNormal,
+      activeEffectIds: [],
+      baseEnergyRecharge: 1,
+      enemyCount: 1,
+      primary: razorC6,
+      teammates: []
+    })
     const razorC6Snapshot = resolveCombatActionEffects({
       action: razorFourthNormal,
       activeEffectIds: [razorEffectId],
@@ -799,7 +838,9 @@ describe("current-action constellation effects", () => {
     expect(yanfeiC6Snapshot.critRate - yanfeiBaseline.critRate).toBeCloseTo(0.2)
     expect(razorSnapshot.critRate - razorBaseline.critRate).toBeCloseTo(0.1)
     expect(razorTeammate.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: razorEffectId })]))
-    expect(razorC6Snapshot.critRate - razorBaseline.critRate).toBeCloseTo(0.1)
+    expect(razorC6Snapshot.critRate - razorC6Baseline.critRate).toBeCloseTo(0.1)
+    expect(razorC6Baseline.critRate - razorBaseline.critRate).toBeCloseTo(0.1)
+    expect(razorC6Baseline.critDamage - razorBaseline.critDamage).toBeCloseTo(0.5)
     expect(kaeyaSnapshot.critRate - kaeyaBaseline.critRate).toBeCloseTo(0.15)
     expect(kaeyaSkillSnapshot.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: kaeyaEffectId })]))
     expect(kaeyaC6Snapshot.critRate - kaeyaBaseline.critRate).toBeCloseTo(0.15)
@@ -855,7 +896,8 @@ describe("current-action constellation effects", () => {
       primary: amberC2,
       teammates: []
     })
-    const teammateSnapshot = resolveCombatActionEffects({
+    // Isolate source ownership for C2: two Ambers are not a valid whole-party automatic-effect fixture.
+    const teammateSnapshot = resolveCombatActionEffectsForCandidates({
       action: explosion,
       activeEffectIds: [effectId],
       activeEffectSourceBuildIds: { [effectId]: amberC2.buildId },
@@ -863,7 +905,7 @@ describe("current-action constellation effects", () => {
       enemyCount: 1,
       primary: teammateAmber,
       teammates: [amberC2]
-    })
+    }, [getCombatActionEffectDefinition(effectId)!])
     const c6Snapshot = resolveCombatActionEffects({
       action: explosion,
       activeEffectIds: [effectId],
@@ -979,8 +1021,7 @@ describe("current-action constellation effects", () => {
     const gamingC2 = { ...gamingC1, buildId: "test.gaming.c2", constellation: 2 }
     const gamingC6 = { ...gamingC1, buildId: "test.gaming.c6", constellation: 6 }
 
-    expect(() =>
-      resolveCombatActionEffects({
+    const dilucBelowC4 = resolveCombatActionEffects({
         action: dilucThirdHit,
         activeEffectIds: [dilucC4EffectId],
         baseEnergyRecharge: 1,
@@ -988,7 +1029,7 @@ describe("current-action constellation effects", () => {
         primary: dilucC3,
         teammates: []
       })
-    ).toThrow(`Active effect ${dilucC4EffectId} requires Diluc constellation 4`)
+    expect(dilucBelowC4.appliedEffects.some(effect => effect.id === dilucC4EffectId)).toBe(false)
 
     const dilucBaseline = resolveCombatActionEffects({
       action: dilucThirdHit,
@@ -1061,18 +1102,20 @@ describe("current-action constellation effects", () => {
     })
 
     expect(dilucSnapshot.attackPercent - dilucBaseline.attackPercent).toBeCloseTo(0.3)
-    expect(dilucSnapshot.damageBonus - dilucBaseline.damageBonus).toBeCloseTo(0.55)
-    expect(dilucFirstHitSnapshot.damageBonus - dilucBaseline.damageBonus).toBeCloseTo(0.15)
+    expect(dilucBaseline.appliedEffects).toContainEqual(expect.objectContaining({ id: dilucC4EffectId, value: 0.4 }))
+    expect(dilucSnapshot.damageBonus - dilucBaseline.damageBonus).toBeCloseTo(0.15)
+    expect(dilucFirstHitSnapshot.damageBonus - dilucBaseline.damageBonus).toBeCloseTo(0.15 - 0.4)
     expect(dilucC6Snapshot.attackPercent - dilucBaseline.attackPercent).toBeCloseTo(0.3)
-    expect(dilucC6Snapshot.damageBonus - dilucBaseline.damageBonus).toBeCloseTo(0.55)
+    expect(dilucC6Snapshot.damageBonus - dilucBaseline.damageBonus).toBeCloseTo(0.15)
     expect(dilucTeammateSnapshot.appliedEffects).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: expect.stringContaining("diluc.constellation") })])
     )
-    expect(gamingSnapshot.attackPercent - gamingBaseline.attackPercent).toBeCloseTo(0.2)
-    expect(gamingC6Snapshot.attackPercent - gamingBaseline.attackPercent).toBeCloseTo(0.2)
+    expect(gamingBaseline.appliedEffects).toContainEqual(expect.objectContaining({ id: gamingC2EffectId, value: 0.2 }))
+    expect(gamingSnapshot.attackPercent).toBeCloseTo(gamingBaseline.attackPercent)
+    expect(gamingC6Snapshot.attackPercent).toBeCloseTo(gamingBaseline.attackPercent)
   })
 
-  it("resolves full-stack Lyney C2 and post-trigger Hu Tao C6 crit snapshots from C6 builds", () => {
+  it("prepares foreground Lyney C2 once while preserving Hu Tao C6's explicit post-trigger snapshot", () => {
     const lyneyAction = requireAction("lyney.normal.card_force_translocation.second_charge.prop_arrow.hydro_aura_vaporize")
     const huTaoAction = requireAction("hu_tao.skill.guide_to_afterlife.paramita_papilio.charged_attack.hydro_aura_vaporize")
     const lyneyEffectId = "lyney.constellation.2.conclusive_ovation.full_stacks.crit_damage"
@@ -1095,16 +1138,16 @@ describe("current-action constellation effects", () => {
     }
     const huTaoC6 = { ...huTaoC5, buildId: "test.hu-tao.c6", constellation: 6 }
 
-    expect(() =>
-      resolveCombatActionEffects({
-        action: lyneyAction,
-        activeEffectIds: [lyneyEffectId],
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: lyneyC1,
-        teammates: []
-      })
-    ).toThrow(`Active effect ${lyneyEffectId} requires Lyney constellation 2`)
+    const lyneyLowConstellation = resolveCombatActionEffects({
+      action: lyneyAction,
+      activeEffectIds: [lyneyEffectId],
+      baseEnergyRecharge: 1,
+      enemyCount: 1,
+      fieldContext: { actionOwnerBuildId: lyneyC1.buildId, onFieldBuildId: lyneyC1.buildId },
+      primary: lyneyC1,
+      teammates: []
+    })
+    expect(lyneyLowConstellation.appliedEffects.some((effect) => effect.id === lyneyEffectId)).toBe(false)
     expect(() =>
       resolveCombatActionEffects({
         action: huTaoAction,
@@ -1121,6 +1164,7 @@ describe("current-action constellation effects", () => {
       activeEffectIds: [],
       baseEnergyRecharge: 1,
       enemyCount: 1,
+      fieldContext: { actionOwnerBuildId: lyneyC2.buildId, onFieldBuildId: lyneyC2.buildId },
       primary: lyneyC2,
       teammates: []
     })
@@ -1129,6 +1173,7 @@ describe("current-action constellation effects", () => {
       activeEffectIds: [lyneyEffectId],
       baseEnergyRecharge: 1,
       enemyCount: 1,
+      fieldContext: { actionOwnerBuildId: lyneyC6.buildId, onFieldBuildId: lyneyC6.buildId },
       primary: lyneyC6,
       teammates: []
     })
@@ -1149,7 +1194,13 @@ describe("current-action constellation effects", () => {
       teammates: []
     })
 
-    expect(lyneySnapshot.critDamage - lyneyBaseline.critDamage).toBeCloseTo(0.6)
+    expect(lyneyBaseline.critDamage - lyneyLowConstellation.critDamage).toBeCloseTo(0.6)
+    expect(lyneySnapshot.critDamage).toBeCloseTo(lyneyBaseline.critDamage)
+    for (const result of [lyneyBaseline, lyneySnapshot]) {
+      expect(result.appliedEffects.filter((effect) => effect.id === lyneyEffectId)).toEqual([
+        expect.objectContaining({ id: lyneyEffectId, target: "critDamage", value: 0.6 })
+      ])
+    }
     expect(huTaoSnapshot.critRate - huTaoBaseline.critRate).toBeCloseTo(1)
   })
 
@@ -1205,19 +1256,18 @@ describe("current-action constellation effects", () => {
         teammates: []
       })
     ).toThrow(`Active effect ${ayatoEffectId} requires KamisatoAyato constellation 1`)
-    expect(() =>
-      resolveCombatActionEffects({
+    expect(resolveCombatActionEffects({
         action: neuvilletteAction,
         activeEffectIds: [neuvilletteEffectId],
         baseEnergyRecharge: 1,
         enemyCount: 1,
         primary: neuvilletteC1,
         teammates: []
-      })
-    ).toThrow(`Active effect ${neuvilletteEffectId} requires Neuvillette constellation 2`)
+      }).critDamage).toBe(0)
 
     const ayatoBaseline = resolveCombatActionEffects({
       action: ayatoAction,
+      gameData: gorouGameData,
       activeEffectIds: [],
       baseEnergyRecharge: 1,
       enemyCount: 1,
@@ -1226,6 +1276,7 @@ describe("current-action constellation effects", () => {
     })
     const ayatoSnapshot = resolveCombatActionEffects({
       action: ayatoAction,
+      gameData: gorouGameData,
       activeEffectIds: [ayatoEffectId],
       baseEnergyRecharge: 1,
       enemyCount: 1,
@@ -1290,8 +1341,10 @@ describe("current-action constellation effects", () => {
     })
 
     expect(ayatoSnapshot.damageBonus - ayatoBaseline.damageBonus).toBeCloseTo(0.4)
-    expect(neuvilletteSnapshot.critDamage - neuvilletteBaseline.critDamage).toBeCloseTo(0.42)
-    expect(neuvilletteC6Snapshot.critDamage - neuvilletteBaseline.critDamage).toBeCloseTo(0.42)
+    // C2 is automatic now: a historical selection cannot double-count it or bypass C2.
+    expect(neuvilletteBaseline.critDamage).toBeCloseTo(0.42)
+    expect(neuvilletteSnapshot.critDamage).toBeCloseTo(neuvilletteBaseline.critDamage)
+    expect(neuvilletteC6Snapshot.critDamage).toBeCloseTo(neuvilletteBaseline.critDamage)
     expect(tighnariSnapshot.damageBonus - tighnariBaseline.damageBonus).toBeCloseTo(0.2)
     expect(freminetC1Effects.critRate - freminetC0Effects.critRate).toBeCloseTo(0.15)
   })
@@ -1347,16 +1400,17 @@ describe("current-action constellation effects", () => {
         teammates: [kazuhaC1]
       })
     ).toThrow(`Active effect ${kazuhaEffectId} requires KaedeharaKazuha constellation 2`)
-    expect(() =>
+    const lowYelan =
       resolveCombatActionEffects({
         action: yelanAction,
+        gameData: gorouGameData,
         activeEffectIds: [yelanEffectId],
         baseEnergyRecharge: 1,
         enemyCount: 1,
         primary: yelanC3,
         teammates: []
       })
-    ).toThrow(`Active effect ${yelanEffectId} requires Yelan constellation 4`)
+    expect(lowYelan.appliedEffects.some(effect => effect.id === yelanEffectId)).toBe(false)
     expect(() =>
       resolveCombatActionEffects({
         action: xianglingAction,
@@ -1388,6 +1442,7 @@ describe("current-action constellation effects", () => {
     })
     const yelanBaseline = resolveCombatActionEffects({
       action: yelanAction,
+      gameData: gorouGameData,
       activeEffectIds: [],
       baseEnergyRecharge: 1,
       enemyCount: 1,
@@ -1396,6 +1451,7 @@ describe("current-action constellation effects", () => {
     })
     const yelanSnapshot = resolveCombatActionEffects({
       action: yelanAction,
+      gameData: gorouGameData,
       activeEffectIds: [yelanEffectId],
       baseEnergyRecharge: 1,
       enemyCount: 1,
@@ -1429,7 +1485,9 @@ describe("current-action constellation effects", () => {
     })
 
     expect(kazuhaSnapshot.elementalMastery - kazuhaBaseline.elementalMastery).toBeCloseTo(200)
-    expect(yelanSnapshot.hpPercent - yelanBaseline.hpPercent).toBeCloseTo(0.4)
+    expect(yelanSnapshot.hpPercent).toBeCloseTo(yelanBaseline.hpPercent)
+    expect(yelanSnapshot.hpPercent - lowYelan.hpPercent).toBeCloseTo(0.4)
+    expect(yelanBaseline.appliedEffects).toContainEqual(expect.objectContaining({ id: yelanEffectId, value: 0.4 }))
     expect(iansanSnapshot.attackPercent - iansanBaseline.attackPercent).toBeCloseTo(0.3)
     expect(iansanSelf.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: iansanEffectId })]))
   })
@@ -1447,16 +1505,14 @@ describe("current-action constellation effects", () => {
     const mualaniC1 = { ...mualaniC0, buildId: "test.mualani.c1", constellation: 1 }
     const mualaniC6 = { ...mualaniC0, buildId: "test.mualani.c6", constellation: 6 }
 
-    expect(() =>
-      resolveCombatActionEffects({
+    expect(resolveCombatActionEffects({
         action,
         activeEffectIds: [effectId],
         baseEnergyRecharge: 1,
         enemyCount: 1,
         primary: mualaniC0,
         teammates: []
-      })
-    ).toThrow(`Active effect ${effectId} requires Mualani constellation 1`)
+      }).matchedActionAdditiveDamageTerms).toEqual([])
 
     const snapshot = resolveCombatActionEffects({
       action,
@@ -1480,7 +1536,9 @@ describe("current-action constellation effects", () => {
       expect.objectContaining({ coefficient: 0.66, id: effectId, scalingStat: "hp", sourceId: mualaniC1.buildId })
     ])
     expect(c6Snapshot.matchedActionAdditiveDamageTerms).toEqual([
-      expect.objectContaining({ coefficient: 0.66, id: effectId, scalingStat: "hp", sourceId: mualaniC6.buildId })
+      expect.objectContaining({ coefficient: 0.66,
+        id: "mualani.constellation.6.spirit_of_the_springs.c1_sharkys_surging_bite.hp_additive_damage",
+        scalingStat: "hp", sourceId: mualaniC6.buildId })
     ])
   })
 
@@ -1535,16 +1593,15 @@ describe("current-action constellation effects", () => {
       constellation: 0
     }
 
-    expect(() =>
-      resolveCombatActionEffects({
-        action: dehyaAction,
-        activeEffectIds: [dehyaC6CritDamageEffectId],
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: dehyaC1,
-        teammates: []
-      })
-    ).toThrow(`Active effect ${dehyaC6CritDamageEffectId} requires Dehya constellation 6`)
+    const lockedDehya = resolveCombatActionEffects({
+      action: dehyaAction,
+      activeEffectIds: [dehyaC6CritDamageEffectId],
+      baseEnergyRecharge: 1,
+      enemyCount: 1,
+      primary: dehyaC1,
+      teammates: []
+    })
+    expect(lockedDehya.appliedEffects.some(effect => effect.id === dehyaC6CritDamageEffectId)).toBe(false)
     expect(() =>
       resolveCombatActionEffects({
         action: mavuikaAction,
@@ -1626,7 +1683,7 @@ describe("current-action constellation effects", () => {
       activeEffectIds: [],
       baseEnergyRecharge: 1,
       enemyCount: 1,
-      primary: kleeC6,
+      primary: kleeC0,
       teammates: [kleeHexereiTeammate]
     })
     const kleeSnapshot = resolveCombatActionEffects({
@@ -1656,6 +1713,7 @@ describe("current-action constellation effects", () => {
   })
 
   it("resolves audited Hydro and Anemo constellation stat snapshots with exact owner and element scopes", () => {
+    const gameData = gorouGameData
     const ainoAction = requireAction("aino.burst.precision_hydronic_cooler.water_ball")
     const heizouAction = requireAction("shikanoin_heizou.skill.heartstopper_strike.four_declension_conviction")
     const columbinaAction = requireAction("columbina.skill.eternal_tides.gravity_interference.lunar_charged")
@@ -1722,36 +1780,30 @@ describe("current-action constellation effects", () => {
       weapon: { ascension: 6, level: 90, refinement: 1, weaponId: "FavoniusLance" }
     }
 
-    expect(() =>
-      resolveCombatActionEffects({
+    expect(resolveCombatActionEffects({
         action: ainoAction,
         activeEffectIds: [ainoSelfEffectId],
         baseEnergyRecharge: 1,
         enemyCount: 1,
         primary: ainoC0,
         teammates: []
-      })
-    ).toThrow(`Active effect ${ainoSelfEffectId} requires Aino constellation 1`)
-    expect(() =>
-      resolveCombatActionEffects({
+      }).appliedEffects.some(effect => effect.id === ainoSelfEffectId)).toBe(false)
+    expect(resolveCombatActionEffects({
         action: columbinaAction,
         activeEffectIds: [columbinaC2EffectId],
         baseEnergyRecharge: 1,
         enemyCount: 1,
         primary: columbinaC1,
         teammates: []
-      })
-    ).toThrow(`Active effect ${columbinaC2EffectId} requires Columbina constellation 2`)
-    expect(() =>
-      resolveCombatActionEffects({
+      }).appliedEffects.some(effect => effect.id === columbinaC2EffectId)).toBe(false)
+    expect(resolveCombatActionEffects({
         action: varkaAction,
         activeEffectIds: [varkaC4EffectId],
         baseEnergyRecharge: 1,
         enemyCount: 1,
         primary: varkaC3,
         teammates: []
-      })
-    ).toThrow(`Active effect ${varkaC4EffectId} requires Varka constellation 4`)
+      }).appliedEffects.some(effect => effect.id.startsWith("varka.constellation.4."))).toBe(false)
 
     const ainoBaseline = resolveCombatActionEffects({
       action: ainoAction,
@@ -1771,6 +1823,7 @@ describe("current-action constellation effects", () => {
     })
     const ainoTeammateBaseline = resolveCombatActionEffects({
       action: kukiAction,
+      fieldContext: { actionOwnerBuildId: kuki.buildId, onFieldBuildId: kuki.buildId },
       activeEffectIds: [],
       baseEnergyRecharge: 1,
       enemyCount: 1,
@@ -1779,6 +1832,7 @@ describe("current-action constellation effects", () => {
     })
     const ainoTeammateSnapshot = resolveCombatActionEffects({
       action: kukiAction,
+      fieldContext: { actionOwnerBuildId: kuki.buildId, onFieldBuildId: kuki.buildId },
       activeEffectIds: [ainoSelfEffectId, ainoTeammateEffectId],
       activeEffectSourceBuildIds: {
         [ainoSelfEffectId]: ainoC6.buildId,
@@ -1827,7 +1881,8 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: xingqiu,
-      teammates: [columbinaC6]
+      teammates: [columbinaC6, kuki],
+      gameData
     })
     const columbinaTeammateSnapshot = resolveCombatActionEffects({
       action: xingqiuAction,
@@ -1836,7 +1891,8 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: xingqiu,
-      teammates: [columbinaC6]
+      teammates: [columbinaC6, kuki],
+      gameData
     })
     const varkaBaseline = resolveCombatActionEffects({
       action: varkaAction,
@@ -1872,14 +1928,25 @@ describe("current-action constellation effects", () => {
       teammates: [varkaC4]
     })
 
-    expect(ainoSelfSnapshot.elementalMastery - ainoBaseline.elementalMastery).toBeCloseTo(80)
-    expect(ainoTeammateSnapshot.elementalMastery - ainoTeammateBaseline.elementalMastery).toBeCloseTo(80)
+    // Approved automatic preparation replaces the old manual toggle; legacy IDs do not add a second copy.
+    expect(ainoBaseline.appliedEffects).toContainEqual(expect.objectContaining({ id: ainoSelfEffectId, value: 80 }))
+    expect(ainoTeammateBaseline.appliedEffects).toContainEqual(expect.objectContaining({ id: ainoTeammateEffectId, value: 80 }))
+    expect(ainoSelfSnapshot.elementalMastery).toBeCloseTo(ainoBaseline.elementalMastery)
+    expect(ainoTeammateSnapshot.elementalMastery).toBeCloseTo(ainoTeammateBaseline.elementalMastery)
     expect(heizouC6Effects.critRate - heizouC0Effects.critRate).toBeCloseTo(0.16)
     expect(heizouC6Effects.critDamage - heizouC0Effects.critDamage).toBeCloseTo(0.32)
-    expect(columbinaC2Snapshot.hpPercent - columbinaBaseline.hpPercent).toBeCloseTo(0.4)
-    expect(columbinaTeammateSnapshot.critDamage - columbinaTeammateBaseline.critDamage).toBeCloseTo(0.8)
-    expect(varkaSnapshot.damageBonus - varkaBaseline.damageBonus).toBeCloseTo(0.2)
-    expect(varkaTeammateSnapshot.damageBonus - varkaTeammateBaseline.damageBonus).toBeCloseTo(0.2)
+    expect(columbinaBaseline.appliedEffects).toContainEqual(expect.objectContaining({ id: columbinaC2EffectId, value: 0.4 }))
+    expect(columbinaC2Snapshot.hpPercent).toBeCloseTo(columbinaBaseline.hpPercent)
+    expect(columbinaTeammateBaseline.appliedEffects).toContainEqual(expect.objectContaining({ id: columbinaC6EffectId, value: 0.8 }))
+    expect(columbinaTeammateSnapshot.critDamage).toBeCloseTo(columbinaTeammateBaseline.critDamage)
+    expect(resolveCombatActionEffects({ action: xingqiuAction, activeEffectIds: [columbinaC6EffectId],
+      baseEnergyRecharge: 1, enemyCount: 1, primary: xingqiu, teammates: [columbinaC6], gameData
+    }).appliedEffects.some(effect => effect.id === columbinaC6EffectId)).toBe(false)
+    // Manual IDs cannot prepare a reaction in a solo/pure-Anemo party after C4 becomes capability-qualified.
+    expect(varkaSnapshot.damageBonus).toBeCloseTo(varkaBaseline.damageBonus)
+    expect(varkaTeammateSnapshot.damageBonus).toBeCloseTo(varkaTeammateBaseline.damageBonus)
+    expect(varkaSnapshot.appliedEffects.some(effect => effect.id.startsWith("varka.constellation.4."))).toBe(false)
+    expect(varkaTeammateSnapshot.appliedEffects.some(effect => effect.id.startsWith("varka.constellation.4."))).toBe(false)
   })
 
   it("resolves audited Electro, Cryo, Dendro, and Geo constellation snapshots without inventing sequences", () => {
@@ -1955,16 +2022,12 @@ describe("current-action constellation effects", () => {
       weapon: { ascension: 6, level: 90, refinement: 1, weaponId: "AquilaFavonia" }
     }
 
-    expect(() =>
-      resolveCombatActionEffects({
-        action: sethosAction,
-        activeEffectIds: [sethosOneStackEffectId],
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: sethosC1,
-        teammates: []
-      })
-    ).toThrow(`Active effect ${sethosOneStackEffectId} requires Sethos constellation 2`)
+    // C2 is now automatic. Legacy selections neither unlock it at C1 nor override its prepared stack count.
+    expect(resolveCombatActionEffects({
+      action: sethosAction, activeEffectIds: [sethosOneStackEffectId], baseEnergyRecharge: 1,
+      enemyCount: 1, primary: sethosC1, teammates: [], gameData: gorouGameData,
+      fieldContext: { actionOwnerBuildId: sethosC1.buildId, onFieldBuildId: sethosC1.buildId }
+    }).appliedEffects.some(effect => effect.id.startsWith("sethos.constellation.2."))).toBe(false)
     expect(() =>
       resolveCombatActionEffects({
         action: eulaExplosion,
@@ -1986,16 +2049,13 @@ describe("current-action constellation effects", () => {
         teammates: [nahidaC1]
       })
     ).toThrow(`Active effect ${nahidaC2EffectId} requires Nahida constellation 2`)
-    expect(() =>
-      resolveCombatActionEffects({
-        action: sethosAction,
-        activeEffectIds: [sethosOneStackEffectId, sethosTwoStacksEffectId],
-        baseEnergyRecharge: 1,
-        enemyCount: 1,
-        primary: sethosC2,
-        teammates: []
-      })
-    ).toThrow("sethos-c2-electro-damage-bonus-stacks")
+    const sethosLegacyBoth = resolveCombatActionEffects({
+      action: sethosAction, activeEffectIds: [sethosOneStackEffectId, sethosTwoStacksEffectId],
+      baseEnergyRecharge: 1, enemyCount: 1, primary: sethosC2, teammates: [], gameData: gorouGameData,
+      fieldContext: { actionOwnerBuildId: sethosC2.buildId, onFieldBuildId: sethosC2.buildId }
+    })
+    expect(sethosLegacyBoth.appliedEffects.filter(effect => effect.id.startsWith("sethos.constellation.2.")))
+      .toEqual([expect.objectContaining({ id: sethosTwoStacksEffectId, value: 0.3 })])
 
     const sethosBaseline = resolveCombatActionEffects({
       action: sethosAction,
@@ -2003,6 +2063,8 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: sethosC2,
+      gameData: gorouGameData,
+      fieldContext: { actionOwnerBuildId: sethosC2.buildId, onFieldBuildId: sethosC2.buildId },
       teammates: []
     })
     const sethosOneStack = resolveCombatActionEffects({
@@ -2011,6 +2073,8 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: sethosC2,
+      gameData: gorouGameData,
+      fieldContext: { actionOwnerBuildId: sethosC2.buildId, onFieldBuildId: sethosC2.buildId },
       teammates: []
     })
     const sethosTwoStacks = resolveCombatActionEffects({
@@ -2019,6 +2083,8 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: sethosC6,
+      gameData: gorouGameData,
+      fieldContext: { actionOwnerBuildId: sethosC6.buildId, onFieldBuildId: sethosC6.buildId },
       teammates: []
     })
     const eulaBaseline = resolveCombatActionEffects({
@@ -2026,6 +2092,7 @@ describe("current-action constellation effects", () => {
       activeEffectIds: [],
       baseEnergyRecharge: 1,
       enemyCount: 1,
+      gameData: gorouGameData,
       primary: eulaC4,
       teammates: []
     })
@@ -2034,6 +2101,7 @@ describe("current-action constellation effects", () => {
       activeEffectIds: [eulaC4EffectId],
       baseEnergyRecharge: 1,
       enemyCount: 1,
+      gameData: gorouGameData,
       primary: eulaC6,
       teammates: []
     })
@@ -2042,6 +2110,7 @@ describe("current-action constellation effects", () => {
       activeEffectIds: [eulaC4EffectId],
       baseEnergyRecharge: 1,
       enemyCount: 1,
+      gameData: gorouGameData,
       primary: eulaC4,
       teammates: []
     })
@@ -2092,7 +2161,7 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: gorouC6,
-      primarySameElementTeammateCount: 0,
+      gameData: gorouGameData,
       teammates: []
     })
     const gorouOneGeoSnapshot = resolveCombatActionEffects({
@@ -2101,7 +2170,7 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: gorouC6,
-      primarySameElementTeammateCount: 0,
+      gameData: gorouGameData,
       teammates: []
     })
     const gorouTwoGeoBaseline = resolveCombatActionEffects({
@@ -2110,7 +2179,7 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: navia,
-      primarySameElementTeammateCount: 1,
+      gameData: gorouGameData,
       teammates: [gorouC6]
     })
     const gorouTwoGeoSnapshot = resolveCombatActionEffects({
@@ -2120,7 +2189,7 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: navia,
-      primarySameElementTeammateCount: 1,
+      gameData: gorouGameData,
       teammates: [gorouC6]
     })
     const gorouThreeGeoBaseline = resolveCombatActionEffects({
@@ -2129,7 +2198,7 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: navia,
-      primarySameElementTeammateCount: 2,
+      gameData: gorouGameData,
       teammates: [gorouC6, albedo]
     })
     const gorouThreeGeoSnapshot = resolveCombatActionEffects({
@@ -2139,13 +2208,14 @@ describe("current-action constellation effects", () => {
       baseEnergyRecharge: 1,
       enemyCount: 1,
       primary: navia,
-      primarySameElementTeammateCount: 2,
+      gameData: gorouGameData,
       teammates: [gorouC6, albedo]
     })
 
     expect(sethosBaseline.critRate).toBeCloseTo(0.15)
-    expect(sethosOneStack.damageBonus - sethosBaseline.damageBonus).toBeCloseTo(0.15)
-    expect(sethosTwoStacks.damageBonus - sethosBaseline.damageBonus).toBeCloseTo(0.3)
+    expect(sethosBaseline.damageBonus).toBeCloseTo(0.3)
+    expect(sethosOneStack.damageBonus).toBeCloseTo(sethosBaseline.damageBonus)
+    expect(sethosTwoStacks.damageBonus).toBeCloseTo(sethosBaseline.damageBonus)
     expect(eulaSnapshot.damageBonus - eulaBaseline.damageBonus).toBeCloseTo(0.25)
     expect(eulaSkillSnapshot.appliedEffects).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: eulaC4EffectId })]))
     expect(kinichC1Effects.critDamage - kinichC0Effects.critDamage).toBeCloseTo(1)

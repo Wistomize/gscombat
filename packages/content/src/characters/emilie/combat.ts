@@ -1,10 +1,12 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { emilieClearDewActionId, emilieConstellations, emilieConstellationProjection } from "./constellations.js"
 import { emilieDefinition } from "./definition.js"
 
 export const emilieCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
+    ...emilieConstellationProjection.capabilities,
     declareSkillCastCapability("emilie", 6),
     ...declareWeaponHitCapabilities(emilieDefinition),
     declareHitCapability("emilie.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["dendro"]),
@@ -86,20 +88,8 @@ export const emilieCombatCoverage: CharacterCombatCoverage = {
       ],
       element: emilieDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "off_field",
       id: "emilie.skill.extraction_of_lacelight.lumidouce_case.level_two.attack",
-      intrinsicEffects: [
-        {
-          coefficientParameterId: "a4-burning-damage-bonus-per-1000-attack",
-          kind: "source_stat",
-          label: "固有天赋 · 精馏",
-          maximumValueParameterId: "a4-maximum-burning-damage-bonus",
-          minimumSourceAscension: 4,
-          snapshotChecks: [{ expectedCoefficient: 0.15, talentLevel: 1 }],
-          sourceStat: "attack",
-          target: "damageBonus",
-          valueMultiplier: 0.001
-        }
-      ],
       kind: "damage",
       parameterReferences: [
         {
@@ -108,20 +98,6 @@ export const emilieCombatCoverage: CharacterCombatCoverage = {
           parameterIndex: 2,
           source: "talent",
           talentSlot: "skill"
-        },
-        {
-          groupId: "passive2",
-          id: "a4-burning-damage-bonus-per-1000-attack",
-          parameterIndex: 0,
-          source: "talent",
-          talentSlot: "passive"
-        },
-        {
-          groupId: "passive2",
-          id: "a4-maximum-burning-damage-bonus",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "passive"
         }
       ],
       scalingStat: "attack",
@@ -134,11 +110,22 @@ export const emilieCombatCoverage: CharacterCombatCoverage = {
             damagePartId: "lumidouce-case-level-two-attack",
             hitCount: 2,
             id: "lumidouce-case-level-two-attack-pair",
-            snapshot: "cast"
+            snapshot: "hit"
           }
         ],
         duration: 1
       }
+    },
+    {
+      characterId: "Emilie", damageKind: "direct", element: "dendro", evaluator: "declared_direct",
+      fieldPresence: "off_field", id: emilieClearDewActionId, kind: "damage", talentSlot: "passive",
+      scalingStat: "attack", status: "verified",
+      damageParts: [{ id: "cleardew-cologne", coefficientParameterId: "cleardew-attack-ratio",
+        snapshotChecks: [{ expectedCoefficient: 6, talentLevel: 1 }] }],
+      parameterReferences: [{ groupId: "passive1", id: "cleardew-attack-ratio", parameterIndex: 0,
+        source: "talent", talentSlot: "passive" }],
+      timeline: { duration: 1, damageEvents: [{ at: 0, id: "cleardew-cologne", damagePartId: "cleardew-cologne",
+        minimumSourceAscension: 1, snapshot: "hit" }] }
     },
     {
       characterId: "Emilie",
@@ -186,6 +173,7 @@ export const emilieCombatCoverage: CharacterCombatCoverage = {
       ],
       element: emilieDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "on_field",
       id: "emilie.constellation.6.marcotte_sillage.lingering_fragrance.normal_attack.first_hit",
       kind: "damage",
       parameterReferences: [
@@ -249,6 +237,7 @@ export const emilieCombatCoverage: CharacterCombatCoverage = {
       ],
       element: emilieDefinition.element,
       evaluator: "declared_direct",
+      fieldPresence: "on_field",
       id: "emilie.constellation.6.marcotte_sillage.lingering_fragrance.charged_attack",
       kind: "damage",
       parameterReferences: [
@@ -299,20 +288,22 @@ export const emilieCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "active",
+      activation: "automatic",
       id: "emilie.passive.rectification.burning_target.damage_bonus",
       label: "固有天赋 · 精馏：本次攻击的目标处于燃烧状态（每1000攻击力增伤15%，最高36%）",
       source: { characterId: "Emilie", kind: "character", minimumSourceAscension: 4 },
+      lifecycle: { kind: "conditional", preparation: "qualified", retention: "while_applicable",
+        trigger: { event: "capability", sourceFieldPresence: "any", capability: {
+          kind: "damage_hit", provider: "party", recipient: "source", elements: ["pyro"]
+        } },
+        explanation: "用户确认队伍具备火攻击能力时默认燃烧已准备；只给本人，后台仍可受益，无火攻击能力不凭空加成。" },
       target: "damageBonus",
       targetFilter: {
-        actionIds: [
-          "emilie.constellation.6.marcotte_sillage.lingering_fragrance.normal_attack.first_hit",
-          "emilie.constellation.6.marcotte_sillage.lingering_fragrance.charged_attack"
-        ],
         recipientSourceRelation: "source"
       },
       value: {
         kind: "source_final_attack",
+        sourceAttackSnapshot: "after_share",
         maximumValue: {
           kind: "talent_parameter",
           parameter: {
@@ -336,47 +327,25 @@ export const emilieCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "active",
-      id: "emilie.fragrance.c2.dendro_resistance_shred",
-      label: "香韵命中后 · C2 草元素抗性降低（10秒）",
-      source: { characterId: "Emilie", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["dendro"] },
-      value: { kind: "fixed", value: 0.3 }
-    },
-    {
-      activation: "automatic",
-      id: "emilie.constellation.6.marcotte_sillage.normal_charged.attack_additive_damage",
-      label: "茉洁香迹 · C6 香迹留驻期间普通攻击与重击伤害追加300%攻击力",
-      source: { characterId: "Emilie", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: [
-          "emilie.constellation.6.marcotte_sillage.lingering_fragrance.normal_attack.first_hit",
-          "emilie.constellation.6.marcotte_sillage.lingering_fragrance.charged_attack"
-        ],
-        attackKinds: ["normal", "charged"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 3 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "attack"
-      }
-    }
+    ...emilieConstellationProjection.actionEffects
   ],
   characterId: "Emilie",
+  constellations: emilieConstellations,
   metrics: [
     {
       actionId: "emilie.skill.extraction_of_lacelight.lumidouce_case.level_two.attack",
       characterId: "Emilie",
       id: "emilie.skill.extraction_of_lacelight.lumidouce_case.level_two.attack",
       kind: "damage",
-      label: "撷萃调香 / 燃烧条件下柔灯之匣·二阶攻击（两次命中，无反应）",
+      label: "撷萃调香 / 柔灯之匣·二阶攻击（后台，两次命中，无反应）",
       sourceActionId: "emilie.skill.extraction_of_lacelight.lumidouce_case.level_two.attack",
       status: "verified",
       target: "enemy"
+    },
+    {
+      actionId: emilieClearDewActionId, characterId: "Emilie", id: emilieClearDewActionId,
+      kind: "damage", label: "余薰 / 清露香氛单次伤害（后台，无反应）",
+      sourceActionId: emilieClearDewActionId, status: "verified", target: "enemy"
     },
     {
       actionId: "emilie.constellation.6.marcotte_sillage.lingering_fragrance.normal_attack.first_hit",
@@ -402,11 +371,8 @@ export const emilieCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit, Extraction of Lacelight's initial AoE hit, and one Aromatic Explication Level 3 Lumidouce Case attack remain separately verified raw actions from the pinned 6.7 game-data snapshot at Genshin Optimizer commit 21c98eb60355160274a8c4cecfc5671e2151a073. The selected core metric is one Level 2 Lumidouce Case attack after its Burning condition has already been met: one target receives two same-coefficient Dendro hits, each Attack × skill[2]. The pinned values are 84.0% Attack per hit at Skill Level 1 and 151.2% per hit at Level 10, so the declared action totals 168.0% and 302.4% Attack respectively with a shared cast snapshot. Because Burning is the declared Level-2 precondition, A4's min(ATK / 1000 × 15%, 36%) all-damage bonus is included. C2 Dendro resistance reduction after a Fragrance hit is an explicit current-action snapshot. The two dedicated C6 actions are zero through C5 and, at C6, evaluate one Dendro-infused first Normal Attack or one Charged Attack during Lingering Fragrance, each with the constellation's 300% Attack additive base-damage term. The Fragrance created after these attacks and the resulting multi-action A1 cadence are not folded into either single-hit metric. Burning here is only the manually assumed condition that enables the Level 2 case; no Burning reaction damage, aura setup, or reaction is preset. It excludes Lumidouce Case attack count and duration, level transitions, Spiritbreath Thorn, other external infusions, timing, and other character states.",
+    "Four maintained metrics: one prepared Level-2 case attack with two skill hits off field; one independent off-field Clear Dew hit using passive1[0] = 600% Attack at ascension one; and two C6 on-field Dendro-infused normal/charged hits with the same-hit 300% Attack addition. Clear Dew is passive damage, not skill or burst damage. C1 grants 20% only to E and Clear Dew; C2 automatically prepares 30% enemy Dendro resistance reduction for the whole party. A4 uses one shared final-Attack conversion after applicable ATK shares, min(ATK / 1000 × 15%, 36%), only when the party has Pyro attack capability. Without that capability A4 is absent, including from old explicit selections. The Level-2 case and Clear Dew read current off-field stats, not a foreground cast snapshot. The selected Level-2/collected-scent state is the metric precondition, not a simulation of scent timing. C3/C5 increase their own talent tables cumulatively, never the fixed Clear Dew coefficient. No Burning reaction damage, repeated scents, full rotations or Spiritbreath Thorn are added.",
   label: emilieDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: emilieConstellationProjection.talentLevelConstellationBonuses
 }

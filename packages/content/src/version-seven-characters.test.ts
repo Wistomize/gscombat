@@ -16,8 +16,8 @@ describe("7.0 character registry", () => {
   it("selects exactly Icebound Charged Attack and full-stack Ice-Forged Edge for Cryo Traveler", () => {
     expect(cryoTraveler?.metrics?.map((metric) => metric.label)).toEqual(
       expect.arrayContaining([
-        "重击·冰凝 / 辉映·星超导特殊重击总伤害",
-        "聚冰成锋 / 满8层寒辉·辉映·星超导五段总伤害"
+        "重击·冰凝 / 辉映·星超导特殊重击总伤害（两段合计）",
+        "聚冰成锋 / 辉映·星超导总伤害（3段，满8层5段）"
       ])
     )
     const cryoActions = cryoTraveler?.actions.filter((action) => action.travelerElement === "cryo") ?? []
@@ -28,8 +28,8 @@ describe("7.0 character registry", () => {
 
     const effects = cryoTraveler?.actionEffects ?? []
     expect(effects.find((effect) => effect.id.includes("icebound.fixed_attack_scaling"))).toMatchObject({
-      target: "matchedActionAdditiveDamageTerm",
-      value: { coefficient: { kind: "fixed", value: 1.4 }, scalingStat: "attack" }
+      activation: "automatic", target: "specialReactionBaseDamageFlat",
+      value: { multiplier: { kind: "fixed", value: 1.4 }, kind: "source_final_attack" }
     })
     expect(effects.find((effect) => effect.id.includes("stellar_benediction"))).toMatchObject({
       target: "specialReactionBaseDamageBonus",
@@ -48,11 +48,7 @@ describe("7.0 character registry", () => {
     expect(alyosha?.actions.every((action) => action.kind === "support")).toBe(true)
 
     const precision = alyosha?.actions.find((action) => action.id.includes("hunters_precision"))
-    expect(precision?.scenarioParameters?.[0]).toMatchObject({
-      defaultValue: 1,
-      maximumValue: 1,
-      rangeBySourceConstellation: [{ defaultValue: 2, maximumValue: 2, minimumSourceConstellation: 6 }]
-    })
+    expect(precision?.scenarioParameters).toBeUndefined()
 
     const effects = alyosha?.actionEffects ?? []
     expect(effects.filter((effect) => effect.target === "attackPercent")).toHaveLength(2)
@@ -71,14 +67,10 @@ describe("7.0 character registry", () => {
     )
     expect(attackBuffMetric).toMatchObject({
       kind: "scalar",
-      ratioParameter: {
-        snapshotChecks: expect.arrayContaining([{ expectedValue: 0.25016, talentLevel: 13 }])
-      }
+      postCapActionEffectIds: ["alyosha.skill.hunters_precision.attack_percent",
+        "alyosha.constellation.6.hunters_precision.second_stack.attack_percent"]
     })
-    if (attackBuffMetric?.kind !== "scalar" || attackBuffMetric.ratioParameter == null) {
-      throw new Error("Alyosha's Hunter's Precision metric must use a talent ratio parameter")
-    }
-    const level13Ratio = attackBuffMetric.ratioParameter.snapshotChecks?.find((check) => check.talentLevel === 13)
-    expect((level13Ratio?.expectedValue ?? 0) * 2).toBeCloseTo(0.50032)
+    expect(effects.filter(effect => ["attackPercent", "specialReactionDamageBonus", "elementalMastery"]
+      .includes(effect.target)).every(effect => effect.activation === "automatic" && effect.requiresRecipientOnField)).toBe(true)
   })
 })

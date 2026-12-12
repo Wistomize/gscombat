@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { tartagliaConstellationProjection, tartagliaConstellations } from "./constellations.js"
 import { tartagliaDefinition } from "./definition.js"
 
 export const tartagliaCombatCoverage: CharacterCombatCoverage = {
+  constellations: tartagliaConstellations,
   capabilities: [
     { id: "tartaglia.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "tartaglia.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
@@ -11,6 +13,7 @@ export const tartagliaCombatCoverage: CharacterCombatCoverage = {
     declareSkillCastCapability("tartaglia", 13),
     ...declareWeaponHitCapabilities(tartagliaDefinition),
     declareHitCapability("tartaglia.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["hydro"]),
+    ...tartagliaConstellationProjection.capabilities
   ],
   actions: [
     {
@@ -90,6 +93,7 @@ export const tartagliaCombatCoverage: CharacterCombatCoverage = {
       element: tartagliaDefinition.element,
       evaluator: "declared_direct",
       id: "tartaglia.skill.foul_legacy_raging_tide.melee_normal.first_hit",
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -102,7 +106,7 @@ export const tartagliaCombatCoverage: CharacterCombatCoverage = {
       ],
       scalingStat: "attack",
       status: "verified",
-      talentSlot: "skill"
+      talentSlot: "normal"
     },
     {
       characterId: "Tartaglia",
@@ -190,11 +194,15 @@ export const tartagliaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit and Foul Legacy: Raging Tide's immediate stance-activation hit remain verified raw hits. The selected C0 core metrics are one Melee Stance Normal Attack first hit, skill[1] or 38.872% Attack at Talent Level 1 and 76.84% at Level 10, and one Havoc: Obliteration Melee Burst hit, burst[0] or 464.0% Attack at Level 1 and 835.2% at Level 10. The latter declares Hydro-on-Pyro forward Vaporize: the target must already have a Pyro aura, and its setup, aura consumption, and timing are not inferred. Melee Stance charged attacks, stance duration and cooldown, Riptide application and all Flash, Burst, and Slash payloads, Ranged Burst and Riptide Blast, energy return, passive Normal Attack level and Riptide-duration effects, external infusions, all constellations including inferred C3 Skill and C5 Burst levels, and character states remain unmodeled.",
+    "近战首刀读取有效E的skill[1]，伤害类别为普攻；近战Q读取有效Q的burst[0]，蒸发指标假设目标已有火附着。"
+    + "诸武精通为全队普通攻击天赋加一级，不改写配置，不提高近战首刀的E倍率。C3/C5累计提高E/Q等级。"
+    + "装备施放机会沿用最短退场冷却6秒，C1缩短20%；C6默认近战Q后已退回远程，仅计一次重置。"
+    + "C4独立断流斩/闪按用户决定暂未计入，不合入首刀或Q；不模拟站场时长、能量循环或多次伤害。",
   label: tartagliaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: tartagliaConstellationProjection.talentLevelConstellationBonuses,
+  teamTalentLevelBonuses: [{
+    id: "tartaglia.passive.master_of_weaponry.normal_level", label: "诸武精通 · 全队普通攻击等级提高1级",
+    source: { characterId: "Tartaglia" }, talentSlot: "normal", value: 1
+  }]
 }

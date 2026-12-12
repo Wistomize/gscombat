@@ -260,6 +260,7 @@ describe("Nightsoul equipment effects API integration", () => {
       payload: {
         build: xilonen,
         context: {
+          onFieldBuildId: xilonen.buildId,
           recipient: {
             buildId: xilonen.buildId,
             currentHpFraction: 0.5,
@@ -269,7 +270,10 @@ describe("Nightsoul equipment effects API integration", () => {
             missingHp: 999_999
           },
           source: { currentHpFraction: 1 },
-          teammates: []
+          teammates: [
+            createBuild("Diluc", "WasterGreatsword", "api.nightsoul.sample-pyro"),
+            createBuild("Fischl", "HuntersBow", "api.nightsoul.sample-electro")
+          ]
         },
         metricId: "xilonen.burst.healing_rhythm.heal_tick"
       },
@@ -312,6 +316,7 @@ describe("Nightsoul equipment effects API integration", () => {
       payload: {
         build: ifa,
         context: {
+          onFieldBuildId: ifa.buildId,
           recipient: {
             buildId: ifa.buildId,
             currentHpFraction: 0.5,
@@ -474,13 +479,15 @@ describe("Nightsoul equipment effects API integration", () => {
 
   it("evaluates Iansan's single Warming Up heal after a reachable Nightsoul Burst", async () => {
     const iansan = createBuild("Iansan", "FavoniusLance", "api.nightsoul.iansan-healing")
+    const recipient = createBuild("Diluc", "WasterGreatsword", "api.nightsoul.warming-up-recipient")
     const response = await app.inject({
       method: "POST",
       payload: {
         build: iansan,
         context: {
+          onFieldBuildId: recipient.buildId,
           recipient: {
-            buildId: iansan.buildId,
+            buildId: recipient.buildId,
             currentHpFraction: 0.5,
             incomingHealingBonus: 0,
             isMoonsign: false,
@@ -488,7 +495,7 @@ describe("Nightsoul equipment effects API integration", () => {
             missingHp: 999_999
           },
           source: { currentHpFraction: 1 },
-          teammates: []
+          teammates: [recipient]
         },
         metricId: "iansan.passive.kinetic_energy_gradient_test.warming_up.heal_tick"
       },

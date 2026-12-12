@@ -1,13 +1,17 @@
-import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities, whileSourceOnField } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { cynoConstellationProjection, cynoConstellations } from "./constellations.js"
 import { cynoDefinition } from "./definition.js"
+import { cynoActionIds, cynoForegroundNormalCapability, cynoPreparedBoltCount } from "./preparation.js"
 
 export const cynoCombatCoverage: CharacterCombatCoverage = {
+  constellations: cynoConstellations,
   capabilities: [
     { id: "cyno.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("cyno", 3),
     ...declareWeaponHitCapabilities(cynoDefinition),
+    declareHitCapability("cyno.kit.pactsworn-normal-hit", "启途誓使前台雷元素普攻命中", ["normal"], ["electro"], true, "on_field"),
     declareHitCapability("cyno.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill"], ["electro"]),
   ],
   actions: [
@@ -103,6 +107,7 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
             },
             {
               coefficientParameterId: "c6-duststalker-bolt-elemental-mastery-ratio",
+              minimumSourceAscension: 4,
               snapshotChecks: [{ expectedCoefficient: 2.5, talentLevel: 1 }],
               stat: "elementalMastery"
             }
@@ -112,6 +117,8 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
       element: cynoDefinition.element,
       evaluator: "declared_direct",
       id: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.no_reaction",
+      fieldPresence: "on_field",
+      preparedParameters: [cynoPreparedBoltCount(false)],
       kind: "damage",
       parameterReferences: [
         {
@@ -158,6 +165,10 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-duststalker-bolt",
             id: "c6-duststalker-bolt",
+            minimumSourceAscension: 1,
+            minimumSourceConstellation: 6,
+            triggerCapability: cynoForegroundNormalCapability,
+            hitCount: { kind: "scenario_parameter", parameterId: "prepared-duststalker-bolt-count" },
             snapshot: "hit"
           }
         ],
@@ -179,6 +190,7 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
             },
             {
               coefficientParameterId: "c6-duststalker-bolt-elemental-mastery-ratio",
+              minimumSourceAscension: 4,
               snapshotChecks: [{ expectedCoefficient: 2.5, talentLevel: 1 }],
               stat: "elementalMastery"
             }
@@ -188,6 +200,8 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
       element: cynoDefinition.element,
       evaluator: "declared_direct",
       id: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.aggravate",
+      fieldPresence: "on_field",
+      preparedParameters: [cynoPreparedBoltCount(false)],
       kind: "damage",
       parameterReferences: [
         {
@@ -234,6 +248,10 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-duststalker-bolt",
             id: "c6-duststalker-bolt",
+            minimumSourceAscension: 1,
+            minimumSourceConstellation: 6,
+            triggerCapability: cynoForegroundNormalCapability,
+            hitCount: { kind: "scenario_parameter", parameterId: "prepared-duststalker-bolt-count" },
             snapshot: "hit"
           }
         ],
@@ -251,12 +269,6 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
               coefficientParameterId: "c6-stellar-duststalker-bolt-attack-ratio",
               snapshotChecks: [{ expectedCoefficient: 2, talentLevel: 1 }],
               stat: "attack"
-            },
-            {
-              coefficientParameterId: "c6-stellar-duststalker-bolt-elemental-mastery-ratio",
-              minimumSourceAscension: 4,
-              snapshotChecks: [{ expectedCoefficient: 6, talentLevel: 1 }],
-              stat: "elementalMastery"
             }
           ]
         }
@@ -264,18 +276,13 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
       element: cynoDefinition.element,
       evaluator: "declared_direct",
       id: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.stellar_superconduct",
+      fieldPresence: "on_field",
+      preparedParameters: [cynoPreparedBoltCount(true)],
       kind: "damage",
       parameterReferences: [
         {
           groupId: "passive1",
           id: "c6-stellar-duststalker-bolt-attack-ratio",
-          parameterIndex: 2,
-          source: "talent",
-          talentSlot: "passive"
-        },
-        {
-          groupId: "passive2",
-          id: "c6-stellar-duststalker-bolt-elemental-mastery-ratio",
           parameterIndex: 2,
           source: "talent",
           talentSlot: "passive"
@@ -317,6 +324,10 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
             },
             damagePartId: "c6-stellar-duststalker-bolt",
             id: "c6-stellar-duststalker-bolt",
+            minimumSourceAscension: 1,
+            minimumSourceConstellation: 6,
+            triggerCapability: cynoForegroundNormalCapability,
+            hitCount: { kind: "scenario_parameter", parameterId: "prepared-duststalker-bolt-count" },
             snapshot: "hit",
             specialReaction: {
               kind: "stellar_superconduct",
@@ -333,6 +344,7 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
       activation: "automatic",
       id: "cyno.burst.sacred_rite_wolfs_swiftness.elemental_mastery",
       label: "圣仪·煟煌随狼行 · 启途誓使状态元素精通提高100点",
+      lifecycle: whileSourceOnField("启途誓使已准备，只在赛诺本人真实前台维持；退场不把Q的100精通转交队友。"),
       source: { characterId: "Cyno", kind: "character" },
       target: "elementalMastery",
       targetFilter: {
@@ -347,48 +359,19 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
       value: { kind: "fixed", value: 100 }
     },
     {
-      activation: "maximum_reachable",
-      id: "cyno.constellation.1.ordinance_unceasing_vigil.radiance.elemental_mastery",
-      label: "立仪·俯览昼冥 · C1 辉映强化触发（元素精通提高200点）",
-      source: { characterId: "Cyno", kind: "character", minimumSourceConstellation: 1 },
-      target: "elementalMastery",
-      targetFilter: {
-        actionIds: [
-          "cyno.burst.sacred_rite_wolfs_swiftness.pactsworn_pathclearer.normal.first_hit",
-          "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.no_reaction",
-          "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.aggravate",
-          "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.stellar_superconduct"
-        ],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 200 }
+      activation: "automatic", id: "cyno.passive.authority_over_the_nine_bows.starsame.flat_addition",
+      label: "九弓的执命 · A4 渡荒之雷·星偕（反应增伤后加算600%最终精通）",
+      source: { characterId: "Cyno", kind: "character", minimumSourceAscension: 4 },
+      lifecycle: whileSourceOnField("只有本人前台、辉映资格成立的星偕事件可获得此加值；整段资格由事件校验。"),
+      target: "specialReactionFlatDamageAddition",
+      targetFilter: { actionIds: [cynoActionIds.stellarBolt], recipientSourceRelation: "source",
+        specialReactionKinds: ["stellar_superconduct"], directSpecialReactionOnly: true },
+      value: { kind: "final_elemental_mastery", multiplier: { kind: "talent_parameter", parameter: {
+        id: "starsame-elemental-mastery-flat-ratio", groupId: "passive2", parameterIndex: 2,
+        source: "talent", talentSlot: "passive"
+      } } }
     },
-    {
-      activation: "maximum_reachable",
-      id: "cyno.constellation.2.ceremony_homecoming_of_spirits.max_stacks.electro_damage_bonus",
-      label: "令仪·引谒归灵 · C2 普通效果叠满5层（雷元素伤害加成50%）",
-      source: { characterId: "Cyno", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
-      targetFilter: {
-        actionIds: [
-          "cyno.burst.sacred_rite_wolfs_swiftness.pactsworn_pathclearer.normal.first_hit",
-          "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.no_reaction",
-          "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.aggravate"
-        ],
-        elements: ["electro"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      id: "cyno.constellation.2.ceremony_homecoming_of_spirits.radiance.max_stacks.stellar_superconduct_damage_bonus",
-      label: "令仪·引谒归灵 · C2 辉映效果叠满5层（星超导伤害加成80%）",
-      source: { characterId: "Cyno", kind: "character", minimumSourceConstellation: 2 },
-      target: "specialReactionDamageBonus",
-      targetFilter: { recipientSourceRelation: "source", specialReactionKinds: ["stellar_superconduct"] },
-      value: { kind: "fixed", value: 0.8 }
-    }
+    ...cynoConstellationProjection.actionEffects
   ],
   characterId: "Cyno",
   metrics: [
@@ -408,7 +391,7 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
       id: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.no_reaction",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "渡荒之雷 / C6 尘渡荒雷单次（无反应）",
+      label: "渡荒之雷 / 单雷伤害（无反应）",
       sourceActionId: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.no_reaction",
       status: "verified",
       target: "enemy"
@@ -419,7 +402,7 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
       id: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.aggravate",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "渡荒之雷 / C6 尘渡荒雷单次·超激化",
+      label: "渡荒之雷 / 单雷伤害·超激化",
       sourceActionId: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.aggravate",
       status: "verified",
       target: "enemy"
@@ -430,18 +413,15 @@ export const cynoCombatCoverage: CharacterCombatCoverage = {
       id: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.stellar_superconduct",
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "渡荒之雷 / C6 尘渡荒雷单次·星超导",
+      label: "渡荒之雷·星偕 / 单雷星超导伤害",
       sourceActionId: "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.stellar_superconduct",
       status: "verified",
       target: "enemy"
     }
   ],
   detail:
-    "One ordinary Secret Rite: Chasmic Soulfarer hit remains a verified lower-level Electro Skill action. The selected core action is exactly the first Pactsworn Pathclearer Normal Attack while Sacred Rite: Wolf's Swiftness is already active: Attack × burst[0]. That state automatically contributes the Burst's 100 Elemental Mastery, and at ascension 4+ Featherfall Judgment adds Elemental Mastery × passive2[0] (150%) before shared multipliers. C1's maximum-reachable Radiance state contributes another 200 Elemental Mastery. C2's maintained maximum ordinary state contributes 50% Electro damage, while its Radiance Stellar-Superconduct branch contributes 80% in the dedicated special-reaction damage-bonus stage. C6 has owner-scoped independent metrics: one Duststalker Bolt uses Cyno's own 100% Attack + 250% Elemental Mastery formula with mutually exclusive no-reaction and Aggravate branches, while its Stellar-Superconduct replacement combines 200% Attack and A4's 600% Elemental Mastery Starsame base term before the shared Stellar-Superconduct formula and stored-application input. Every C6 branch is zero below C6 and retains the applicable lower-constellation state above. The burst cast hit, later transformed normal hits, charged and plunge attacks, Mortuary Rite, Endseer timing, state duration, external buffs, and other character states remain excluded.",
+    "启途誓使普攻一段读取有效Q倍率；本人真实前台Q状态100精通，A4再加150%精通同段基础值。C1辉映偕日共升200精通只给真实前台持有者，C2的80%星超导增伤同样仅给该持有者，普通50%雷伤只给赛诺。C6保留三个单雷指标：需A1且本人前台，非辉映为100%攻击＋A4的250%精通普通雷伤；辉映时替换为星偕，以200%攻击走星超导自身系数、基础提升与精通／反应增伤，再加A4的600%最终精通，最后算双暴、抗性、擢升。两分支不同时触发，低命仍拒绝C6指标，不模拟八雷总伤、攻速、能量或循环。",
   label: cynoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: cynoConstellationProjection.talentLevelConstellationBonuses
 }

@@ -7,7 +7,7 @@ export const reviewedMultiScalingEvidence = [
     damagePartId: "shadowpiercing-shot",
     source: {
       sourcePath: "libs/gi/sheets/src/Characters/Sethos/index.tsx",
-      upstreamCommit: "21c98eb60355160274a8c4cecfc5671e2151a073",
+      upstreamCommit: "98aafa1f135f086524b611c7d5b5bfb78d98bb6d",
       upstreamRepository: "https://github.com/frzyc/genshin-optimizer"
     },
     terms: [
@@ -36,6 +36,17 @@ export const reviewedMultiScalingEvidence = [
         stat: "elementalMastery",
         symbol: "shadowEm",
         talentSlot: "normal"
+      },
+      {
+        coefficientParameterId: "scorching-sandshade-elemental-mastery-flat-ratio",
+        explanation: "At ascension 4+, prepared Sandshade adds passive2[1] times final EM to this same charged hit before ordinary multipliers; passive2[0] is its cooldown.",
+        groupId: "passive2",
+        minimumSourceAscension: 4,
+        parameterIndex: 1,
+        snapshotChecks: [{ expectedCoefficient: 7, talentLevel: 1 }],
+        stat: "elementalMastery",
+        symbol: "a4Sandshade_shadow_dmgInc",
+        talentSlot: "passive"
       }
     ]
   }

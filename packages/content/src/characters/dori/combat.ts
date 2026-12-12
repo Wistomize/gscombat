@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { doriConstellationProjection, doriConstellations } from "./constellations.js"
 import { doriDefinition } from "./definition.js"
 
 export const doriCombatCoverage: CharacterCombatCoverage = {
@@ -11,6 +12,7 @@ export const doriCombatCoverage: CharacterCombatCoverage = {
     declareSkillCastCapability("dori", 2),
     ...declareWeaponHitCapabilities(doriDefinition),
     declareHitCapability("dori.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["electro"]),
+    ...doriConstellationProjection.capabilities
   ],
   actions: [
     {
@@ -210,21 +212,9 @@ export const doriCombatCoverage: CharacterCombatCoverage = {
       recipientRequirements: [
         { kind: "recipient_in_source_area", label: "受治疗角色为与镇灵相连的当前场上角色" }
       ],
-      recipientIncomingHealingBonuses: [
-        {
-          label: "特许经营 · C4 与镇灵相连且生命值不高于50%时受治疗加成",
-          minimumSourceConstellation: 4,
-          recipientRequirement: {
-            comparison: "at_most",
-            kind: "recipient_hp_fraction",
-            label: "受治疗角色当前生命值不高于50%",
-            threshold: 0.5
-          },
-          value: 0.5
-        }
-      ],
       scalingStat: "hp",
       sourceActionId: "dori.burst.alcazarzarays_exactitude.jinni.heal_tick",
+      sourceHealingCapabilityId: "dori.kit.healing",
       status: "verified",
       target: "friendly_recipient"
     },
@@ -241,16 +231,16 @@ export const doriCombatCoverage: CharacterCombatCoverage = {
       ],
       scalingStat: "hp",
       sourceActionId: "dori.constellation.6.sprinkling_weight.electro_normal.first_hit",
+      sourceHealingCapabilityId: "dori.constellation.6.sprinkling-weight.nearby-party-healing",
       status: "verified",
       target: "friendly_recipient"
     }
   ],
+  actionEffects: doriConstellationProjection.actionEffects,
   detail:
-    "One initial Spirit-Warding Lamp: Troubleshooter Cannon shot remains a verified lower-level damage action. The selected support metric is one Jinni healing tick for the current on-field character linked to Jinni: Dori's max HP × burst[1] + burst[2], then Dori's Healing Bonus and that recipient's Incoming Healing Bonus. The pinned 6.7 snapshot gives burst[1] as 0.0667 at Talent Level 1 and 0.12006 at Level 10, and burst[2] as 641.97955 and 1412.4622; C3 adds three Burst levels. At C4, a linked recipient at or below 50% HP receives the declared 50% Incoming Healing Bonus; the Energy Recharge branch remains outside healing. At C6, dedicated metrics expose the first Normal Attack hit during the three-second post-Skill Electro infusion and that hit's nearby-party healing equal to 4% of Dori's maximum HP before healing modifiers. Trigger cadence and multi-recipient aggregation are not inferred. The Jinni metric emits no damage or reaction event and excludes connector damage, Elemental Energy restoration, duration and tick count, external effects, timing, and all other character states.",
+    "One initial Spirit-Warding Lamp: Troubleshooter Cannon shot remains a verified lower-level damage action. The selected support metric is one Jinni healing tick for the actual on-field character linked to Jinni: Dori's max HP × burst[1] + burst[2], then Dori's Healing Bonus and that recipient's Incoming Healing Bonus. The pinned 7.1 snapshot gives burst[1] as 0.0667 at Talent Level 1 and 0.12006 at Level 10, and burst[2] as 641.97955 and 1412.4622; C3 adds three Burst levels. At C4, Jinni is assumed connected to the actual foreground: strictly below 50% HP, that recipient gains 50% Incoming Healing Bonus from one shared effect for every qualified healing source, including Dori's Q and C6; the Q metric does not duplicate it. Its separate, default-off low-Energy switch grants 30% Energy Recharge only to the actual on-field linked recipient and feeds ordinary Energy Recharge-derived effects. At C6, dedicated metrics expose the first Normal Attack hit during the three-second post-Skill Electro infusion and that hit's nearby-party healing equal to 4% of Dori's maximum HP before healing modifiers; the healing must be qualified by Dori's own C6 on-field hit capability and cannot be replaced by another healing source. C1 and C2 independent damage events are intentionally not added as metrics by user decision. Trigger cadence and multi-recipient aggregation are not inferred. The Jinni metric emits no damage or reaction event and excludes connector damage, Elemental Energy restoration, duration and tick count, and unmodeled timing.",
   label: doriDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: doriConstellationProjection.talentLevelConstellationBonuses,
+  constellations: doriConstellations
 }

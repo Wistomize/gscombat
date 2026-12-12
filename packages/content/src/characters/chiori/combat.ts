@@ -2,11 +2,16 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { chioriDefinition } from "./definition.js"
+import { chioriConstellations, chioriConstellationProjection } from "./constellations.js"
+import { chioriCoordinatedActionId, chioriKinuActionId, chioriTriggeredActions } from "./actions.js"
+import { chioriBrocadedCollarEffect } from "./effects.js"
 
 export const chioriCombatCoverage: CharacterCombatCoverage = {
+  constellations: chioriConstellations,
   capabilities: [
     { id: "chiori.kit.normal-infusion", label: "量体裁衣 · 岩附魔", kind: "normal_attack_infusion", elements: ["geo"], recipient: "self", sourceFieldPresence: "on_field", sustained: true, minimumSourceAscension: 1 },
     declareSkillCastCapability("chiori", 6),
+    ...chioriConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(chioriDefinition),
     declareHitCapability("chiori.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["geo"]),
     { ...declareHitCapability("chiori.kit.sustained_skill_hits", "可持续造成战技命中", ["skill"], ["geo"], true), skillHitOpportunities: { withinSeconds: 7, count: 2, minimumSeparationSeconds: 0.3 } },
@@ -71,6 +76,7 @@ export const chioriCombatCoverage: CharacterCombatCoverage = {
       element: chioriDefinition.element,
       evaluator: "declared_direct",
       id: "chiori.skill.fluttering_hasode.tamoto_attack",
+      fieldPresence: "off_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -157,6 +163,7 @@ export const chioriCombatCoverage: CharacterCombatCoverage = {
       element: chioriDefinition.element,
       evaluator: "declared_direct",
       id: "chiori.constellation.6.sole_principle_pursuit.tailor_made.normal_attack.first_hit",
+      fieldPresence: "on_field",
       kind: "damage",
       parameterReferences: [
         {
@@ -187,6 +194,8 @@ export const chioriCombatCoverage: CharacterCombatCoverage = {
         damageEvents: [
           {
             at: 0,
+            minimumSourceConstellation: 6,
+            minimumSourceAscension: 1,
             coefficientMultiplier: {
               kind: "scenario_parameter_lookup",
               parameterId: "c6-tailor-made-normal-attack-current",
@@ -202,27 +211,10 @@ export const chioriCombatCoverage: CharacterCombatCoverage = {
         ],
         duration: 1
       }
-    }
+    },
+    ...chioriTriggeredActions
   ],
-  actionEffects: [
-    {
-      activation: "automatic",
-      id: "chiori.constellation.6.sole_principle_pursuit.normal_attack.defense_additive_damage",
-      label: "万理一空 · C6 触发量体裁衣后续效果后普通攻击伤害追加235%防御力",
-      source: { characterId: "Chiori", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["chiori.constellation.6.sole_principle_pursuit.tailor_made.normal_attack.first_hit"],
-        attackKinds: ["normal"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 2.35 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "defense"
-      }
-    }
-  ],
+  actionEffects: [chioriBrocadedCollarEffect(0), ...chioriConstellationProjection.actionEffects],
   characterId: "Chiori",
   metrics: [
     {
@@ -236,14 +228,20 @@ export const chioriCombatCoverage: CharacterCombatCoverage = {
       target: "enemy"
     },
     {
-      actionId: "chiori.skill.fluttering_hasode.tamoto_attack",
+      actionId: chioriCoordinatedActionId,
       characterId: "Chiori",
       id: "chiori.skill.fluttering_hasode.coordinated_tamoto_attack",
       kind: "damage",
-      label: "羽袖一触 / 单次协同攻击",
-      sourceActionId: "chiori.skill.fluttering_hasode.tamoto_attack",
+      label: "量体裁衣 / 单次协同攻击（后台，上挑倍率）",
+      sourceActionId: chioriCoordinatedActionId,
       status: "verified",
       target: "enemy"
+    },
+    {
+      actionId: chioriKinuActionId, characterId: "Chiori", id: chioriKinuActionId,
+      kind: "damage", minimumSourceConstellation: 2,
+      label: "绢 / 单次攻击（后台，袖倍率的170%）", sourceActionId: chioriKinuActionId,
+      status: "verified", target: "enemy"
     },
     {
       actionId: "chiori.burst.hiyoku_twin_blades",
@@ -268,11 +266,8 @@ export const chioriCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected profile verifies one dual-scaling Tamoto attack, its same-damage coordinated trigger, and Hiyoku: Twin Blades. C6's dedicated Tailor-Made action is zero through C5 and, at C6, evaluates one first Normal Attack hit after Chiori triggers Tailor-Made's follow-up and receives its Geo infusion: the normal talent's Attack coefficient plus 235% of final Defense in the same base-damage stage. The fixed 7.0 Simplified Chinese constellation text applies this Defense addition only to Normal Attacks, not Charged or Plunging Attacks. Its 12-second Skill cooldown reduction changes frequency and is outside this single-hit metric. Tamoto count still depends on Geo constructs and constellations; timing, other passives, reactions, and other character states remain in progress.",
+    "Separate single-hit metrics use Tamoto's own ATK/DEF coefficients, A1's upward-sweep coefficients, one C2 Kinu at 170% of Tamoto's own coefficients, and the burst. The coordinated hit requires ascension one and an actual foreground teammate's normal/charged/plunging hit capability. C4 adds Kinu opportunities, not a three-doll damage multiplier. C6's 235% DEF addition belongs to the same base stage of own Normal Attacks; the dedicated Geo-infused action also requires A1. The reviewed C6 follow-up prepares a four-second E cooldown for equipment opportunities, not extra damage events. Doll lifetime and counts are not a rotation metric.",
   label: chioriDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: chioriConstellationProjection.talentLevelConstellationBonuses
 }

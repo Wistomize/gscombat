@@ -1,13 +1,18 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { sucroseConstellations } from "./constellations.js"
 import { sucroseDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(sucroseConstellations)
+
 export const sucroseCombatCoverage: CharacterCombatCoverage = {
+  constellations: sucroseConstellations,
   capabilities: [
     { id: "sucrose.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     declareSkillCastCapability("sucrose", 1),
-    { ...declareSkillCastCapability("sucrose", 1, {"initialUses":2}), id: "sucrose.kit.extra-skill-charge", minimumSourceConstellation: 1 },
+    ...constellationExecution.capabilities,
     ...declareWeaponHitCapabilities(sucroseDefinition),
     declareHitCapability("sucrose.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["anemo"]),
   ],
@@ -107,6 +112,7 @@ export const sucroseCombatCoverage: CharacterCombatCoverage = {
       label: "魔女的前夜礼·七循之理 · 小型风灵召唤后全队伤害提升",
       source: { characterId: "Sucrose", kind: "character" },
       target: "damageBonus",
+      targetFilter: { talentSlots: ["normal", "skill", "burst"] },
       value: { kind: "fixed", value: 0.057143 }
     },
     {
@@ -116,7 +122,7 @@ export const sucroseCombatCoverage: CharacterCombatCoverage = {
       label: "魔女的前夜礼·七循之理 · 大型风灵召唤后魔导角色伤害提升",
       source: { characterId: "Sucrose", kind: "character" },
       target: "damageBonus",
-      targetFilter: { recipientHexereiRequired: true },
+      targetFilter: { recipientHexereiRequired: true, talentSlots: ["normal", "skill", "burst"] },
       value: { kind: "fixed", value: 0.071429 }
     },
     {
@@ -126,7 +132,7 @@ export const sucroseCombatCoverage: CharacterCombatCoverage = {
       source: { characterId: "Sucrose", kind: "character", minimumSourceAscension: 1 },
       target: "elementalMastery",
       targetFilter: {
-        elements: ["pyro", "hydro", "electro", "cryo"],
+        recipientNativeElements: ["pyro", "hydro", "electro", "cryo"],
         recipientSourceRelation: "not_source"
       },
       value: {
@@ -149,46 +155,7 @@ export const sucroseCombatCoverage: CharacterCombatCoverage = {
       targetFilter: { recipientSourceRelation: "not_source" },
       value: { kind: "final_elemental_mastery", multiplier: { kind: "fixed", value: 0.2 } }
     },
-    {
-      activation: "active",
-      exclusivity: { group: "sucrose-chaotic-entropy-c6-absorbed-element", variant: "pyro" },
-      id: "sucrose.constellation.6.chaotic_entropy.pyro_damage_bonus",
-      label: "禁·风灵作成·柒伍同构贰型发生火元素转化后 · C6 混元熵增论（火元素伤害加成，8秒）",
-      source: { characterId: "Sucrose", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["pyro"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "active",
-      exclusivity: { group: "sucrose-chaotic-entropy-c6-absorbed-element", variant: "hydro" },
-      id: "sucrose.constellation.6.chaotic_entropy.hydro_damage_bonus",
-      label: "禁·风灵作成·柒伍同构贰型发生水元素转化后 · C6 混元熵增论（水元素伤害加成，8秒）",
-      source: { characterId: "Sucrose", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["hydro"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "active",
-      exclusivity: { group: "sucrose-chaotic-entropy-c6-absorbed-element", variant: "electro" },
-      id: "sucrose.constellation.6.chaotic_entropy.electro_damage_bonus",
-      label: "禁·风灵作成·柒伍同构贰型发生雷元素转化后 · C6 混元熵增论（雷元素伤害加成，8秒）",
-      source: { characterId: "Sucrose", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["electro"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "active",
-      exclusivity: { group: "sucrose-chaotic-entropy-c6-absorbed-element", variant: "cryo" },
-      id: "sucrose.constellation.6.chaotic_entropy.cryo_damage_bonus",
-      label: "禁·风灵作成·柒伍同构贰型发生冰元素转化后 · C6 混元熵增论（冰元素伤害加成，8秒）",
-      source: { characterId: "Sucrose", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["cryo"] },
-      value: { kind: "fixed", value: 0.2 }
-    }
+    ...constellationExecution.actionEffects
   ],
   characterId: "Sucrose",
   metrics: [
@@ -227,7 +194,9 @@ export const sucroseCombatCoverage: CharacterCombatCoverage = {
       id: "sucrose.passive.catalyst_conversion.elemental_mastery_share",
       kind: "scalar",
       label: "触媒转换 / 对应元素队友元素精通提升",
-      recipientRequirements: [],
+      minimumSourceAscension: 1,
+      recipientRequirements: [{ kind: "recipient_source_relation", relation: "not_source", label: "仅限砂糖以外的队友" }],
+      sourceEffectRequirement: { effectIds: ["sucrose.passive.catalyst_conversion.elemental_mastery_share"], label: "受益者为火、水、雷或冰元素角色" },
       semantic: "elemental_mastery_buff",
       sourceActionId: "sucrose.passive.catalyst_conversion.elemental_mastery_share",
       status: "verified",
@@ -249,7 +218,8 @@ export const sucroseCombatCoverage: CharacterCombatCoverage = {
         },
         snapshotChecks: [{ expectedValue: 0.2, talentLevel: 1 }]
       },
-      recipientRequirements: [],
+      minimumSourceAscension: 4,
+      recipientRequirements: [{ kind: "recipient_source_relation", relation: "not_source", label: "仅限砂糖以外的队友" }],
       scalingStat: "elementalMastery",
       semantic: "elemental_mastery_buff",
       sourceActionId: "sucrose.passive.mollis_favonius.elemental_mastery_share",
@@ -259,11 +229,8 @@ export const sucroseCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Catalyst Conversion and Mollis Favonius remain the selected Elemental Mastery support outputs, alongside explicit Pyro- and Cryo-Swirl snapshots caused by Astable Anemohypostasis Creation - 6308. Seven-Cycle Theory contributes 5.7143% party damage after a small spirit and another 7.1429% only to Hexerei recipients after a large spirit. C6 absorption remains explicit; timing, target eligibility, and rotations are not inferred.",
+    "保留触媒转换和小小的慧风两项精通辅助，以及风灵作成·陆叁零捌触发的单次火/冰元素扩散。双魔导时，七循之理的小型风灵提供全队5.7143%增伤，大型风灵另给魔导受益者7.1429%；两者只适用于普攻、重击、下落、E和Q，前后台均可受益，不加给独立伤害。C6仍使用显式元素转化选择，普通扩散不吃这些普通增伤；不推演持续时间、敌人附着历史或完整循环。",
   label: sucroseDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

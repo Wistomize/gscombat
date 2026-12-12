@@ -22,7 +22,7 @@ export class EquipmentComparisonSession {
       throw new AnalysisInputError("invalid_metric", "套装和武器比较只支持当前角色的伤害指标")
     }
     this.preparation = new AnalysisPreparation(gameData)
-    this.evaluation = evaluatePreparedScenario(scenario, gameData, { transformCriticalStats: sample => {
+    this.evaluation = evaluatePreparedScenario(scenario, gameData, { collectConstellationExplanation: true, transformCriticalStats: sample => {
       this.criticalSamples.set(criticalSampleKey(sample), sample)
       return sample
     } }, this.preparation)

@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { kiraraConstellationProjection, kiraraConstellations } from "./constellations.js"
 import { kiraraDefinition } from "./definition.js"
 
 export const kiraraCombatCoverage: CharacterCombatCoverage = {
@@ -96,18 +97,9 @@ export const kiraraCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "skill"
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "kirara.constellation.6.countless_sights_to_see.party_elemental_damage_bonus",
-      label: "元素战技或元素爆发施放后 · C6 沿途百景会心（全队所有元素伤害加成，15秒）",
-      source: { characterId: "Kirara", kind: "character", minimumSourceConstellation: 6 },
-      target: "damageBonus",
-      targetFilter: { elements: ["anemo", "cryo", "dendro", "electro", "geo", "hydro", "pyro"] },
-      value: { kind: "fixed", value: 0.12 }
-    }
-  ],
+  actionEffects: kiraraConstellationProjection.actionEffects,
   characterId: "Kirara",
+  constellations: kiraraConstellations,
   metrics: [
     {
       characterId: "Kirara",
@@ -126,7 +118,7 @@ export const kiraraCombatCoverage: CharacterCombatCoverage = {
       },
       id: "kirara.skill.meow_teorite_kick.curio_shield.initial_absorption",
       kind: "scalar",
-      label: "呜喵町飞足 / 猫又抓板护盾基础吸收量（非草元素伤害）",
+      label: "呜喵町飞足 / 安全运输护盾初始吸收量（非草元素伤害）",
       ratioParameter: {
         reference: {
           groupId: "skill",
@@ -142,6 +134,7 @@ export const kiraraCombatCoverage: CharacterCombatCoverage = {
       },
       recipientRequirements: [],
       scalingStat: "hp",
+      sourceShieldCapabilityId: "kirara.kit.retained-shield",
       semantic: "shield",
       sourceActionId: "kirara.skill.meow_teorite_kick.curio_shield",
       status: "verified",
@@ -150,11 +143,8 @@ export const kiraraCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Meow-teorite Kick's Tail Swipe damage and Secret Art: Surprise Dispatch's initial hit are retained as verified lower-level actions from the pinned 6.7 Genshin Optimizer snapshot at commit 21c98eb60355160274a8c4cecfc5671e2151a073, but neither is a selected support output. The selected metric calculates one C0 initial Curio Shield's non-Dendro base absorption as max HP × skill[1] plus skill[2], before recipient Shield Strength; C3 adds three Skill levels. C6's 12% party elemental-damage bonus after an Elemental Skill or Burst is an explicit current-action snapshot for the seven elemental damage types, excluding Physical; it does not infer the trigger, its fifteen-second window, timing, or a rotation. Cat Grass Cardamom explosions, duration, and target count; Urgent Neko Parcel, stacked shield absorption, box-form duration and collisions, tail swipe and strike follow-ups; the 250% Dendro-damage absorption branch; the passive max-HP damage bonus; external infusions; other constellations including C1 additional cardamoms, C4 follow-up damage, and inferred C5 Burst levels; timing; and character states remain unmodeled.",
+    "The selected metric is one initial Shield of Safe Transport's non-Dendro absorption: max HP × skill[1] + skill[2], then recipient Shield Strength. C3/C5 cumulatively add three Skill/Burst levels. C6 defaults to the approved prepared Skill/Burst window and automatically grants 12% damage bonus for all seven elements to on/off-field party members, including Kirara; Physical is excluded. Tail Swipe and Burst initial-hit actions remain lower-level declarations, not selected damage metrics. C1's extra cardamoms, C2's separate co-op shield and C4's coordinated damage are explicitly out of scope and never inflate initial absorption. Stacked shields, the 250% Dendro absorption branch, passive HP-based damage, collisions and rotation timing remain unmodeled.",
   label: kiraraDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: kiraraConstellationProjection.talentLevelConstellationBonuses
 }

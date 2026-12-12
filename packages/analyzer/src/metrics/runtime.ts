@@ -1,6 +1,9 @@
 import { AnalysisInputError } from "../core/errors.js"
 import {
-  getCombatActionDefinition, listCharacterTalentLevelConstellationBonuses, listRecipientEquipmentEffects, resolveRecipientEquipmentEffectValue, type CombatDamageMetricDefinition, type CombatHealingAdditionalScalingTerm,
+  getCombatActionEffectDefinition,
+  listCharacterScenarioEffectOptionsForAction,
+  type CombatActionEffect,
+  getCombatActionDefinition, listRecipientEquipmentEffects, resolveRecipientEquipmentEffectValue, type CombatDamageMetricDefinition, type CombatHealingAdditionalScalingTerm,
   type CombatHealingConditionalScalingBonus,
   type CombatHealingRecipientIncomingHealingBonus,
   type CombatHealingSourceBonus,
@@ -24,7 +27,13 @@ import {
 } from "./formula.js"
 
 import { countArtifactSet } from "../core/artifact-stats.js"
-import { resolveSupportFieldContext, type FieldContext } from "../core/field-presence.js"
+import {
+  getBuildFieldPresence,
+  meetsHpThreshold,
+  resolveOnFieldCurrentHpFraction,
+  resolveSupportFieldContext,
+  type FieldContext
+} from "../core/field-presence.js"
 import { resolveCombatEffectLifecycle } from "../scenario/effect-lifecycle.js"
 import { resolveCoreCombatStats, type ResolvedCoreCombatStats } from "../core/base-stats.js"
 import {
@@ -33,8 +42,14 @@ import {
   resolveTalentParameterOwnerId,
   resolveTeamUniqueElementCount
 } from "../core/build-variant.js"
-import { resolveFinalHpToFlatAttack, resolveSelfAutomaticEquipmentEffects } from "../effects/action-effects.js"
+import { resolveFinalHpToFlatAttack, resolveFinalHpToElementalMastery, resolveSelfAutomaticEquipmentEffects } from "../effects/action-effects.js"
 import { resolveActionScenarioParameters } from "../evaluators/scenario-parameters.js"
+import { resolveSupportSourcePartyStats } from "./source-party-stats.js"
+import { resolveHydroResonanceHpBonus } from "../scenario/buffs.js"
+import { resolveTeamState } from "../scenario/team-state.js"
+import { resolveEffectiveTalentLevel, type ResolvedEffectiveTalentLevel, type TalentLevelTeamContext } from "../core/talent-levels.js"
+import type { ConstellationObserver } from "../core/constellation-observation.js"
+import type { SupportSourceStatObservation } from "./source-stat-observation.js"
 
 import type {
   CombatMetricConditionEvaluation, CombatMetricEvaluationContext, CombatMetricFormulaNode,
@@ -68,8 +83,10 @@ export type {
 } from "./types.js"
 
 interface ResolvedMetricParameter {
+  readonly sourceBuildId: string
   readonly talentLevel: number
   readonly value: number
+  readonly levelResolution: ResolvedEffectiveTalentLevel
 }
 
 interface ResolvedMetricRatioScenarioParameter {
@@ -144,7 +161,8 @@ export function assertValidBuild(build: CharacterBuild, description: string): vo
 
 export function resolveFriendlyRecipient(
   metric: Extract<CombatMetricDefinition, { readonly target: "friendly_recipient" }>,
-  input: EvaluateCombatMetricInput
+  input: EvaluateCombatMetricInput,
+  observer?: ConstellationObserver
 ): ResolvedFriendlyRecipient {
   const context = input.context
   const recipientContext = context?.recipient
@@ -167,14 +185,19 @@ export function resolveFriendlyRecipient(
   if (!Number.isFinite(manualIncomingHealingBonus) || manualIncomingHealingBonus <= -1) {
     throw new AnalysisInputError("invalid_metric_context", `Metric recipient ${recipientBuild.buildId} has an invalid incoming healing bonus`)
   }
+  const fieldContext = resolveSupportFieldContext(input.build.buildId, context?.onFieldBuildId,
+    resolveOnFieldCurrentHpFraction({
+      ...(context?.onFieldBuildId === undefined ? {} : { onFieldBuildId: context.onFieldBuildId }),
+      ...(context?.onFieldCurrentHpFraction === undefined ? {} : { onFieldCurrentHpFraction: context.onFieldCurrentHpFraction }),
+      recipient: recipientContext
+    }))
   const recipientEquipmentEffects = [
     ...resolveRecipientEquipmentEffects(recipientBuild),
     ...resolveActiveRecipientEquipmentEffects(
       party,
       context?.activeEffectIds ?? [],
       context?.activeEffectSourceBuildIds,
-      { recipient: recipientBuild, gameData: input.gameData,
-        fieldContext: resolveSupportFieldContext(input.build.buildId, context?.onFieldBuildId) }
+      { recipient: recipientBuild, gameData: input.gameData, sourceActionId: metric.sourceActionId, fieldContext }
     )
   ]
   const incomingHealingBonus =
@@ -188,9 +211,11 @@ export function resolveFriendlyRecipient(
   }
 
   return {
-    conditions: metric.recipientRequirements.map((requirement) =>
-      evaluateRecipientRequirement(requirement, recipientContext, input.build)
-    ),
+    conditions: metric.recipientRequirements.map((requirement, index) => {
+      const condition = evaluateRecipientRequirement(requirement, recipientContext, input.build, fieldContext)
+      observer?.supportTerm(input.build.buildId, metric.id, "recipientRequirements", index, [condition])
+      return condition
+    }),
     incomingHealingBonus,
     manualIncomingHealingBonus,
     ...(missingHp === undefined ? {} : { missingHp }),
@@ -226,7 +251,8 @@ export function resolveActiveRecipientEquipmentEffects(
   party: readonly CharacterBuild[],
   activeEffectIds: readonly string[],
   activeEffectSourceBuildIds: Readonly<Record<string, string>> | undefined,
-  context?: { readonly recipient: CharacterBuild; readonly gameData: GameDataRepository; readonly fieldContext: FieldContext }
+  context?: { readonly recipient: CharacterBuild; readonly gameData: GameDataRepository;
+    readonly fieldContext: FieldContext; readonly sourceActionId?: string }
 ): readonly ResolvedRecipientEquipmentEffect[] {
   const activeEffectIdSet = new Set(activeEffectIds)
   const duplicateEffectId = activeEffectIds.find((effectId, index) => activeEffectIds.indexOf(effectId) !== index)
@@ -243,12 +269,39 @@ export function resolveActiveRecipientEquipmentEffects(
   }
   const allEffects = listRecipientEquipmentEffects()
   const allEffectsById = new Map(allEffects.map((effect) => [effect.id, effect]))
+  const action = context?.sourceActionId === undefined ? undefined : getCombatActionDefinition(context.sourceActionId)
+  const characterStates = new Map((action && activeEffectIds.length > 0
+    ? listCharacterScenarioEffectOptionsForAction(action) : []).map(option => [option.id, option]))
   if (context?.fieldContext.onFieldBuildId && !party.some((build) => build.buildId === context.fieldContext.onFieldBuildId)) {
     throw new AnalysisInputError("invalid_field_presence", "Metric foreground must belong to the configured party")
   }
   for (const effectId of activeEffectIds) {
     const effect = allEffectsById.get(effectId)
-    if (!effect) throw new AnalysisInputError("invalid_effect_selection", `Metric equipment effect ${effectId} is not registered`)
+    if (!effect) {
+      const characterEffect = getCombatActionEffectDefinition(effectId)
+      const stateSource = characterStates.get(effectId)?.source
+      const source: Extract<CombatActionEffect["source"], { kind: "character" }> | undefined =
+        characterEffect?.source.kind === "character" ? characterEffect.source
+          : stateSource?.kind === "character" ? stateSource : undefined
+      if (!source) {
+        throw new AnalysisInputError("invalid_effect_selection", `Metric equipment effect ${effectId} is not registered`)
+      }
+      const holders = party.filter((build) => build.characterId === source.characterId &&
+        (source.travelerElement === undefined ||
+          (build.variant?.kind === "traveler" && build.variant.element === source.travelerElement)))
+      const chosen = activeEffectSourceBuildIds?.[effectId]
+      const eligible = holders.filter((build) => (chosen === undefined || chosen === build.buildId) &&
+        build.ascension >= (source.minimumSourceAscension ?? 0) &&
+        build.constellation >= (source.minimumSourceConstellation ?? 0))
+      if (eligible.length === 0) {
+        throw new AnalysisInputError("invalid_effect_selection", `Active effect ${effectId} has no eligible character source`)
+      }
+      if (eligible.length > 1) {
+        throw new AnalysisInputError("invalid_effect_selection", `Active effect ${effectId} has multiple eligible character sources; select one explicitly`)
+      }
+      // Legal character snapshots are evaluated in source-stat assembly, not as recipient equipment bonuses.
+      continue
+    }
     if (effect.activation === undefined) throw new AnalysisInputError("invalid_effect_selection", `Metric equipment effect ${effectId} is automatic and cannot be selected`)
   }
   return allEffects.flatMap((effect) => {
@@ -333,13 +386,28 @@ export function sumRecipientEquipmentEffectValues(effects: readonly ResolvedReci
 export function evaluateRecipientRequirement(
   requirement: CombatMetricRecipientRequirement,
   recipient: CombatMetricFriendlyRecipientContext,
-  sourceBuild: CharacterBuild
+  sourceBuild: CharacterBuild,
+  fieldContext?: FieldContext
 ): CombatMetricConditionEvaluation {
+  if (requirement.kind === "recipient_on_field" || requirement.kind === "recipient_off_field") {
+    const requiredPresence = requirement.kind === "recipient_on_field" ? "on_field" : "off_field"
+    return { kind: requirement.kind, label: requirement.label,
+      satisfied: fieldContext !== undefined && getBuildFieldPresence(fieldContext, recipient.buildId) === requiredPresence }
+  }
   if (requirement.kind === "recipient_in_source_area") {
     if (typeof recipient.isWithinSourceArea !== "boolean") {
       throw new AnalysisInputError("invalid_metric_context", `Metric recipient ${recipient.buildId} must declare whether they are within the source area`)
     }
     return { kind: requirement.kind, label: requirement.label, satisfied: recipient.isWithinSourceArea }
+  }
+  if (requirement.kind === "recipient_source_relation") {
+    const isSource = recipient.buildId === sourceBuild.buildId
+    return {
+      kind: requirement.kind,
+      label: requirement.label,
+      relation: requirement.relation,
+      satisfied: requirement.relation === "source" ? isSource : !isSource
+    }
   }
 
   const waived =
@@ -360,12 +428,7 @@ export function evaluateRecipientRequirement(
   if (!Number.isFinite(currentHpFraction) || currentHpFraction === undefined || currentHpFraction < 0 || currentHpFraction > 1) {
     throw new AnalysisInputError("invalid_metric_context", `Metric recipient ${recipient.buildId} must declare a current HP fraction between zero and one`)
   }
-  const satisfied =
-    requirement.comparison === "at_most"
-      ? currentHpFraction <= requirement.threshold
-      : requirement.comparison === "less_than"
-        ? currentHpFraction < requirement.threshold
-        : currentHpFraction > requirement.threshold
+  const satisfied = meetsHpThreshold(currentHpFraction, requirement)
   return {
     comparison: requirement.comparison,
     currentHpFraction,
@@ -377,14 +440,17 @@ export function evaluateRecipientRequirement(
   }
 }
 
-/** Resolves a support metric's source build with only explicitly contextualized self-owned equipment passives. */
+/** Resolves contextualized support-source stats without repeating self-owned bonuses. */
 export function resolveMetricSourceCombatStats(
-  metric: Pick<CombatMetricDefinition, "sourceActionId">,
+  metric: Exclude<CombatMetricDefinition, { readonly kind: "damage" }>,
   build: CharacterBuild,
   sourceContext: CombatMetricSourceContext | undefined,
   teammates: readonly CharacterBuild[] | undefined,
   gameData: GameDataRepository,
-  fieldContext?: FieldContext
+  fieldContext?: FieldContext,
+  activeEffectIds: readonly string[] = [],
+  activeEffectSourceBuildIds?: Readonly<Record<string, string>>,
+  observation?: SupportSourceStatObservation
 ): ResolvedCoreCombatStats {
   const coreStats = resolveCoreCombatStats(build, gameData)
   const action = getCombatActionDefinition(metric.sourceActionId)
@@ -398,32 +464,59 @@ export function resolveMetricSourceCombatStats(
     gameData
   )
   const primarySameElementTeammateCount = resolvePrimarySameElementTeammateCount(build, configuredTeammates, gameData)
+  const effectiveFieldContext = { ...(fieldContext ?? resolveSupportFieldContext(build.buildId)),
+    targetFrozen: sourceContext?.targetFrozen ?? fieldContext?.targetFrozen ?? false }
   const effects = resolveSelfAutomaticEquipmentEffects({
     action,
+    ...(observation ? { constellationObserver: observation.evaluator } : {}),
+    activeEffectIds,
+    ...(activeEffectSourceBuildIds ? { activeEffectSourceBuildIds } : {}),
     baseEnergyRecharge: coreStats.energyRecharge,
     gameData,
     includeMaximumReachableCharacterStatEffects: true,
-    ...(sourceContext?.enemyCount === undefined ? {} : { enemyCount: sourceContext.enemyCount }),
+    enemyCount: sourceContext?.enemyCount ?? 1,
     primary: build,
-    fieldContext: { ...(fieldContext ?? resolveSupportFieldContext(build.buildId)), targetFrozen: sourceContext?.targetFrozen ?? false },
+    fieldContext: effectiveFieldContext,
     ...(primaryDifferentElementTeammateCount === null ? {} : { primaryDifferentElementTeammateCount }),
     ...(primarySameElementTeammateCount === null ? {} : { primarySameElementTeammateCount }),
     ...(teamUniqueElementCount === null ? {} : { teamUniqueElementCount }),
     teammates: configuredTeammates
   })
-  const hp = coreStats.hp + coreStats.baseHp * effects.hpPercent + effects.hpFlat
-  const attackPercent = coreStats.attackPercent + effects.attackPercent
-  const flatAttack = coreStats.flatAttack + resolveFinalHpToFlatAttack(hp, effects)
+  observation?.resolved(effects)
+  const baseAttack = coreStats.baseAttack + effects.baseAttackFlat
+  const partyStats = resolveSupportSourcePartyStats({
+    constellationObserver: observation?.evaluator,
+    includeSourceShares: metric.kind !== "scalar" ||
+      (!metric.sourceAttackSnapshot && !metric.postCapActionEffectIds?.length),
+    action, source: build, teammates: configuredTeammates, gameData, activeEffectIds,
+    baseEnergyRecharge: coreStats.energyRecharge,
+    fieldContext: effectiveFieldContext,
+    ...(primaryDifferentElementTeammateCount === null ? {} : { primaryDifferentElementTeammateCount }),
+    ...(primarySameElementTeammateCount === null ? {} : { primarySameElementTeammateCount }),
+    ...(teamUniqueElementCount === null ? {} : { teamUniqueElementCount }),
+    ...(sourceContext?.enemyCount === undefined ? {} : { enemyCount: sourceContext.enemyCount }),
+    ...(activeEffectSourceBuildIds === undefined ? {} : { activeEffectSourceBuildIds })
+  })
+  observation?.resolved(partyStats)
+  const resonanceHp = resolveHydroResonanceHpBonus(resolveTeamState(build, configuredTeammates, gameData))
+  const hp = coreStats.hp + coreStats.baseHp * (effects.hpPercent + partyStats.hpPercent + resonanceHp) +
+    effects.hpFlat + partyStats.hpFlat
+  const attackPercent = coreStats.attackPercent + effects.attackPercent + partyStats.attackPercent
+  const flatAttack = coreStats.flatAttack + effects.flatAttack + resolveFinalHpToFlatAttack(hp, effects) + partyStats.flatAttack
   return {
     ...coreStats,
-    attack: coreStats.baseAttack * (1 + attackPercent) + flatAttack,
+    attack: baseAttack * (1 + attackPercent) + flatAttack,
+    baseAttack,
     attackPercent,
     critDamage: coreStats.critDamage + effects.critDamage,
-    critRate: coreStats.critRate + effects.critRate,
-    defense: coreStats.defense + coreStats.baseDefense * effects.defensePercent + effects.defenseFlat,
-    elementalMastery: coreStats.elementalMastery + effects.elementalMastery,
+    critRate: coreStats.critRate + effects.critRate + partyStats.critRate,
+    defense: coreStats.defense + coreStats.baseDefense * (effects.defensePercent + partyStats.defensePercent) +
+      effects.defenseFlat + partyStats.defenseFlat,
+    elementalMastery: coreStats.elementalMastery + effects.elementalMastery +
+      resolveFinalHpToElementalMastery(hp, effects) + partyStats.elementalMastery,
     energyRecharge: coreStats.energyRecharge + effects.energyRecharge,
     flatAttack,
+    healingBonus: coreStats.healingBonus + effects.healingBonus,
     hp
   }
 }
@@ -466,13 +559,29 @@ export function resolveHealingAdditionalScalingTerm(
 export function resolveHealingSourceBonus(
   bonus: CombatHealingSourceBonus,
   build: CharacterBuild,
-  sourceContext: CombatMetricSourceContext | undefined
+  sourceContext: CombatMetricSourceContext | undefined,
+  stats: ResolvedCoreCombatStats
 ): ResolvedHealingSourceContribution {
+  let bonusFormula: CombatMetricFormulaNode
+  if (bonus.sourceStatScaling) {
+    const scaling = bonus.sourceStatScaling
+    const stat = sourceStatTerm(scaling.scalingStat, getMetricScalingValue(scaling.scalingStat, stats))
+    const preparedValue = scaling.sourceMultiplier
+      ? multiplyFormula(scaling.sourceMultiplier.label, [stat,
+          constantTerm("来源属性比例", scaling.sourceMultiplier.value)])
+      : stat
+    const uncapped = multiplyFormula(bonus.label, [preparedValue,
+      modifierTerm("source_modifier", "每点来源值的治疗加成", scaling.ratio)])
+    bonusFormula = scaling.maximumValue === undefined ? uncapped
+      : minimumFormula(`${bonus.label}（上限）`, [uncapped, constantTerm("治疗加成上限", scaling.maximumValue)])
+  } else {
+    bonusFormula = modifierTerm("source_modifier", bonus.label, bonus.value)
+  }
   const initial = applySourceAscensionRequirement(
     bonus.label,
     bonus.minimumSourceAscension,
     build,
-    modifierTerm("source_modifier", bonus.label, bonus.value)
+    bonusFormula
   )
   if (initial.conditions.some((condition) => !condition.satisfied) || !bonus.sourceRequirement) return initial
 
@@ -597,12 +706,18 @@ export function resolveHealingRecipientIncomingBonus(
 export function talentParameterTerm(
   label: string,
   parameter: CombatMetricTalentParameter,
-  resolved: ResolvedMetricParameter
+  resolved: ResolvedMetricParameter,
+  observer?: ConstellationObserver
 ): CombatMetricFormulaTerm {
   const valueMultiplier = parameter.valueMultiplier ?? 1
+  const level = resolved.levelResolution
+  observer?.talent(resolved.sourceBuildId, parameter.reference.talentSlot, level)
+  const levelDetail = level.bonuses.some((bonus) => bonus.kind === "team")
+    ? `（天赋等级：配置 ${level.configuredLevel}；${level.bonuses.map((bonus) => bonus.label).join("；")}；最终 ${level.talentLevel}）`
+    : ""
   return {
     kind: "term",
-    label: valueMultiplier === 1 ? label : `${label}（天赋原始值 × ${valueMultiplier}）`,
+    label: (valueMultiplier === 1 ? label : `${label}（天赋原始值 × ${valueMultiplier}）`) + levelDetail,
     parameterId: parameter.reference.id,
     role: "source_talent_parameter",
     talentLevel: resolved.talentLevel,
@@ -626,19 +741,42 @@ export function resolveMetricRatioScenarioParameter(
   metric: CombatScalarMetricDefinition,
   parameter: CombatMetricRatioScenarioParameter,
   build: CharacterBuild,
-  context: CombatMetricEvaluationContext | undefined
+  context: CombatMetricEvaluationContext | undefined,
+  gameData?: GameDataRepository,
+  observer?: Pick<ConstellationObserver, "scenarioParameter" | "preparedParameter" | "parameterCapabilities">
 ): ResolvedMetricRatioScenarioParameter {
   const sourceAction = getCombatActionDefinition(metric.sourceActionId)
   if (!sourceAction) throw new Error(`Combat metric ${metric.id} references missing source action ${metric.sourceActionId}`)
-  const definition = sourceAction.scenarioParameters?.find((candidate) => candidate.id === parameter.parameterId)
+  const definition = sourceAction.scenarioParameters?.find((candidate) => candidate.id === parameter.parameterId) ??
+    sourceAction.preparedParameters?.find((candidate) => candidate.id === parameter.parameterId)
   if (!definition) {
     throw new Error(`Metric ${metric.id} references missing action snapshot ${parameter.parameterId}`)
   }
 
+  // The parser still validates the whole action, but this formula owns only its referenced parameter read.
+  const parameterObserver: typeof observer = observer ? {
+    scenarioParameter(...args) {
+      if (args[2] === parameter.parameterId) observer.scenarioParameter(...args)
+    },
+    preparedParameter(...args) {
+      if (args[2] === parameter.parameterId) observer.preparedParameter(...args)
+    },
+    ...(observer.parameterCapabilities ? { parameterCapabilities(...args: Parameters<NonNullable<
+      ConstellationObserver["parameterCapabilities"]>>) {
+      if (args[2] === parameter.parameterId) observer.parameterCapabilities?.(...args)
+    } } : {})
+  } : undefined
   const resolvedActionParameters = resolveActionScenarioParameters(
     sourceAction,
     context?.actionParameters,
-    build.constellation
+    build.constellation,
+    gameData ? { build, teammates: context?.teammates ?? [], gameData,
+      activeEffectIds: context?.activeEffectIds ?? [],
+      fieldContext: resolveSupportFieldContext(build.buildId, context?.onFieldBuildId,
+        context?.onFieldCurrentHpFraction),
+      ...(context?.source?.enemyCount === undefined ? {} : { enemyCount: context.source.enemyCount })
+    } : undefined,
+    parameterObserver
   )
   const value = resolvedActionParameters.get(parameter.parameterId)
   if (value === undefined) throw new Error(`Metric ${metric.id} has no action snapshot ${parameter.parameterId}`)
@@ -649,12 +787,15 @@ export function resolveMetricParameter(
   metric: Exclude<CombatMetricDefinition, CombatDamageMetricDefinition>,
   parameter: CombatMetricTalentParameter,
   build: CharacterBuild,
-  gameData: GameDataRepository
+  gameData: GameDataRepository,
+  teammates?: readonly CharacterBuild[]
 ): ResolvedMetricParameter {
   const sourceAction = getCombatActionDefinition(metric.sourceActionId)
   if (!sourceAction) throw new Error(`Combat metric ${metric.id} references missing source action ${metric.sourceActionId}`)
 
-  const talentLevel = getMetricTalentLevel(metric, build, parameter)
+  const levelResolution = resolveEffectiveTalentLevel({ build, talentSlot: parameter.reference.talentSlot,
+    ...(teammates ? { team: { builds: [build, ...teammates], gameData } } : {}) })
+  const { talentLevel } = levelResolution
   const talentParameterOwnerId = resolveTalentParameterOwnerId(sourceAction, build)
   const rawValue = gameData.getCharacterSkillParameter(
     talentParameterOwnerId,
@@ -667,29 +808,17 @@ export function resolveMetricParameter(
       `Missing metric parameter ${parameter.reference.id} for ${talentParameterOwnerId} at level ${talentLevel}`
     )
   }
-  return { talentLevel, value: rawValue * (parameter.valueMultiplier ?? 1) }
+  return { sourceBuildId: build.buildId, talentLevel, value: rawValue * (parameter.valueMultiplier ?? 1), levelResolution }
 }
 
 export function getMetricTalentLevel(
-  metric: Exclude<CombatMetricDefinition, CombatDamageMetricDefinition>,
+  _metric: Exclude<CombatMetricDefinition, CombatDamageMetricDefinition>,
   build: CharacterBuild,
-  parameter: CombatMetricTalentParameter
+  parameter: CombatMetricTalentParameter,
+  team?: TalentLevelTeamContext
 ): number {
-  if (parameter.reference.talentSlot === "passive") return 1
-  const configuredTalentLevel =
-    parameter.reference.talentSlot === "normal"
-      ? build.talents.normal
-      : parameter.reference.talentSlot === "skill"
-        ? build.talents.skill
-        : build.talents.burst
-  const travelerElement = build.variant?.kind === "traveler" ? build.variant.element : undefined
-  const characterBonuses = listCharacterTalentLevelConstellationBonuses(metric.characterId, travelerElement).filter(
-    (constellationBonus) => constellationBonus.talentSlot === parameter.reference.talentSlot
-  )
-  const bonus = characterBonuses
-    .filter((constellationBonus) => build.constellation >= constellationBonus.minimumSourceConstellation)
-    .reduce((total, constellationBonus) => total + constellationBonus.value, 0)
-  return Math.min(configuredTalentLevel + bonus, 15)
+  return resolveEffectiveTalentLevel({ build, talentSlot: parameter.reference.talentSlot,
+    ...(team ? { team } : {}) }).talentLevel
 }
 
 export function getMetricScalingValue(stat: CombatMetricScalingStat, stats: ResolvedCoreCombatStats): number {

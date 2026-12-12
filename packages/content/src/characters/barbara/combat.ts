@@ -1,13 +1,21 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { barbaraConstellationProjection, barbaraConstellations } from "./constellations.js"
 import { barbaraDefinition } from "./definition.js"
 
+const periodicHealingCapabilityId = "barbara.kit.melody-loop.periodic-healing"
+const attackHitHealingCapabilityId = "barbara.kit.melody-loop.attack-hit-party-healing"
+
 export const barbaraCombatCoverage: CharacterCombatCoverage = {
+  constellations: barbaraConstellations,
   capabilities: [
     { id: "barbara.kit.self-aura", label: "演唱开始音符之环为前台施加水附着", kind: "self_aura", elements: ["hydro"], recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     { id: "barbara.kit.healing", label: "元素爆发治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "any", sustained: false },
+    { id: periodicHealingCapabilityId, label: "歌声之环周期治疗当前场上角色", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
+    { id: attackHitHealingCapabilityId, label: "芭芭拉前台普攻或重击命中时治疗队伍", kind: "healing", recipient: "party", sourceFieldPresence: "on_field", sustained: true },
     declareSkillCastCapability("barbara", 6),
+    ...barbaraConstellationProjection.capabilities,
     ...declareWeaponHitCapabilities(barbaraDefinition),
     declareHitCapability("barbara.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill"], ["hydro"]),
   ],
@@ -75,6 +83,44 @@ export const barbaraCombatCoverage: CharacterCombatCoverage = {
     {
       characterId: "Barbara",
       element: barbaraDefinition.element,
+      id: "barbara.skill.let_the_show_begin.melody_loop.healing",
+      kind: "support",
+      parameterReferences: [
+        {
+          groupId: "skill",
+          id: "melody-loop-periodic-healing-percentage",
+          parameterIndex: 0,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        {
+          groupId: "skill",
+          id: "melody-loop-periodic-healing-flat",
+          parameterIndex: 1,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        {
+          groupId: "skill",
+          id: "melody-loop-hit-healing-percentage",
+          parameterIndex: 2,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        {
+          groupId: "skill",
+          id: "melody-loop-hit-healing-flat",
+          parameterIndex: 3,
+          source: "talent",
+          talentSlot: "skill"
+        }
+      ],
+      status: "verified",
+      talentSlot: "skill"
+    },
+    {
+      characterId: "Barbara",
+      element: barbaraDefinition.element,
       id: "barbara.burst.shining_miracle.party_healing",
       kind: "support",
       parameterReferences: [
@@ -97,20 +143,128 @@ export const barbaraCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "barbara.let_the_show_begin.c2.current_character.hydro_damage_bonus",
-      requiresRecipientOnField: true,
-      label: "演唱，开始♪持续期间 · C2 当前场上角色水元素伤害加成",
-      source: { characterId: "Barbara", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
-      targetFilter: { elements: ["hydro"] },
-      value: { kind: "fixed", value: 0.15 }
-    }
-  ],
+  actionEffects: barbaraConstellationProjection.actionEffects,
   characterId: "Barbara",
   metrics: [
+    {
+      characterId: "Barbara",
+      flatParameter: {
+        reference: {
+          groupId: "skill",
+          id: "melody-loop-periodic-healing-flat",
+          parameterIndex: 1,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        snapshotChecks: [
+          { expectedValue: 385.18774, talentLevel: 1 },
+          { expectedValue: 847.4773, talentLevel: 10 }
+        ]
+      },
+      id: "barbara.skill.let_the_show_begin.melody_loop.periodic_healing",
+      includeHealingBonus: true,
+      kind: "healing",
+      label: "演唱，开始♪ / 歌声之环单次持续治疗量",
+      percentageParameter: {
+        reference: {
+          groupId: "skill",
+          id: "melody-loop-periodic-healing-percentage",
+          parameterIndex: 0,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        snapshotChecks: [
+          { expectedValue: 0.04, talentLevel: 1 },
+          { expectedValue: 0.072, talentLevel: 10 }
+        ]
+      },
+      recipientRequirements: [],
+      scalingStat: "hp",
+      sourceActionId: "barbara.skill.let_the_show_begin.melody_loop.healing",
+      sourceHealingCapabilityId: periodicHealingCapabilityId,
+      status: "verified",
+      target: "friendly_recipient"
+    },
+    {
+      characterId: "Barbara",
+      flatParameter: {
+        reference: {
+          groupId: "skill",
+          id: "melody-loop-hit-healing-flat",
+          parameterIndex: 3,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        snapshotChecks: [
+          { expectedValue: 72.2227, talentLevel: 1 },
+          { expectedValue: 158.902, talentLevel: 10 }
+        ]
+      },
+      id: "barbara.skill.let_the_show_begin.melody_loop.normal_attack_hit.party_healing",
+      includeHealingBonus: true,
+      kind: "healing",
+      label: "演唱，开始♪ / 普通攻击命中单名队员治疗量",
+      percentageParameter: {
+        reference: {
+          groupId: "skill",
+          id: "melody-loop-hit-healing-percentage",
+          parameterIndex: 2,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        snapshotChecks: [
+          { expectedValue: 0.0075, talentLevel: 1 },
+          { expectedValue: 0.0135, talentLevel: 10 }
+        ]
+      },
+      recipientRequirements: [],
+      scalingStat: "hp",
+      sourceActionId: "barbara.skill.let_the_show_begin.melody_loop.healing",
+      sourceHealingCapabilityId: attackHitHealingCapabilityId,
+      status: "verified",
+      target: "friendly_recipient"
+    },
+    {
+      characterId: "Barbara",
+      flatParameter: {
+        reference: {
+          groupId: "skill",
+          id: "melody-loop-hit-healing-flat",
+          parameterIndex: 3,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        snapshotChecks: [
+          { expectedValue: 72.2227, talentLevel: 1 },
+          { expectedValue: 158.902, talentLevel: 10 }
+        ],
+        valueMultiplier: 4
+      },
+      id: "barbara.skill.let_the_show_begin.melody_loop.charged_attack_hit.party_healing",
+      includeHealingBonus: true,
+      kind: "healing",
+      label: "演唱，开始♪ / 重击命中单名队员治疗量（4倍）",
+      percentageParameter: {
+        reference: {
+          groupId: "skill",
+          id: "melody-loop-hit-healing-percentage",
+          parameterIndex: 2,
+          source: "talent",
+          talentSlot: "skill"
+        },
+        snapshotChecks: [
+          { expectedValue: 0.0075, talentLevel: 1 },
+          { expectedValue: 0.0135, talentLevel: 10 }
+        ],
+        valueMultiplier: 4
+      },
+      recipientRequirements: [],
+      scalingStat: "hp",
+      sourceActionId: "barbara.skill.let_the_show_begin.melody_loop.healing",
+      sourceHealingCapabilityId: attackHitHealingCapabilityId,
+      status: "verified",
+      target: "friendly_recipient"
+    },
     {
       characterId: "Barbara",
       flatParameter: {
@@ -151,11 +305,8 @@ export const barbaraCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit and one Let the Show Begin Water Drop are verified as baseline C0 attack-scaling Hydro hits. The selected C0 support metric verifies Shining Miracle's instant healing for one selected party member as max HP times burst[0] plus burst[1], then Barbara's Healing Bonus and the recipient's Incoming Healing Bonus. It reads the pinned 6.7 game-data snapshot: burst[0] is 0.176 at talent level one and 0.3168 at level ten, while burst[1] is 1694.2819 and 3727.7026. Shining Miracle heals each party member independently, so this metric has no range or current-HP eligibility requirement and emits no damage or reaction event. C2 can be selected as an explicit current-action snapshot while Let the Show Begin is already active: the selected on-field Hydro action gains 15% Hydro Damage Bonus. It does not infer the cast, duration, active character, or position, and leaves the C2 cooldown reduction unsupported. Barbara's C6 revives one defeated party member and restores 100% of that member's maximum HP, with a 15-minute cooldown; it cannot modify a selected living-character damage or Shining Miracle healing event. Let the Show Begin's on-hit and continuous healing, Water Ring, C1, C4, other passives and constellations, external effects, timing, and all other character states remain unmodeled.",
+    "One first normal-attack hit and one Let the Show Begin Water Drop are verified as attack-scaling Hydro hits. Healing metrics now include one Melody Loop periodic tick as max HP × skill[0] + skill[1], one normal-attack-hit party heal as max HP × skill[2] + skill[3], and one charged-attack-hit party heal with both terms multiplied by four, plus Shining Miracle's party heal as max HP × burst[0] + burst[1]. Source Healing Bonus and recipient Incoming Healing Bonus apply after each base formula. Periodic healing requires the selected recipient to be the actual foreground character; attack-hit healing requires Barbara herself to be the actual foreground attacker and can target a party recipient. If foreground identity is unknown, the actual value is zero while the potential value remains visible. C2 retains its explicit current-foreground 15% Hydro Damage Bonus and contributes a 0.85 Skill cooldown profile alongside the base 32-second profile. C3 raises Burst by three levels and C5 raises Skill by three levels, so C5 and C6 configurations read level-13 Skill healing parameters when the saved Skill talent is level 10. C1/C4 energy recovery and C6 revival remain outside single-output calculation, as do Melody Loop duration totals, hit counts and rotation healing.",
   label: barbaraDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: barbaraConstellationProjection.talentLevelConstellationBonuses
 }

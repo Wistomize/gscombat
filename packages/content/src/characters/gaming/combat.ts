@@ -2,8 +2,10 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { gamingDefinition } from "./definition.js"
+import { gamingConstellations, gamingConstellationProjection } from "./constellations.js"
 
 export const gamingCombatCoverage: CharacterCombatCoverage = {
+  constellations: gamingConstellations,
   capabilities: [
     { id: "gaming.kit.weapon-healing-qualification", label: "灿焰金猊舞及瑞兽登高楼自疗", kind: "healing", recipient: "self", sourceFieldPresence: "on_field", sustained: false },
     declareSkillCastCapability("gaming", 2),
@@ -17,6 +19,7 @@ export const gamingCombatCoverage: CharacterCombatCoverage = {
   actions: [
     {
       attackKind: "plunge",
+      plungeImpactDamagePartIds: ["plunging-attack-charmed-cloudstrider"],
       characterId: "Gaming",
       damageKind: "direct",
       damageParts: [
@@ -61,7 +64,7 @@ export const gamingCombatCoverage: CharacterCombatCoverage = {
       ],
       scalingStat: "attack",
       status: "verified",
-      talentSlot: "skill"
+      talentSlot: "plunge"
     },
     {
       characterId: "Gaming",
@@ -94,41 +97,7 @@ export const gamingCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     }
   ],
-  actionEffects: [
-    {
-      activation: "active",
-      id: "gaming.constellation.2.plum_blossom_step.overheal.attack_percent",
-      label: "步踏梅花 · C2 治疗量溢出后（嘉明攻击力提高20%，5秒）",
-      source: { characterId: "Gaming", kind: "character", minimumSourceConstellation: 2 },
-      target: "attackPercent",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "automatic",
-      id: "gaming.constellation.6.charmed_cloudstrider.crit_damage",
-      label: "C6 · 踏云献瑞暴击伤害 +40%",
-      source: { characterId: "Gaming", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["gaming.skill.bestial_ascent.plunging_attack_charmed_cloudstrider"],
-        attackKinds: ["plunge"]
-      },
-      value: { kind: "fixed", value: 0.4 }
-    },
-    {
-      activation: "automatic",
-      id: "gaming.constellation.6.charmed_cloudstrider.crit_rate",
-      label: "C6 · 踏云献瑞暴击率 +20%",
-      source: { characterId: "Gaming", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: {
-        actionIds: ["gaming.skill.bestial_ascent.plunging_attack_charmed_cloudstrider"],
-        attackKinds: ["plunge"]
-      },
-      value: { kind: "fixed", value: 0.2 }
-    }
-  ],
+  actionEffects: gamingConstellationProjection.actionEffects,
   characterId: "Gaming",
   metrics: [
     {
@@ -143,11 +112,8 @@ export const gamingCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One Charmed Cloudstrider plunging attack hit and Suanni's Gilded Dance's startup Man Chai smash are locked to the pinned 6.7 game-data snapshot from Genshin Optimizer commit 21c98eb60355160274a8c4cecfc5671e2151a073. The selected metric is one Charmed Cloudstrider plunge against one target: Skill parameter skill[0], or 230.4% Attack at Talent Level 1 and 414.72% at Level 10. At Ascension 4 or above, it includes Charmed Cloudstrider's conventional full 20% Damage Bonus without asking for a current HP snapshot. C2 can be selected as a manual snapshot after a healing instance overflows and adds 20% Attack only to Gaming for five seconds. C3/C5 use the shared source-mapped talent levels, and C6 adds its unconditional +20% Crit Rate and +40% Crit DMG only to Charmed Cloudstrider. It declares no target aura, Vaporize, Melt, or other fixed reaction. HP cost, Suanni's Gilded Dance state, later Man Chai returns and attacks, healing, external infusions, timing, energy availability, and other character states remain unmodeled.",
+    "The maintained metric is one Charmed Cloudstrider plunge, reading skill[0] at the cumulative E level but carrying plunge damage identity, not skill damage. A4 uses the user-approved high-HP 20% damage-bonus snapshot without a new HP option or incoming-healing branch. C2 now automatically prepares the prior-overheal 20% self ATK window; the old effect ID remains compatible and cannot stack twice. C3/C5 increase E/Q respectively, while C6 grants 20% hit crit and 40% crit damage only to Charmed Cloudstrider. The Q startup action remains available to the evaluator, not a newly added metric. Self-healing amounts, Man Chai return timing, repeated E resets, energy and full rotations are not inferred.",
   label: gamingDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: gamingConstellationProjection.talentLevelConstellationBonuses
 }

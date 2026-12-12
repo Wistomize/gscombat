@@ -1,10 +1,27 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import type { CombatCapabilityRequirement, CombatEffectLifecycle } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { ventiConstellations } from "./constellations.js"
 import { ventiDefinition } from "./definition.js"
 
+const constellationExecution = projectCombatConstellations(ventiConstellations)
+// Fixed GO 98aafa1f, char_Venti_gen.json lockedPassive.description.3: both bonuses share this trigger.
+const odeForegroundTriggers: readonly CombatCapabilityRequirement[] = (["swirl", "stellar_swirl"] as const)
+  .map(reactionFamily => ({ kind: "reaction_trigger", reactionFamily, provider: "on_field", recipient: "on_field" }))
+const odeForegroundPreparation: CombatEffectLifecycle = {
+  kind: "any_of", alternatives: odeForegroundTriggers.map(capability => ({
+    kind: "conditional", preparation: "qualified", retention: "while_applicable",
+    trigger: { event: "capability", sourceFieldPresence: "any", capability },
+    explanation: "默认Q已存在；真实前台本人可触发扩散/星扩散才准备4秒窗口，队友代触发或仅直接星伤不满足。"
+  }))
+}
+
 export const ventiCombatCoverage: CharacterCombatCoverage = {
+  constellations: ventiConstellations,
   capabilities: [
+    ...constellationExecution.capabilities,
     { id: "venti.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "venti.kit.burst-energy-spend", label: "元素爆发扣能准备（冷却读取固定数据）", kind: "energy_spend",
       energySpend: { burstCooldownParameterIndex: 3 }, recipient: "self", sourceFieldPresence: "on_field", sustained: false },
@@ -41,8 +58,21 @@ export const ventiCombatCoverage: CharacterCombatCoverage = {
         }
       ],
       scalingStat: "attack",
+      scenarioParameters: [{
+        id: "winds-advent-prepared", label: "风起之时已准备", defaultValue: 0,
+        allowedValues: [0, 1], minimumValue: 0, maximumValue: 1,
+        minimumSourceConstellationByValue: [{ minimumSourceConstellation: 2, value: 1 }]
+      }],
       status: "verified",
-      talentSlot: "skill"
+      talentSlot: "skill",
+      timeline: {
+        duration: 1,
+        damageEvents: [{
+          id: "skyward-sonnet-press-damage", damagePartId: "skyward-sonnet-press-damage", at: 0, snapshot: "cast",
+          coefficientMultiplier: { kind: "scenario_parameter_lookup", parameterId: "winds-advent-prepared",
+            values: [{ parameterValue: 0, multiplier: 1 }, { parameterValue: 1, multiplier: 3 }] }
+        }]
+      }
     },
     {
       characterId: "Venti",
@@ -92,6 +122,8 @@ export const ventiCombatCoverage: CharacterCombatCoverage = {
       id: "venti.burst.winds_grand_ode.stormeye.single_tick",
       kind: "damage",
       fieldPresence: "off_field",
+      statCaptureFieldPresence: "on_field",
+      snapshotStats: ["attack", "elementalDamageBonus"],
       parameterReferences: [
         {
           groupId: "burst",
@@ -102,16 +134,13 @@ export const ventiCombatCoverage: CharacterCombatCoverage = {
         }
       ],
       scalingStat: "attack",
-      scenarioParameters: [
-        {
-          allowedValues: [0, 1],
-          defaultValue: 0,
-          id: "hexerei-stormeye-strengthened",
-          label: "颂时风若强化暴风之眼",
-          maximumValue: 1,
-          minimumValue: 0
-        }
-      ],
+      preparedParameters: [{
+        kind: "gated", defaultValue: 0, id: "hexerei-stormeye-strengthened",
+        label: "颂时风若 · 真实前台扩散后强化暴风之眼",
+        cases: odeForegroundTriggers.map(triggerCapability => ({
+          condition: { kind: "hexerei_secret_rite" }, triggerCapability, value: 1
+        }))
+      }],
       status: "verified",
       talentSlot: "burst",
       timeline: {
@@ -137,104 +166,18 @@ export const ventiCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      actionParameterId: "hexerei-stormeye-strengthened",
-      activation: "maximum_reachable",
-      condition: { kind: "hexerei_secret_rite" },
-      id: "venti.locked_passive.ode_to_time_winds.stormeye.original_damage_multiplier",
-      label: "魔女的前夜礼·颂时风若 · 暴风之眼造成原本135%伤害",
-      source: { characterId: "Venti", kind: "character" },
-      target: "actionParameter",
-      targetFilter: {
-        actionIds: ["venti.burst.winds_grand_ode.stormeye.single_tick"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 1 }
-    },
-    {
-      activation: "maximum_reachable",
+      activation: "automatic",
       condition: { kind: "hexerei_secret_rite" },
       id: "venti.locked_passive.ode_to_time_winds.after_swirl.current_character_damage_bonus",
-      label: "魔女的前夜礼·颂时风若 · 暴风之眼期间扩散后当前角色伤害提升",
+      label: "魔女的前夜礼·颂时风若 · Q期间真实前台本人扩散/星扩散后伤害提高50%（4秒窗口）",
+      lifecycle: odeForegroundPreparation,
+      // Fixed GO 98aafa1f, char_Venti_gen.json lockedPassive.description.3: only the actual foreground recipient.
+      requiresRecipientOnField: true,
       source: { characterId: "Venti", kind: "character" },
       target: "damageBonus",
       value: { kind: "fixed", value: 0.5 }
     },
-    {
-      activation: "active",
-      id: "venti.skyward_sonnet.c2.anemo_resistance_shred",
-      label: "高天之歌命中后 · C2 风元素抗性降低（10秒，基础效果）",
-      source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["anemo"] },
-      value: { kind: "fixed", value: 0.12 }
-    },
-    {
-      activation: "active",
-      id: "venti.skyward_sonnet.c2.physical_resistance_shred",
-      label: "高天之歌命中后 · C2 物理抗性降低（10秒，基础效果）",
-      source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["physical"] },
-      value: { kind: "fixed", value: 0.12 }
-    },
-    {
-      activation: "active",
-      id: "venti.constellation.4.hurricane_of_freedom.anemo_damage_bonus",
-      label: "拾取元素微粒或元素晶球后 · C4 自由如风：风元素伤害加成（10秒）",
-      source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 4 },
-      target: "damageBonus",
-      targetFilter: { elements: ["anemo"], recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.25 }
-    },
-    {
-      activation: "active",
-      id: "venti.windriders.c6.anemo_resistance_shred",
-      label: "风神之诗的暴风之眼造成伤害后 · C6 风元素抗性降低（10秒）",
-      source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["anemo"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "active",
-      id: "venti.windriders.c6.cryo_resistance_shred",
-      label: "风神之诗的暴风之眼造成伤害后 · C6 冰元素转化抗性降低（10秒）",
-      source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyResistanceReduction",
-      exclusivity: { group: "venti-windriders-c6-absorbed-element", variant: "cryo" },
-      targetFilter: { elements: ["cryo"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "active",
-      id: "venti.windriders.c6.electro_resistance_shred",
-      label: "风神之诗的暴风之眼造成伤害后 · C6 雷元素转化抗性降低（10秒）",
-      source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyResistanceReduction",
-      exclusivity: { group: "venti-windriders-c6-absorbed-element", variant: "electro" },
-      targetFilter: { elements: ["electro"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "active",
-      id: "venti.windriders.c6.hydro_resistance_shred",
-      label: "风神之诗的暴风之眼造成伤害后 · C6 水元素转化抗性降低（10秒）",
-      source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyResistanceReduction",
-      exclusivity: { group: "venti-windriders-c6-absorbed-element", variant: "hydro" },
-      targetFilter: { elements: ["hydro"] },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "active",
-      id: "venti.windriders.c6.pyro_resistance_shred",
-      label: "风神之诗的暴风之眼造成伤害后 · C6 火元素转化抗性降低（10秒）",
-      source: { characterId: "Venti", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyResistanceReduction",
-      exclusivity: { group: "venti-windriders-c6-absorbed-element", variant: "pyro" },
-      targetFilter: { elements: ["pyro"] },
-      value: { kind: "fixed", value: 0.2 }
-    }
+    ...constellationExecution.actionEffects
   ],
   characterId: "Venti",
   metrics: [
@@ -260,11 +203,8 @@ export const ventiCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "Skyward Sonnet press and one Stormeye tick are selected damage metrics. Ode to Time Winds contributes 50% current-character damage after Swirl and makes Venti's Stormeye deal 135% original damage under Hexerei: Secret Rite. Absorbed-element ticks, multi-hit duration, energy refunds, timing, and other constellations remain unmodeled.",
+    "Skyward Sonnet press and one Stormeye tick remain the selected metrics. C2 defaults to the post-Burst Winds' Advent snapshot: the press coefficient is tripled, not external flat additions. Upgraded C2 reduces Anemo/Physical RES by 24%; C4 retains 25% Anemo damage on Venti himself or the actual foreground teammate; C6 adds 100% CRIT DMG only to Venti against the selected Burst-hit target. Under Hexerei: Secret Rite, Ode to Time Winds prepares its 4-second window only when the actual foreground personally can trigger Swirl/Stellar Swirl: 50% damage bonus to that actor and 135% of Stormeye's own coefficient share the same trigger. Unknown foreground, another actor's trigger and direct stellar damage alone do not qualify. Independent arrows, absorbed ticks, cooldowns, duration and rotations remain outside these single-hit metrics.",
   label: ventiDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

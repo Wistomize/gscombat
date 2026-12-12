@@ -1,9 +1,11 @@
+import { isRotationElementOverrideTarget } from "@gscombat/calculator"
 import {
   type CombatActionEffect,
   type CombatActionMetadata,
   type CombatElementOverrideEffect
 } from "@gscombat/content"
 import type { GameDataRepository } from "@gscombat/game-data"
+import { isValidQualifiedProviderCountSelector } from "./prepared-parameter-integrity.js"
 
 import {
   expectedTalentGroups, isTalentParameterGroupCompatible
@@ -54,7 +56,67 @@ export function validateActionEffect(
   validateActionEffectSource(effect, coverageCharacterId, issues)
   validateActionEffectEventFilter(effect, coverageCharacterId, actionsById, issues)
   validateAdditionalDamageEventIdentity(effect, coverageCharacterId, issues)
+  validateAdditionalDamageEventTriggerProbability(effect, coverageCharacterId, actionsById, issues)
   validateMatchedActionScenarioParameterShape(effect, coverageCharacterId, issues)
+  if (effect.value.kind === "action_parameter_lookup") {
+    const value = effect.value
+    const actionIds = effect.targetFilter?.actionIds
+    const entries = new Map(value.values.map(entry => [entry.parameterValue, entry.value]))
+    const invalid = effect.source.kind !== "character" || effect.targetFilter?.recipientSourceRelation !== "source" ||
+      !["hpPercent", "critRate", "critDamage", "elementalMastery"].includes(effect.target) || !actionIds?.length ||
+      entries.size !== value.values.length || value.values.some(entry =>
+        !Number.isInteger(entry.parameterValue) || !Number.isFinite(entry.value) || entry.value < 0) ||
+      actionIds.some(id => {
+        const action = actionsById.get(id)
+        const parameter = action?.scenarioParameters?.find(item => item.id === value.parameterId)
+        if (!parameter || action?.characterId !== coverageCharacterId) return true
+        const bounds = [parameter, ...(parameter.rangeBySourceConstellation ?? []).map(range => ({
+          minimumValue: range.minimumValue ?? parameter.minimumValue,
+          maximumValue: range.maximumValue ?? parameter.maximumValue
+        }))]
+        return bounds.some(({ minimumValue, maximumValue }) => {
+          const allowed = parameter.allowedValues?.filter(item => item >= minimumValue && item <= maximumValue)
+          if (allowed) return allowed.some(item => !entries.has(item))
+          return [...entries.keys()].filter(item => item >= minimumValue && item <= maximumValue).length !==
+            maximumValue - minimumValue + 1
+        })
+      })
+    if (invalid) issues.push({ ...issueBase, code: "invalid-action-parameter-lookup",
+      message: `Effect ${effect.id} requires a self-owned HP/CRIT/EM lookup covering each action parameter value` })
+  }
+  if (effect.value.kind === "talent_parameter" && effect.value.maximumValue !== undefined &&
+    (!Number.isFinite(effect.value.maximumValue) || effect.value.maximumValue < 0)) {
+    issues.push({ ...issueBase, code: "invalid-talent-parameter-maximum",
+      message: `Talent-parameter effect ${effect.id} requires a finite non-negative maximum value` })
+  }
+  if (effect.value.kind === "qualified_provider_count_lookup") {
+    const value = effect.value
+    const count = value.selector.excludeSource ? 4 : 5
+    if (effect.source.kind !== "character" || !isValidQualifiedProviderCountSelector(value.selector) ||
+      value.values.length !== count || value.values.some((entry) => !Number.isFinite(entry) || entry < 0)) {
+      issues.push({ ...issueBase, code: "invalid-qualified-provider-count-lookup",
+        message: `Effect ${effect.id} requires a source-owned provider selector and one finite non-negative value per possible provider count` })
+    }
+  }
+  if (effect.target !== "additionalDamageEvent" && effect.target !== "matchedActionAdditiveDamageTerm") {
+    const lateStageInvalid = effect.statResolutionStage !== undefined &&
+      (effect.target !== "flatAttack" || !["fixed", "talent_parameter", "refinement_table"].includes(effect.value.kind))
+    const recursiveShare = effect.value.kind === "source_final_attack" &&
+      effect.value.sourceAttackSnapshot === "after_share" &&
+      ["flatAttack", "attackPercent", "baseAttackFlat"].includes(effect.target)
+    if (lateStageInvalid || recursiveShare) {
+      issues.push({ ...issueBase, code: "invalid-source-attack-stage",
+        message: `Effect ${effect.id} must not feed post-share ATK back into an ATK share` })
+    }
+  }
+  const masteryValue = effect.value.kind === "final_elemental_mastery" ? effect.value
+    : effect.target === "matchedActionAdditiveDamageTerm" && effect.value.coefficient.kind === "final_elemental_mastery"
+      ? effect.value.coefficient : undefined
+  if (masteryValue?.aggregation !== undefined &&
+    (masteryValue.aggregation !== "party_max" || effect.target !== "elementalMastery")) {
+    issues.push({ ...issueBase, code: "invalid-party-elemental-mastery-aggregation",
+      message: `Party-highest mastery effect ${effect.id} must be an elemental-mastery share, not a source-only conversion` })
+  }
 
   if (effect.target !== "transformativeReactionCritRate" && effect.target !== "transformativeReactionCritDamage") {
     return
@@ -162,6 +224,57 @@ function validateAdditionalDamageEventIdentity(
   })
 }
 
+function validateAdditionalDamageEventTriggerProbability(
+  effect: CombatActionEffect,
+  coverageCharacterId: string,
+  actionsById: ReadonlyMap<string, CombatActionMetadata>,
+  issues: CombatRegistryIntegrityIssue[]
+): void {
+  if (effect.target !== "additionalDamageEvent") return
+  const probability = effect.value.expectedTriggerProbability
+  if (typeof probability !== "object" || probability.kind !== "action_final_crit_rate") return
+
+  const actionIds = effect.targetFilter?.actionIds
+  const actions = actionIds?.flatMap((actionId) => {
+    const action = actionsById.get(actionId)
+    return action ? [action] : []
+  }) ?? []
+  const triggeringEventId = probability.triggeringEventId.trim()
+  const hasOneOrdinarySingleHitEventPerAction = actions.every((action) => {
+    if (action.timeline === undefined) {
+      return (action.damageParts?.filter((part) => part.id === triggeringEventId).length ?? 0) === 1
+    }
+    const matchingEvents = action.timeline.damageEvents.filter((event) => event.id === triggeringEventId)
+    if (matchingEvents.length !== 1) return false
+    const event = matchingEvents[0]
+    if (!event || !("damagePartId" in event) || event.damagePartId === undefined) return false
+    const effectiveHitCount = event.hitCount ?? 1
+    const isGuaranteedToOccur = event.expectedTriggerProbability === undefined || event.expectedTriggerProbability === 1
+    return event.specialReaction === undefined &&
+      event.stellarSwirlReaction === undefined &&
+      typeof effectiveHitCount === "number" &&
+      effectiveHitCount === 1 &&
+      isGuaranteedToOccur
+  })
+  const hasValidTrigger =
+    triggeringEventId.length > 0 &&
+    actionIds !== undefined &&
+    actionIds.length > 0 &&
+    actions.length === actionIds.length &&
+    actions.every((action) => action.evaluator === "declared_direct") &&
+    hasOneOrdinarySingleHitEventPerAction
+  if (hasValidTrigger) return
+
+  issues.push({
+    characterId: coverageCharacterId,
+    code: "invalid-additional-damage-event-trigger-probability",
+    effectId: effect.id,
+    message:
+      `Action-final-Crit trigger ${effect.id} must target existing declared-direct actions and name exactly one ` +
+      "guaranteed ordinary fixed single-hit parent event in each action"
+  })
+}
+
 function validateMatchedActionScenarioParameterShape(
   effect: CombatActionEffect,
   coverageCharacterId: string,
@@ -224,7 +337,7 @@ export function validateElementOverrideEffect(
     return
   }
   if (
-    effect.target !== "normal_attack" ||
+    !isRotationElementOverrideTarget(effect.target) ||
     !elementalOverrideElements.has(effect.element) ||
     !Array.isArray(effect.eligibleWeaponTypes) ||
     effect.eligibleWeaponTypes.length === 0 ||
@@ -233,7 +346,7 @@ export function validateElementOverrideEffect(
     issues.push({
       ...issueBase,
       code: "invalid-element-override-effect",
-      message: `Element override effect ${effect.id} must target eligible melee normal attacks with a non-Physical element`
+      message: `Element override effect ${effect.id} must target eligible melee normal, charged or plunging attacks with a non-Physical element`
     })
   }
   if (
@@ -258,8 +371,15 @@ function validateEffectDuration(
   gameData: GameDataRepository,
   issues: CombatRegistryIntegrityIssue[]
 ): void {
-  const parameter = effect.durationParameter
   const issueBase = { characterId, effectId: effect.id }
+  if (effect.durationSeconds !== undefined) {
+    if (!Number.isFinite(effect.durationSeconds) || effect.durationSeconds <= 0 || effect.durationParameter !== undefined) {
+      issues.push({ ...issueBase, code: "invalid-element-override-effect",
+        message: `Element override effect ${effect.id} must have one positive fixed duration or one talent duration` })
+    }
+    return
+  }
+  const parameter = effect.durationParameter
   if (!isTalentParameterGroupCompatible(parameter.talentSlot, parameter.groupId)) {
     issues.push({
       ...issueBase,

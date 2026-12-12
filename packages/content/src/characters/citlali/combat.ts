@@ -1,8 +1,12 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { citlaliConstellations } from "./constellations.js"
 import { citlaliDefinition } from "./definition.js"
 import { citlaliCombatEffects } from "./effects.js"
+
+const constellationExecution = projectCombatConstellations(citlaliConstellations)
 
 export const citlaliCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
@@ -11,6 +15,7 @@ export const citlaliCombatCoverage: CharacterCombatCoverage = {
     ...declareWeaponHitCapabilities(citlaliDefinition),
     declareHitCapability("citlali.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["cryo"]),
     { ...declareHitCapability("citlali.kit.sustained_skill_hits", "可持续造成战技命中", ["skill"], ["cryo"], true, "any"), skillHitOpportunities: { withinSeconds: 7, count: 2, minimumSeparationSeconds: 0.3 }, requiredReactionFamily: "any", requiredReactionCounterpartElements: ["hydro", "pyro"] },
+    ...constellationExecution.capabilities
   ],
   actions: [
     {
@@ -128,8 +133,9 @@ export const citlaliCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     }
   ],
-  actionEffects: citlaliCombatEffects,
+  actionEffects: [...citlaliCombatEffects, ...constellationExecution.actionEffects],
   characterId: "Citlali",
+  constellations: citlaliConstellations,
   metrics: [
     {
       characterId: "Citlali",
@@ -164,6 +170,7 @@ export const citlaliCombatCoverage: CharacterCombatCoverage = {
       },
       recipientRequirements: [],
       scalingStat: "elementalMastery",
+      sourceShieldCapabilityId: "citlali.kit.retained-shield",
       semantic: "shield",
       sourceActionId: "citlali.skill.dawnfrost_darkstar.opal_shield",
       status: "verified",
@@ -172,11 +179,8 @@ export const citlaliCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected support metric calculates one Opal Shield's non-Cryo base absorption delivered to one friendly recipient as Citlali's final Elemental Mastery × skill[1] plus skill[2], before that recipient's Shield Strength; C3 adds three Skill levels. Prepared C1 adds 200% of Citlali's final Elemental Mastery to other on-field characters' normal, charged, plunge, Skill and Burst base damage, assuming an available Stellar Blade for the selected core hit rather than simulating charge consumption. C2 grants Citlali 125 Elemental Mastery at either field position and other protected/followed on-field characters 250; her own 125 also contributes to the shield and C1. With party Cryo plus Hydro/Pyro application, A1 prepares 20% Pyro/Hydro resistance reduction after Frozen/Melt, and C2 adds another 20%; these enemy effects also benefit off-field hits and require A1 to be unlocked. At C6, all lower constellations remain active alongside the maximum forty Secret-Law points: 60% Pyro/Hydro Damage Bonus to party recipients and 100% all-damage bonus to Citlali herself. It excludes the 250% Cryo-damage absorption branch, shield duration and transfer timing, Nightsoul consumption timing, Obsidian Tzitzimitl and Frostfall Storm damage, and A4's Elemental Mastery-to-damage bonuses.",
+    "The selected support metric calculates one Opal Shield's non-Cryo base absorption delivered to one friendly recipient as Citlali's final Elemental Mastery × skill[1] plus skill[2], before that recipient's Shield Strength; C3 adds three Skill levels. Prepared C1 adds 200% of Citlali's final Elemental Mastery to other on-field characters' normal, charged, plunge, Skill and Burst base damage, starting with ten Stellar Blades and consuming them on eligible hits within the selected single-target metric; no later Frozen/Melt replenishment, cross-action history, or multi-target consumption is inferred. C2 grants Citlali 125 Elemental Mastery at either field position and other protected/followed on-field characters 250; her own 125 also contributes to the shield and C1. With party Cryo plus Hydro/Pyro application, A1 prepares 20% Pyro/Hydro resistance reduction after Frozen/Melt, and C2 adds another 20%; these enemy effects also benefit off-field hits and require A1 to be unlocked. At C6, all lower constellations remain active alongside the maximum forty Secret-Law points: 60% Pyro/Hydro Damage Bonus to party recipients and 100% all-damage bonus to Citlali herself. It excludes the 250% Cryo-damage absorption branch, shield duration and transfer timing, Nightsoul consumption timing, Obsidian Tzitzimitl and Frostfall Storm damage, and A4's Elemental Mastery-to-damage bonuses.",
   label: citlaliDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

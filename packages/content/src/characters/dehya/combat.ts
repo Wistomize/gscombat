@@ -2,9 +2,12 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { dehyaDefinition } from "./definition.js"
+import { dehyaConstellations, dehyaConstellationProjection, dehyaSanctumActionId } from "./constellations.js"
 
 export const dehyaCombatCoverage: CharacterCombatCoverage = {
+  constellations: dehyaConstellations,
   capabilities: [
+    ...dehyaConstellationProjection.capabilities,
     { id: "dehya.kit.weapon-healing-qualification", label: "崇诚之真生命过低时自疗", kind: "healing", recipient: "self", sourceFieldPresence: "any", sustained: false, minimumSourceAscension: 4 },
     declareSkillCastCapability("dehya", 7, {"castsPerUse":2}),
     ...declareWeaponHitCapabilities(dehyaDefinition),
@@ -63,59 +66,24 @@ export const dehyaCombatCoverage: CharacterCombatCoverage = {
       ],
       status: "verified",
       talentSlot: "burst"
+    },
+    {
+      characterId: "Dehya", damageKind: "direct", element: "pyro", evaluator: "declared_direct",
+      fieldPresence: "off_field", id: dehyaSanctumActionId, kind: "damage", talentSlot: "skill", status: "verified",
+      statCaptureFieldPresence: "on_field", snapshotStats: ["attack", "elementalDamageBonus"],
+      damageParts: [{ id: "fiery-sanctum", scalingTerms: [
+        { coefficientParameterId: "fiery-sanctum-attack", stat: "attack",
+          snapshotChecks: [{ expectedCoefficient: 0.602, talentLevel: 1 }, { expectedCoefficient: 1.0836, talentLevel: 10 }] },
+        { coefficientParameterId: "fiery-sanctum-hp", stat: "hp",
+          snapshotChecks: [{ expectedCoefficient: 0.01032, talentLevel: 1 }, { expectedCoefficient: 0.018576, talentLevel: 10 }] }
+      ] }],
+      parameterReferences: [
+        { groupId: "skill", id: "fiery-sanctum-attack", parameterIndex: 2, source: "talent", talentSlot: "skill" },
+        { groupId: "skill", id: "fiery-sanctum-hp", parameterIndex: 3, source: "talent", talentSlot: "skill" }
+      ]
     }
   ],
-  actionEffects: [
-    {
-      activation: "automatic",
-      id: "dehya.constellation.1.the-brilliant-sun.max_hp_percent",
-      label: "皎洁之火铓辉灿漫 · C1 生命值上限提高20%",
-      source: { characterId: "Dehya", kind: "character", minimumSourceConstellation: 1 },
-      target: "hpPercent",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 0.2 }
-    },
-    {
-      activation: "automatic",
-      id: "dehya.constellation.1.the-brilliant-sun.flame_manes_fist.hp_additive_damage",
-      label: "皎洁之火铓辉灿漫 · C1 炎啸狮子咬（生命值上限6%同一命中加算）",
-      source: { characterId: "Dehya", kind: "character", minimumSourceConstellation: 1 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["dehya.burst.flame_manes_fist"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 0.06 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "hp"
-      }
-    },
-    {
-      activation: "automatic",
-      id: "dehya.constellation.6.the-burning-claws.flame_manes_fist.crit_rate",
-      label: "燎燃利爪裂帛斫金 · C6 炎啸狮子咬暴击率提高10%",
-      source: { characterId: "Dehya", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: {
-        actionIds: ["dehya.burst.flame_manes_fist"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.1 }
-    },
-    {
-      activation: "active",
-      id: "dehya.constellation.6.the-burning-claws.full_stacks.flame_manes_fist.crit_damage",
-      label: "燎燃利爪裂帛斫金 · C6 炽鬃拳已暴击4次（炎啸狮子咬暴击伤害提高60%）",
-      source: { characterId: "Dehya", kind: "character", minimumSourceConstellation: 6 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: ["dehya.burst.flame_manes_fist"],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.6 }
-    }
-  ],
+  actionEffects: dehyaConstellationProjection.actionEffects,
   characterId: "Dehya",
   metrics: [
     {
@@ -127,14 +95,16 @@ export const dehyaCombatCoverage: CharacterCombatCoverage = {
       sourceActionId: "dehya.burst.flame_manes_fist",
       status: "verified",
       target: "enemy"
+    },
+    {
+      actionId: dehyaSanctumActionId, characterId: "Dehya", id: dehyaSanctumActionId, kind: "damage",
+      label: "净焰剑狱 / 协同攻击单次伤害（后台，无反应）", sourceActionId: dehyaSanctumActionId,
+      status: "verified", target: "enemy"
     }
   ],
   detail:
-    "One Flame-Mane's Fist hit is the selected no-reaction, dual-scaling Pyro damage metric. It uses attack and max-health terms: 98.7% ATK + 1.692% Max HP at talent level 1, and 177.66% ATK + 3.0456% Max HP at level 10. C1 automatically adds 20% Max HP and, only to this hit, one 6% Max HP same-hit term. C6 automatically adds 10% Crit Rate to this hit; its separately selected full-stack snapshot represents four prior Flame-Mane's Fist critical hits in the same Lioness' Bite and adds 60% Crit DMG. Neither burst sequencing, stack generation, C6 duration extension, Incineration Drive, Molten Inferno, elemental aura and reactions, external buffs, timing, nor rotation behavior is inferred.",
+    "Two single-hit metrics: on-field Flame-Mane's Fist reads burst[0]/[1], while off-field Fiery Sanctum reads skill[2]/[3] using current off-field stats, not reconstructed foreground cast snapshots. C1 adds 20% Max HP to both, plus 6% Max HP to the fist or 3.6% to the coordinated hit in the same base stage. C2 assumes the approved prior field attack has prepared 50% ordinary damage bonus for the coordinated hit only. C6 prepares 10% hit crit and the approved four-prior-crits 60% crit damage for one subsequent foreground fist, never the skill. C3 raises Q and C5 raises E cumulatively. C4 exposes self-healing capability without adding a healing metric, per user scope. No duration-derived hit count, healing amount, Incineration Drive or full rotation is inferred.",
   label: dehyaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  talentLevelConstellationBonuses: dehyaConstellationProjection.talentLevelConstellationBonuses
 }

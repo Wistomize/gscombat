@@ -1,9 +1,14 @@
-import { equipmentCombatCapabilities, getCharacterCombatDefinition, getCharacterBurstEnergyCost, type CombatCapability, type CombatCapabilityRequirement } from "@gscombat/content"
+import { equipmentCombatCapabilities, getCharacterCombatDefinition, getCharacterBurstEnergyCost, isHexereiCharacter, isSupportedCapabilityTrigger, type CombatCapability, type CombatCapabilityRequirement, type CombatQualifiedProviderCountSelector } from "@gscombat/content"
 import type { CharacterBuild } from "@gscombat/contracts"
 import type { GameDataRepository } from "@gscombat/game-data"
 import { getBuildFieldPresence, type FieldContext } from "../core/field-presence.js"
-import { resolveBuildElement } from "../core/build-variant.js"
+import { resolveBuildElement, resolveBuildTalentParameterOwnerId } from "../core/build-variant.js"
+import { resolveEffectiveTalentLevel } from "../core/talent-levels.js"
+import { recordCapabilityCandidate } from "../core/constellation-reads.js"
 import { countArtifactSet } from "../core/artifact-stats.js"
+import type { ObservedCapabilityRead } from "../core/constellation-observation.js"
+import { attachOpportunityObservations, getCapabilityQueryObservations, recordProvider,
+  withCapabilityDependencies } from "./capability-observation.js"
 
 /** A qualified provider and its kit evidence; never a persisted or inferred team-wide flag. */
 export interface CombatCapabilityProvider {
@@ -24,11 +29,33 @@ export function findCapabilityProviders(input: {
   readonly enemyCount?: number
   /** Reaction prerequisites are proven from unconditional application, never from their own gated follow-up. */
   readonly ignoreReactionRequirements?: boolean
+  /** Dependency-path guard, scoped to build plus capability rather than the whole party query. */
+  readonly capabilityDependencyPath?: ReadonlySet<string>
+  /** Read-only proofs for existing equipment or resonance queries in an observed primary evaluation. */
+  readonly observeEquipmentOpportunities?: boolean
 }): readonly CombatCapabilityProvider[] {
+  if (input.requirement.recipient === "on_field") {
+    const recipientBuildId = input.fieldContext.onFieldBuildId
+    if (!recipientBuildId || !input.builds.some(build => build.buildId === recipientBuildId)) return []
+    return findCapabilityProviders({ ...input, recipientBuildId,
+      requirement: { ...input.requirement, recipient: "recipient" } })
+  }
+  if (input.requirement.provider === "on_field" || input.requirement.provider === "recipient") {
+    const actorId = input.requirement.provider === "on_field" ? input.fieldContext.onFieldBuildId : input.recipientBuildId
+    const actor = input.builds.find((build) => build.buildId === actorId)
+    if (!actor || (input.requirement.excludeSourceProvider && actor.buildId === input.sourceBuildId)) return []
+    return findCapabilityProviders({ ...input, sourceBuildId: actor.buildId, recipientBuildId: actor.buildId,
+      requirement: { ...input.requirement, provider: "source", recipient: "source",
+        excludeSourceProvider: false, recipientOtherThanSource: false } })
+  }
   if (input.requirement.recipientOtherThanSource) {
-    return input.builds.filter((build) => build.buildId !== input.sourceBuildId).flatMap((build) =>
+    const results = input.builds.filter((build) => build.buildId !== input.sourceBuildId).map((build) =>
       findCapabilityProviders({ ...input, recipientBuildId: build.buildId,
         requirement: { ...input.requirement, recipientOtherThanSource: false, recipient: "recipient" } }))
+    const providers = results.flat()
+    if (input.observeEquipmentOpportunities) attachOpportunityObservations(providers,
+      getCapabilityQueryObservations(input.requirement, results.find(result => result.length > 0) ?? []))
+    return providers
   }
   if (input.requirement.kind === "reaction_trigger") return findReactionProviders(input)
   if (input.requirement.kind === "elemental_normal_hit") {
@@ -38,16 +65,19 @@ export function findCapabilityProviders(input: {
     const source = input.builds.find((build) => build.buildId === input.sourceBuildId)
     const melee = source && ["sword", "claymore", "polearm"].includes(
       input.gameData?.getWeapon(source.weapon.weaponId)?.weaponType ?? "")
-    return [...hits, ...(melee ? findCapabilityProviders({ ...input,
-      requirement: { kind: "normal_attack_infusion", provider: "party", recipient: "source" } }) : [])]
+    const infusionRequirement = { kind: "normal_attack_infusion", provider: "party", recipient: "source" } as const
+    const infusions = melee ? findCapabilityProviders({ ...input, requirement: infusionRequirement }) : []
+    const providers = [...hits, ...infusions]
+    if (input.observeEquipmentOpportunities) attachOpportunityObservations(providers, hits.length > 0
+      ? getCapabilityQueryObservations(input.requirement, hits) : getCapabilityQueryObservations(infusionRequirement, infusions))
+    return providers
   }
   const recipientBuildId = input.requirement.recipient === "source" ? input.sourceBuildId : input.recipientBuildId
   const recipient = input.builds.find((build) => build.buildId === recipientBuildId)
   const ownKitHealingOnly = recipient !== undefined &&
     getCharacterCombatDefinition(recipient.characterId)?.healingReception === "own_kit_only"
   const providers = input.builds.flatMap((build) => {
-    if (input.requirement.provider === "source" && build.buildId !== input.sourceBuildId) return []
-    if (input.requirement.excludeSourceProvider && build.buildId === input.sourceBuildId) return []
+    if (!matchesCapabilityProvider(input, build)) return []
     const characterCapabilities = getCharacterCombatDefinition(build.characterId)?.capabilities ?? []
     const capabilities = [
       ...characterCapabilities,
@@ -56,21 +86,56 @@ export function findCapabilityProviders(input: {
     ]
     return capabilities.flatMap((capability) => {
       if (capability.kind !== input.requirement.kind) return []
-      if (capability.requiresParticlePickup && (input.fieldContext.onFieldBuildId !== build.buildId ||
-        findCapabilityProviders({ ...input, requirement: { kind: "particle_generation", provider: "party", recipient: "source" } }).length === 0)) return []
+      recordCapabilityCandidate(build.buildId, capability.id)
+      if (capability.onFieldSourceRelation !== undefined) {
+        if (capability.onFieldSourceRelation !== "not_source") throw new Error(`Unsupported capability foreground relation: ${capability.id}`)
+        const foreground = input.builds.find(member => member.buildId === input.fieldContext.onFieldBuildId)
+        if (!foreground || foreground.buildId === build.buildId) return []
+      }
+      const dependencyKey = `${build.buildId}:${capability.id}`
+      if (input.capabilityDependencyPath?.has(dependencyKey)) return []
+      const dependencies: ObservedCapabilityRead[] | undefined = input.observeEquipmentOpportunities ? [] : undefined
+      if (capability.triggerCapability) {
+        if (!isSupportedCapabilityTrigger(capability)) throw new Error(`Unsupported capability trigger: ${capability.id}`)
+        const absent = capability.triggerCapability.present === false
+        // A missing foreground or repository is not proof that a reaction cannot be prepared.
+        if (absent && (!input.gameData || !input.builds.some(member => member.buildId === input.fieldContext.onFieldBuildId))) return []
+        const dependencyPath = new Set(input.capabilityDependencyPath)
+        dependencyPath.add(dependencyKey)
+        const triggers = findCapabilityProviders({ ...input, sourceBuildId: build.buildId,
+          requirement: capability.triggerCapability, capabilityDependencyPath: dependencyPath })
+        const triggerPresent = triggers.length > 0
+        if (absent ? triggerPresent : !triggerPresent) return []
+        dependencies?.push(...getCapabilityQueryObservations(capability.triggerCapability, triggers))
+      }
+      if (capability.requiresParticlePickup) {
+        if (input.fieldContext.onFieldBuildId !== build.buildId) return []
+        const requirement = { kind: "particle_generation", provider: "party", recipient: "source" } as const
+        const generators = findCapabilityProviders({ ...input, requirement })
+        if (generators.length === 0) return []
+        dependencies?.push(...getCapabilityQueryObservations(requirement, generators))
+      }
       if (capability.kind === "energy_spend" && (getCharacterBurstEnergyCost(build) ?? 0) < 15) return []
       if (capability.kind === "healing" && ownKitHealingOnly &&
         (build.buildId !== recipientBuildId || !characterCapabilities.includes(capability))) return []
       if ((input.enemyCount ?? 1) < (capability.minimumEnemyCount ?? 1)) return []
       if (input.ignoreReactionRequirements && capability.requiredReactionFamily) return []
-      if (capability.requiredReactionFamily && findReactionProviders({ ...input, requirement: {
-        kind: "reaction_trigger", recipient: "source", provider: "source", reactionFamily: capability.requiredReactionFamily,
-        ...(capability.requiredReactionCounterpartElements ? { counterpartElements: capability.requiredReactionCounterpartElements } : {})
-      }, ignoreReactionRequirements: true }).length === 0) return []
-      if (capability.requiredTeamReaction && findReactionProviders({ ...input, requirement: {
-        kind: "reaction_trigger", recipient: "source", provider: "party", reactionFamily: capability.requiredTeamReaction,
-        ...(capability.requiredTeamSpecialReactions ? { specialReactions: capability.requiredTeamSpecialReactions } : {})
-      } }).length === 0) return []
+      if (capability.requiredReactionFamily) {
+        const requirement = { kind: "reaction_trigger", recipient: "source", provider: "source",
+          reactionFamily: capability.requiredReactionFamily,
+          ...(capability.requiredReactionCounterpartElements ? { counterpartElements: capability.requiredReactionCounterpartElements } : {}) } as const
+        const reactions = findReactionProviders({ ...input, requirement, ignoreReactionRequirements: true })
+        if (reactions.length === 0) return []
+        dependencies?.push(...getCapabilityQueryObservations(requirement, reactions))
+      }
+      if (capability.requiredTeamReaction) {
+        const requirement = { kind: "reaction_trigger", recipient: "source", provider: "party",
+          reactionFamily: capability.requiredTeamReaction,
+          ...(capability.requiredTeamSpecialReactions ? { specialReactions: capability.requiredTeamSpecialReactions } : {}) } as const
+        const reactions = findReactionProviders({ ...input, requirement })
+        if (reactions.length === 0) return []
+        dependencies?.push(...getCapabilityQueryObservations(requirement, reactions))
+      }
       if (input.requirement.specialReactions && !input.requirement.specialReactions.some((kind) => capability.specialReactions?.includes(kind))) return []
       if (input.requirement.hitKinds && !input.requirement.hitKinds.some((kind) => capability.hitKinds?.includes(kind))) return []
       if (input.requirement.elements && !input.requirement.elements.some((element) => capability.elements?.includes(element))) return []
@@ -91,37 +156,111 @@ export function findCapabilityProviders(input: {
       const describesOwnAction = ["damage_hit", "skill_cast", "skill_reset", "special_reaction_damage", "energy_spend"].includes(capability.kind)
       if (!describesOwnAction && capability.recipient === "self" && recipientBuildId !== build.buildId) return []
       if (capability.recipient === "on_field" && input.fieldContext.onFieldBuildId !== recipientBuildId) return []
-      return [{ sourceBuildId: build.buildId, recipientBuildId, capability }]
+      return [withCapabilityDependencies({ sourceBuildId: build.buildId, recipientBuildId, capability }, dependencies)]
     })
   })
   const range = input.requirement.distinctHitKinds
+  let kindReads: ObservedCapabilityRead[] | undefined
   if (range) {
     const kinds = new Set(providers.flatMap((provider) => provider.capability.hitKinds ?? []))
-    if (input.requirement.kind === "damage_hit" && findCapabilityProviders({ ...input, requirement: {
+    const plunges = input.requirement.kind === "damage_hit" ? findCapabilityProviders({ ...input, requirement: {
       kind: "plunge_access", provider: "party", recipient: input.requirement.recipient
-    } }).length > 0) kinds.add("plunge")
+    } }) : []
+    if (plunges.length > 0) kinds.add("plunge")
     const count = kinds.size
     if (count < range.minimum || (range.maximum !== undefined && count > range.maximum)) return []
+    if (input.observeEquipmentOpportunities) {
+      kindReads = []
+      const witnessed = new Set<string>()
+      for (const provider of providers) {
+        if (witnessed.size >= range.minimum) break
+        const novel = (provider.capability.hitKinds ?? []).filter(kind => !witnessed.has(kind))
+        if (novel.length > 0) { novel.forEach(kind => witnessed.add(kind)); recordProvider(kindReads, provider) }
+      }
+      if (witnessed.size < range.minimum && !witnessed.has("plunge") && plunges[0]) recordProvider(kindReads, plunges[0])
+    }
   }
   const window = input.requirement.opportunityWindow
   if (window) {
-    const count = input.requirement.kind === "energy_spend" ? providers.reduce((sum, { capability, sourceBuildId }) => {
+    const reads: ObservedCapabilityRead[] | undefined = input.observeEquipmentOpportunities ? [] : undefined
+    const count = input.requirement.kind === "energy_spend" ? providers.reduce((sum, provider) => {
+      const { capability, sourceBuildId } = provider
       const profile = capability.energySpend
       if (!profile) return sum
-      if ("withinSeconds" in profile) return sum + (profile.withinSeconds <= window.seconds ? profile.count : 0)
+      if ("withinSeconds" in profile) {
+        const count = profile.withinSeconds <= window.seconds ? profile.count : 0
+        if (count > 0) recordProvider(reads, provider)
+        return sum + count
+      }
       const build = input.builds.find((member) => member.buildId === sourceBuildId)
       if (!build || !input.gameData) return sum
-      const cooldown = input.gameData.getCharacterSkillParameter(build.characterId, "burst", profile.burstCooldownParameterIndex, 1)
-      return sum + (cooldown && cooldown > 0 ? Math.ceil(window.seconds / cooldown) : 0)
-    }, 0) : countSkillOpportunities(input, window)
+      const resolution = resolveEffectiveTalentLevel({ build, talentSlot: "burst",
+        team: { builds: input.builds, gameData: input.gameData } })
+      const cooldown = input.gameData.getCharacterSkillParameter(resolveBuildTalentParameterOwnerId(build), "burst", profile.burstCooldownParameterIndex, resolution.talentLevel)
+      const modifiers: ObservedCapabilityRead[] | undefined = reads ? [] : undefined
+      const multiplier = resolvePreparedCooldownMultiplier({ ...input, sourceBuildId }, "burst", modifiers)
+      const count = cooldown && cooldown > 0 ? Math.ceil(window.seconds / (cooldown * multiplier)) : 0
+      if (count > 0 && reads) {
+        recordProvider(reads, provider, { sourceBuildId, slot: "burst", resolution })
+        reads.push(...modifiers!)
+      }
+      return sum + count
+    }, 0) : countSkillOpportunities(input, window, reads)
     if (count < window.minimum || (window.maximum !== undefined && count > window.maximum)) return []
-  }
+    if (reads) attachOpportunityObservations(providers, [...(kindReads ?? []), ...reads])
+  } else if (kindReads) attachOpportunityObservations(providers, kindReads)
   return providers
+}
+
+/** Counts actual native-element attackers once, without applying any hypothetical foreground stat effects. */
+export function countQualifiedCapabilityProviders(
+  input: Omit<Parameters<typeof findCapabilityProviders>[0], "requirement"> & {
+    readonly selector: CombatQualifiedProviderCountSelector
+  },
+  observations?: ObservedCapabilityRead[]
+): number {
+  const { selector, gameData } = input
+  assertQualifiedProviderCountSelector(selector)
+  if (!gameData) throw new Error("Qualified-provider counting requires game data")
+  const qualifiedIds = new Set<string>()
+  const visitedIds = new Set<string>()
+  for (const build of input.builds) {
+    if (visitedIds.has(build.buildId) || (selector.excludeSource && build.buildId === input.sourceBuildId)) continue
+    visitedIds.add(build.buildId)
+    const nativeElement = resolveBuildElement(build, gameData)
+    if (!nativeElement || nativeElement === "physical" || !selector.nativeElements.includes(nativeElement)) continue
+    const providers = findCapabilityProviders({ ...input,
+      ...(observations ? { observeEquipmentOpportunities: true } : {}),
+      sourceBuildId: build.buildId, recipientBuildId: build.buildId,
+      fieldContext: selector.prepareProviderOnField
+        ? { ...input.fieldContext, onFieldBuildId: build.buildId } : input.fieldContext,
+      requirement: { kind: "damage_hit", provider: "source", recipient: "source", elements: [nativeElement] }
+    })
+    const provider = providers.find(provider => provider.sourceBuildId === build.buildId)
+    if (provider) {
+      qualifiedIds.add(build.buildId)
+      recordProvider(observations, provider)
+    }
+  }
+  return qualifiedIds.size
+}
+
+/** Rejects unsupported counting selectors even when the current source does not meet its activation gate. */
+export function assertQualifiedProviderCountSelector(selector: CombatQualifiedProviderCountSelector): void {
+  const elements = new Set(["anemo", "cryo", "dendro", "electro", "geo", "hydro", "pyro"])
+  if (selector.requireNativeElementHit !== true || selector.nativeElements.length === 0 ||
+    new Set(selector.nativeElements).size !== selector.nativeElements.length ||
+    selector.nativeElements.some(element => !elements.has(element)) ||
+    (selector.excludeSource !== undefined && typeof selector.excludeSource !== "boolean") ||
+    (selector.prepareProviderOnField !== undefined && selector.prepareProviderOnField !== true)) {
+    throw new Error("Qualified-provider selector requires unique native elements and own-element hit evidence")
+  }
 }
 
 /** Bounded preparation opportunities, not combat timeline simulation or extra damage events. */
 function countSkillOpportunities(
-  input: Parameters<typeof findCapabilityProviders>[0], window: NonNullable<CombatCapabilityRequirement["opportunityWindow"]>
+  input: Parameters<typeof findCapabilityProviders>[0], window: NonNullable<CombatCapabilityRequirement["opportunityWindow"]>,
+  observed: ObservedCapabilityRead[] | undefined
 ): number {
   const { seconds, measure } = window
   const source = input.builds.find((build) => build.buildId === input.sourceBuildId)
@@ -132,19 +271,41 @@ function countSkillOpportunities(
   })
   const hits = query("damage_hit")
   if (measure === "hits" && hits.length === 0) return 0
-  const owner = source.variant?.kind === "traveler"
-    ? `Traveler${source.variant.element[0]!.toUpperCase()}${source.variant.element.slice(1)}${source.variant.gender === "female" ? "F" : "M"}`
-    : source.characterId
-  const counts = (measure === "casts" || hitKinds.includes("skill") ? query("skill_cast") : []).map(({ capability }) => {
+  const owner = resolveBuildTalentParameterOwnerId(source)
+  const resolution = resolveEffectiveTalentLevel({ build: source, talentSlot: "skill",
+    team: { builds: input.builds, gameData: input.gameData } })
+  const castProofs: ObservedCapabilityRead[][] | undefined = observed ? [] : undefined
+  const counts = (measure === "casts" || hitKinds.includes("skill") ? query("skill_cast") : []).map(provider => {
+    const { capability } = provider
+    const proof: ObservedCapabilityRead[] | undefined = observed ? [] : undefined
+    if (proof) castProofs!.push(proof)
     const profile = capability.skillCast
     if (!profile) return 0
-    const rawCooldown = input.gameData!.getCharacterSkillParameter(owner, "skill", profile.cooldownParameterIndex, 1)
+    const rawCooldown = input.gameData!.getCharacterSkillParameter(owner, "skill", profile.cooldownParameterIndex, resolution.talentLevel)
     if (rawCooldown === undefined || rawCooldown <= 0) return 0
-    const cooldown = rawCooldown * (profile.cooldownMultiplier ?? 1)
-    if (measure === "casts" && window.refreshableMaximum !== undefined && cooldown < seconds) return window.refreshableMaximum
-    const reset = hits.length > 0 && query("skill_reset").length > 0 ? 1 : 0
+    const reduction = profile.cooldownReductionSeconds ?? 0
+    if (!Number.isFinite(reduction) || reduction < 0) throw new Error(`Invalid skill cooldown reduction: ${capability.id}`)
+    const reductionUses = profile.cooldownReductionUses
+    if (reductionUses !== undefined && (!Number.isSafeInteger(reductionUses) || reductionUses <= 0 || reduction <= 0)) {
+      throw new Error(`Invalid skill cooldown reduction uses: ${capability.id}`)
+    }
+    const recurringCooldown = rawCooldown * (profile.cooldownMultiplier ?? 1) *
+      (profile.ignoreExternalCooldownModifiers ? 1 : resolvePreparedCooldownMultiplier(input, "skill", proof))
+    const cooldown = recurringCooldown - reduction
+    if (!Number.isFinite(cooldown) || cooldown <= 0) throw new Error(`Non-positive prepared skill cooldown: ${capability.id}`)
+    recordProvider(proof, provider, observed ? { sourceBuildId: source.buildId, slot: "skill", resolution } : undefined)
+    if (measure === "casts" && window.refreshableMaximum !== undefined &&
+      (reductionUses === undefined ? cooldown : recurringCooldown) < seconds) return window.refreshableMaximum
+    const resets = !profile.ignoreExternalCooldownModifiers && hits.length > 0 ? query("skill_reset") : []
+    const reset = resets.length > 0 ? 1 : 0
+    if (reset) { recordProvider(proof, resets[0]!); recordProvider(proof, hits[0]!) }
+    if (measure === "hits" && !reset) recordProvider(proof, hits[0]!)
     // An opportunity exactly at the window end cannot retain the first stack.
-    const casts = ((profile.initialUses ?? 1) + Math.max(0, Math.ceil(seconds / cooldown) - 1) + reset) * (profile.castsPerUse ?? 1)
+    const reducedCycles = Math.max(0, Math.ceil(seconds / cooldown) - 1)
+    // Spend the bounded refund first, then use ordinary cooldowns without inventing later triggers.
+    const cycles = reductionUses === undefined ? reducedCycles : Math.min(reductionUses, reducedCycles) +
+      Math.max(0, Math.ceil((seconds - reductionUses * cooldown) / recurringCooldown) - 1)
+    const casts = ((profile.initialUses ?? 1) + cycles + reset) * (profile.castsPerUse ?? 1)
     return measure === "hits" ? Math.max(0, casts - (profile.nonDamagingInitialUses ?? 0)) : casts
   })
   const separatedHits = measure === "hits" ? hits.map(({ capability }) => {
@@ -153,8 +314,37 @@ function countSkillOpportunities(
       proof.minimumSeparationSeconds >= (window.minimumSeparationSeconds ?? 0.3) ? proof.count : 0
   }) : []
   const opportunities = Math.max(measure === "hits" && hits.length > 0 ? 1 : 0, ...counts, ...separatedHits)
+  if (observed && opportunities > 0) {
+    // Match Math.max's existing branch order. Ties need one proof, not every queried alternative.
+    if (measure === "hits" && hits.length > 0 && opportunities === 1) recordProvider(observed, hits[0]!)
+    else {
+      const castIndex = counts.indexOf(opportunities)
+      if (castIndex >= 0) observed.push(...castProofs![castIndex]!)
+      else recordProvider(observed, hits[separatedHits.indexOf(opportunities)]!)
+    }
+  }
   // Only a consumer explicitly accepting simultaneous hits may use the configured target count.
   return opportunities * (measure === "hits" && window.minimumSeparationSeconds === 0 ? input.enemyCount ?? 1 : 1)
+}
+
+/** Applies qualified cast-time cooldown multipliers once per declared capability, not once per copy of a character. */
+function resolvePreparedCooldownMultiplier(input: Parameters<typeof findCapabilityProviders>[0], slot: "skill" | "burst",
+  observed?: ObservedCapabilityRead[]): number {
+  const providers = findCapabilityProviders({ ...input,
+    requirement: { kind: "talent_cooldown_multiplier", provider: "party", recipient: "source" } })
+  const byCapability = new Map(providers.map(provider => [provider.capability.id, provider]))
+  return [...byCapability.values()].reduce((product, provider) => {
+    const multiplier = provider.capability.cooldownMultiplier?.[slot] ?? 1
+    if (multiplier !== 1) recordProvider(observed, provider)
+    return product * multiplier
+  }, 1)
+}
+
+/** Filters actors only; reaction counterparts remain available even when they are not eligible trigger owners. */
+function matchesCapabilityProvider(input: Parameters<typeof findCapabilityProviders>[0], build: CharacterBuild): boolean {
+  return (input.requirement.provider !== "source" || build.buildId === input.sourceBuildId) &&
+    (!input.requirement.excludeSourceProvider || build.buildId !== input.sourceBuildId) &&
+    (!input.requirement.providerHexereiRequired || isHexereiCharacter(build.characterId))
 }
 
 /** Checks application-capable source kits, rather than treating a direct special-damage metric as a trigger. */
@@ -164,6 +354,7 @@ function findReactionProviders(input: Parameters<typeof findCapabilityProviders>
     requirement: { kind: "damage_hit", provider: "source", recipient: "source" }
   }))
   const family = input.requirement.reactionFamily ?? "any"
+  const eligibleProviderIds = new Set(input.builds.filter(build => matchesCapabilityProvider(input, build)).map(build => build.buildId))
   const hydroCrystalConverted = family === "ordinary_crystallize" && findCapabilityProviders({ ...input,
     requirement: { kind: "reaction_conversion", provider: "party", recipient: "source", specialReactions: ["lunar_crystallize"] }
   }).length > 0
@@ -182,26 +373,46 @@ function findReactionProviders(input: Parameters<typeof findCapabilityProviders>
         : kind === "lunar_crystallize" ? [["geo", "hydro"], ["hydro", "geo"]] as const
         : kind === "stellar_superconduct" ? [["cryo", "electro"], ["electro", "cryo"]] as const
         : [["anemo", "cryo"]] as const
-      return hits.filter((provider) => (input.requirement.provider !== "source" || provider.sourceBuildId === input.sourceBuildId) &&
-        pairs.some(([element, counterpart]) => provider.capability.elements?.includes(element) &&
-          hits.some((other) => other.sourceBuildId !== provider.sourceBuildId && other.capability.elements?.includes(counterpart))))
+      return hits.flatMap((provider) => {
+        if (!eligibleProviderIds.has(provider.sourceBuildId)) return []
+        let counterpart: CombatCapabilityProvider | undefined
+        const eligible = pairs.some(([element, otherElement]) => provider.capability.elements?.includes(element) &&
+          (counterpart = hits.find(other => other.sourceBuildId !== provider.sourceBuildId &&
+            other.capability.elements?.includes(otherElement))) !== undefined)
+        if (!eligible) return []
+        const reads: ObservedCapabilityRead[] | undefined = input.observeEquipmentOpportunities ? [] : undefined
+        if (reads) {
+          recordProvider(reads, converters.find(converter => converter.capability.specialReactions?.includes(kind))!)
+          recordProvider(reads, counterpart!)
+        }
+        return [withCapabilityDependencies(provider, reads)]
+      })
     })
   }
   const availableElements = new Set(hits.flatMap((provider) => provider.capability.elements ?? []))
-  const sourceIds = input.requirement.provider === "source" ? [input.sourceBuildId] : input.builds.map((build) => build.buildId)
-  return hits.filter((provider) => sourceIds.includes(provider.sourceBuildId) &&
-    provider.capability.elements?.some((element) => {
+  return hits.flatMap((provider) => {
+    if (!eligibleProviderIds.has(provider.sourceBuildId)) return []
+    const reads: ObservedCapabilityRead[] | undefined = input.observeEquipmentOpportunities ? [] : undefined
+    const eligible = provider.capability.elements?.some((element) => {
       if (input.requirement.elements && !input.requirement.elements.includes(element)) return false
       if (family === "bloom_family" && (element === "electro" || element === "pyro")) {
-        return availableElements.has("hydro") && availableElements.has("dendro")
+        const canBloom = availableElements.has("hydro") && availableElements.has("dendro")
+        if (canBloom && reads) for (const required of ["hydro", "dendro"] as const) {
+          recordProvider(reads, hits.find(other => other.capability.elements?.includes(required))!)
+        }
+        return canBloom
       }
-      return hits.some((other) => other.sourceBuildId !== provider.sourceBuildId &&
+      const counterpart = hits.find((other) => other.sourceBuildId !== provider.sourceBuildId &&
         other.capability.elements?.some((counterpart) =>
           !(hydroCrystalConverted && counterpart === "hydro") &&
           (!input.requirement.reactionElements || input.requirement.reactionElements.includes(element) || input.requirement.reactionElements.includes(counterpart)) &&
           (!input.requirement.counterpartElements || input.requirement.counterpartElements.includes(counterpart)) &&
           canPrepareReaction(element, counterpart, family)))
-    }))
+      if (counterpart) recordProvider(reads, counterpart)
+      return counterpart !== undefined
+    })
+    return eligible ? [withCapabilityDependencies(provider, reads)] : []
+  })
 }
 
 /** Element-pair eligibility only: no enemy aura, trigger counts or frame-window simulation is inferred. */

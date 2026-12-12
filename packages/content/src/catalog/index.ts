@@ -5,7 +5,8 @@ import {
   type CatalogWeaponType,
   type CharacterCatalogPresentation
 } from "../catalog-presentation.js"
-import { listCombatActions, listCombatMetrics } from "../combat-registry.js"
+import { getCharacterCombatCoverage, listCombatActions, listCombatMetrics } from "../combat-registry.js"
+import { isCombatActionEffectApplicable } from "../combat-action-effects.js"
 import { listPublishedArtifactSets, listPublishedWeapons } from "../equipment-coverage-ledger.js"
 import type { WeaponComparisonPolicy } from "../equipment-coverage.js"
 import type {
@@ -34,6 +35,8 @@ export type WeaponType = CatalogWeaponType
 /** A selectable, already-verified target action with its player-facing label. */
 export interface CharacterPrimaryAction {
   readonly fieldPresence?: NonNullable<CombatActionMetadata["fieldPresence"]>
+  /** Action events or applicable self effects consume the shared real-foreground HP input. */
+  readonly usesOnFieldHpFraction?: boolean
   readonly supportsArrowWeakPoint?: boolean
   readonly id: string
   readonly label: string
@@ -52,7 +55,7 @@ export interface CharacterSupportMetric {
   readonly kind: Exclude<CombatMetricDefinition["kind"], "damage">
   readonly label: string
   readonly minimumSourceConstellation?: number
-  /** Optional action-owned inputs used by this metric's source action. */
+  /** Optional action-owned inputs consumed by this support metric. */
   readonly scenarioParameters?: readonly CombatActionIntegerScenarioParameter[]
   /** Source HP-state conditions required by a source-owned healing modifier. */
   readonly sourceHpRequirements?: readonly CombatMetricSourceHpFractionRequirement[]
@@ -105,14 +108,14 @@ function isSelectablePrimaryAction(action: CombatActionMetadata, selectedDamageA
 /**
  * Removes an authored zero-constellation baseline qualifier from a catalog label.
  *
- * Metric labels describe the selected action or output, rather than limiting the configured character build. Actual
- * constellation effects and talent-level bonuses remain declared on the combat coverage and are evaluated later.
+ * Metric labels describe the selected action or output, rather than limiting the configured character build. Preserve
+ * attached conditions such as "C0生命<60%"; only standalone baseline qualifiers may be removed.
  */
 export function normalizeProjectedMetricLabel(label: string): string {
   return label
-    .replace(/([（(])\s*(?:C0|0命|零命)\s*[，、,:：]?\s*/g, "$1")
-    .replace(/([，、,:：])\s*(?:C0|0命|零命)\s*[，、,:：]?\s*/g, "$1")
-    .replace(/(^|\s)(?:C0|0命|零命)\s*[，、,:：]?\s*/g, "$1")
+    .replace(/([（(])\s*(?:C0|0命|零命)(?=$|[\s，、,:：）)])\s*[，、,:：]?\s*/g, "$1")
+    .replace(/([，、,:：])\s*(?:C0|0命|零命)(?=$|[\s，、,:：）)])\s*[，、,:：]?\s*/g, "$1")
+    .replace(/(^|\s)(?:C0|0命|零命)(?=$|[\s，、,:：）)])\s*[，、,:：]?\s*/g, "$1")
     .replace(/[（(]\s*[）)]/g, "")
     .replace(/([，、,:：])\s+/g, "$1")
     .replace(/\s{2,}/g, " ")
@@ -134,8 +137,9 @@ function getPrimaryActionLabel(
 function cloneScenarioParameter(
   parameter: CombatActionIntegerScenarioParameter
 ): CombatActionIntegerScenarioParameter {
+  const { effectiveWhen: _effectiveWhen, ...displayParameter } = parameter
   return {
-    ...parameter,
+    ...displayParameter,
     ...(parameter.allowedValues ? { allowedValues: [...parameter.allowedValues] } : {}),
     ...(parameter.maximumValueByParameter
       ? {
@@ -174,19 +178,43 @@ function createPrimaryAction(
   presentation: CharacterCatalogPresentation,
   metric: CombatDamageMetricDefinition
 ): CharacterPrimaryAction {
+  // Fixed declarations (including retired inputs) remain server-validated, not editable choices.
+  const scenarioParameters = action.scenarioParameters?.filter(parameter =>
+    parameter.minimumValue !== parameter.maximumValue || parameter.rangeBySourceConstellation !== undefined)
+  const usesHpForOwnEffect = getCharacterCombatCoverage(action.characterId)?.actionEffects?.some(effect =>
+    effect.condition?.kind === "on_field_hp_fraction" && effect.source.kind === "character" &&
+    effect.source.characterId === action.characterId && effect.targetFilter?.recipientSourceRelation === "source" &&
+    isCombatActionEffectApplicable(effect, action))
   return {
     id: action.id,
     label: getPrimaryActionLabel(action, presentation, metric.label),
     ...(action.fieldPresence === undefined ? {} : { fieldPresence: action.fieldPresence }),
+    ...(usesHpForOwnEffect || action.timeline?.damageEvents.some(event => event.sourceOnFieldHpRequirement)
+      ? { usesOnFieldHpFraction: true } : {}),
     ...(action.aimedArrowDamagePartIds?.length ? { supportsArrowWeakPoint: true } : {}),
     ...(metric.minimumSourceConstellation === undefined
       ? {}
       : { minimumSourceConstellation: metric.minimumSourceConstellation }),
-    ...(action.scenarioParameters?.length
-      ? { scenarioParameters: action.scenarioParameters.map(cloneScenarioParameter) }
+    ...(scenarioParameters?.length
+      ? { scenarioParameters: scenarioParameters.map(cloneScenarioParameter) }
       : {}),
     ...(action.tracePresentation ? { tracePresentation: { ...action.tracePresentation } } : {})
   }
+}
+
+/** Project the same recipient identity the analyzer enforces, including capability-only declarations. */
+function supportRecipientRequirements(
+  metric: Exclude<CombatMetricDefinition, CombatDamageMetricDefinition>
+): readonly CombatMetricRecipientRequirement[] | undefined {
+  if (metric.target !== "friendly_recipient") return undefined
+  const declared = metric.recipientRequirements
+  if (declared.some(entry => entry.kind === "recipient_on_field" || entry.kind === "recipient_off_field")) return declared
+  const capabilityId = metric.kind === "healing" ? metric.sourceHealingCapabilityId
+    : metric.kind === "scalar" ? metric.sourceShieldCapabilityId ?? metric.sourceHealingCapabilityId : undefined
+  if (!capabilityId) return declared
+  const capability = getCharacterCombatCoverage(metric.characterId)?.capabilities?.find(entry => entry.id === capabilityId)
+  return capability?.recipient === "on_field"
+    ? [...declared, { kind: "recipient_on_field", label: "受益角色为当前场上角色" }] : declared
 }
 
 function createSupportMetric(
@@ -196,7 +224,9 @@ function createSupportMetric(
   const sourceAction = actionById.get(metric.sourceActionId)
   if (!sourceAction) throw new Error(`Support metric ${metric.id} references missing action ${metric.sourceActionId}`)
 
-  const recipientRequirements = metric.target === "friendly_recipient" ? metric.recipientRequirements : undefined
+  // Single-heal definitions do not read damage-action readiness or hit-count inputs.
+  const scenarioParameters = metric.kind === "healing" ? undefined : sourceAction.scenarioParameters
+  const recipientRequirements = supportRecipientRequirements(metric)
   const sourceHpRequirements =
     metric.kind === "healing"
       ? metric.sourceHealingBonuses?.flatMap((bonus) =>
@@ -228,8 +258,8 @@ function createSupportMetric(
     ...(metric.minimumSourceConstellation === undefined
       ? {}
       : { minimumSourceConstellation: metric.minimumSourceConstellation }),
-    ...(sourceAction.scenarioParameters?.length
-      ? { scenarioParameters: sourceAction.scenarioParameters.map(cloneScenarioParameter) }
+    ...(scenarioParameters?.length
+      ? { scenarioParameters: scenarioParameters.map(cloneScenarioParameter) }
       : {}),
     ...(sourceHpRequirements?.length ? { sourceHpRequirements } : {}),
     sourceActionId: metric.sourceActionId,

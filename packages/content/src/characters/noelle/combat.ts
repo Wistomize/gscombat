@@ -2,10 +2,15 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { noelleDefinition } from "./definition.js"
+import { noelleConstellations, noelleConstellationProjection } from "./constellations.js"
 
 export const noelleCombatCoverage: CharacterCombatCoverage = {
+  constellations: noelleConstellations,
+  actionEffects: noelleConstellationProjection.actionEffects,
   capabilities: [
-    { id: "noelle.kit.healing", label: "护心铠期间前台攻击治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "on_field", sustained: false },
+    { id: "noelle.kit.healing", label: "护心铠期间本人前台普攻/重击治疗全队", kind: "healing", recipient: "party",
+      sourceFieldPresence: "on_field", sustained: false,
+      triggerCapability: { kind: "damage_hit", provider: "source", recipient: "source", hitKinds: ["normal", "charged"] } },
     declareSkillCastCapability("noelle", 4),
     { id: "noelle.kit.retained-shield", label: "护心铠护盾保护当前场上角色", kind: "shield", recipient: "on_field", sourceFieldPresence: "any", sustained: true },
     ...declareWeaponHitCapabilities(noelleDefinition),
@@ -20,8 +25,8 @@ export const noelleCombatCoverage: CharacterCombatCoverage = {
           coefficientParameterId: "breastplate-damage",
           id: "breastplate",
           snapshotChecks: [
-            { expectedCoefficient: 1.6, talentLevel: 1 },
-            { expectedCoefficient: 2.88, talentLevel: 10 }
+            { expectedCoefficient: 1.2, talentLevel: 1 },
+            { expectedCoefficient: 2.16, talentLevel: 10 }
           ]
         }
       ],
@@ -33,12 +38,12 @@ export const noelleCombatCoverage: CharacterCombatCoverage = {
         {
           groupId: "skill",
           id: "breastplate-damage",
-          parameterIndex: 0,
+          parameterIndex: 5,
           source: "talent",
           talentSlot: "skill"
         }
       ],
-      scalingStat: "attack",
+      scalingStat: "defense",
       status: "verified",
       talentSlot: "skill"
     },
@@ -339,7 +344,7 @@ export const noelleCombatCoverage: CharacterCombatCoverage = {
         {
           groupId: "skill",
           id: "breastplate-shield-ratio",
-          parameterIndex: 5,
+          parameterIndex: 0,
           source: "talent",
           talentSlot: "skill"
         },
@@ -391,18 +396,19 @@ export const noelleCombatCoverage: CharacterCombatCoverage = {
       },
       id: "noelle.skill.breastplate.initial_absorption",
       kind: "scalar",
-      label: "护心铠 / 初始吸收量",
+      label: "护心铠 / 初始基础吸收量（未乘岩盾150%吸收效率）",
+      sourceShieldCapabilityId: "noelle.kit.retained-shield",
       ratioParameter: {
         reference: {
           groupId: "skill",
           id: "breastplate-shield-ratio",
-          parameterIndex: 5,
+          parameterIndex: 0,
           source: "talent",
           talentSlot: "skill"
         },
         snapshotChecks: [
-          { expectedValue: 1.2, talentLevel: 1 },
-          { expectedValue: 2.16, talentLevel: 10 }
+          { expectedValue: 1.6, talentLevel: 1 },
+          { expectedValue: 2.88, talentLevel: 10 }
         ]
       },
       recipientRequirements: [],
@@ -429,9 +435,10 @@ export const noelleCombatCoverage: CharacterCombatCoverage = {
         ]
       },
       id: "noelle.skill.breastplate.heal",
+      sourceHealingCapabilityId: "noelle.kit.healing",
       includeHealingBonus: true,
       kind: "healing",
-      label: "护心铠 / 单次治疗量",
+      label: "护心铠 / 成功触发时单次治疗量（前台，E/Q已准备）",
       percentageParameter: {
         reference: {
           groupId: "skill",
@@ -467,8 +474,11 @@ export const noelleCombatCoverage: CharacterCombatCoverage = {
         ]
       },
       id: "noelle.skill.breastplate.healing_trigger_probability",
+      sourceHealingCapabilityId: "noelle.kit.healing",
+      flatConstellationOverrides: [{ label: "支援就交给我吧 · C1 E/Q同时开启，治疗概率替换为100%",
+        minimumSourceConstellation: 1, value: 1 }],
       kind: "scalar",
-      label: "护心铠 / 治疗触发概率",
+      label: "护心铠 / 治疗触发概率（前台，E/Q已准备）",
       recipientRequirements: [],
       semantic: "trigger_probability",
       sourceActionId: "noelle.skill.breastplate.support",
@@ -478,11 +488,8 @@ export const noelleCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected support profile verifies Breastplate's initial DEF-scaled shield, one heal, and its talent-level trigger probability, including C3 talent levels. One uninfused normal hit, Breastplate hit, and burst initial swing remain baseline damage actions. Sweeping Time's four-hit Normal Attack uses each Normal Attack ratio plus its burst defense-to-attack conversion. At C6, the same action adds its own 50% Defense-to-Attack conversion to every one of the four normal-hit base terms; the C0 scenario value is zero and the C6 value is fixed at 50%. C1 guaranteed healing remains in progress.",
+    "Breastplate hit is DEF × skill[5]; its initial base shield is DEF × skill[0] + skill[6], before Geo shield's 150% absorption efficiency. Healing and its probability assume E/Q prepared and Noelle actually on-field attacking; one successful heal is DEF × skill[1] + skill[7] with healing bonuses, never multiplied by probability. C0 probability reads skill[2]; C1+ replaces it with 100%. C3/C5 talent upgrades accumulate. C2 adds 15% Damage Bonus to charged attacks only, not the selected four normals. Sweeping Time's four normals preserve the existing burst DEF conversion and C6 additional 50% DEF term. By user decision C4 independent shield-expiry damage, A1 emergency shield and A4 hit-dependent cooldown reduction remain unmodeled; no attack-frequency or rotation assumptions are added.",
   label: noelleDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: noelleConstellationProjection.talentLevelConstellationBonuses
 }

@@ -1,6 +1,7 @@
 import { characterCombatCoverageRegistry } from "./registry/character-combat.generated.js"
 
 import type { TravelerElement } from "@gscombat/contracts"
+import type { CombatTeamTalentLevelBonus } from "./combat/talent-levels.js"
 
 import type {
   CharacterCombatCoverage,
@@ -8,6 +9,11 @@ import type {
   CombatCharacterTalentLevelConstellationBonus,
   CombatMetricDefinition
 } from "./combat/types.js"
+
+// Immutable declaration projection, like the generated registry itself; never a per-request mutable cache.
+const teamTalentLevelBonuses: readonly CombatTeamTalentLevelBonus[] = Object.freeze(
+  characterCombatCoverageRegistry.flatMap((coverage) => coverage.teamTalentLevelBonuses ?? [])
+)
 
 export type {
   CharacterCombatCoverage,
@@ -49,12 +55,14 @@ export type {
   CombatDamageScalingTerm,
   CombatTalentDamageScalingTerm,
   CombatElementOverrideEffect,
+  CombatEventCoefficientMultiplier,
   CombatEventSnapshot,
   CombatFlatStatBuffMetricDefinition,
   CombatHealingAdditionalScalingTerm,
   CombatHealingConditionalScalingBonus,
   CombatHealingRecipientIncomingHealingBonus,
   CombatHealingSourceBonus,
+  CombatHealingSourceMultiplier,
   CombatMetricDefinition,
   CombatMetricKind,
   CombatMetricRecipientHpFractionRequirement,
@@ -105,6 +113,11 @@ export function listCharacterTalentLevelConstellationBonuses(
   return (getCharacterCombatDefinition(characterId)?.talentLevelConstellationBonuses ?? []).filter(
     (bonus) => bonus.travelerElement === undefined || bonus.travelerElement === travelerElement
   )
+}
+
+/** Enumerates team talent declarations from the existing generated character registry. */
+export function listTeamTalentLevelBonuses(): readonly CombatTeamTalentLevelBonus[] {
+  return teamTalentLevelBonuses
 }
 
 /** Returns every explicitly declared action across the content coverage registry. */
@@ -167,11 +180,13 @@ export function listCharacterCombatMetrics(characterId: string): readonly Combat
   return getCharacterCombatDefinition(characterId)?.metrics ?? []
 }
 
-/** Finds one declared combat action by its stable action ID. */
+/** Resolves a stable action ID or an existing damage metric alias to the canonical declaration. */
 export function getCombatActionDefinition(actionId: string): CombatActionMetadata | undefined {
   const actions = listCombatActions()
   const direct = actions.find((action) => action.id === actionId)
   if (direct) return direct
+  const legacyMetric = listCombatMetrics().find(metric => metric.kind === "damage" && metric.legacyIds?.includes(actionId))
+  if (legacyMetric?.kind === "damage") return actions.find(action => action.id === legacyMetric.actionId)
   const legacyParent = actions.find((action) => action.noReactionActionId !== undefined && `${action.id}.no_reaction` === actionId)
   return legacyParent ? actions.find((action) => action.id === legacyParent.noReactionActionId) : undefined
 }
@@ -181,6 +196,8 @@ export function getCombatMetricDefinition(metricId: string): CombatMetricDefinit
   const metrics = listCombatMetrics()
   const direct = metrics.find((metric) => metric.id === metricId)
   if (direct) return direct
+  const legacy = metrics.find((metric) => metric.legacyIds?.includes(metricId))
+  if (legacy) return legacy
   const canonicalActionId = getCombatActionDefinition(metricId)?.id
   return canonicalActionId === undefined ? undefined : metrics.find((metric) =>
     metric.kind === "damage" && metric.actionId === canonicalActionId)

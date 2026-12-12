@@ -2,6 +2,9 @@ import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapab
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
 import { durinDefinition } from "./definition.js"
+import { durinConstellations, durinConstellationProjection } from "./constellations.js"
+import { durinFormEffectIds, durinFormEffects, prepareDurinPyroReaction } from "./preparation.js"
+import { durinDragonActions, durinDragonMetrics } from "./dragon-actions.js"
 
 const durinWhiteFlameResistanceElements = ["anemo", "dendro", "electro", "geo", "pyro"] as const
 const durinWhiteFlameResistanceElementLabels = {
@@ -19,22 +22,24 @@ function createDurinWhiteFlameResistanceEffects(
   const elementLabel = durinWhiteFlameResistanceElementLabels[element]
   return [
     {
-      activation: "active",
-      exclusivity: { group: "durin-light-spirit-manifestation", variant: "white-flame-dragon" },
+      activation: "automatic",
       id: baseEffectId,
       label: `光灵遵神数显现 · 白焰之龙触发后的${elementLabel}元素抗性降低`,
+      requiredActiveEffectIds: [durinFormEffectIds.white],
+      lifecycle: prepareDurinPyroReaction(element === "pyro" ? ["anemo", "dendro", "electro", "geo"] : [element]),
       source: { characterId: "Durin", kind: "character", minimumSourceAscension: 1 },
       target: "enemyResistanceReduction",
       targetFilter: { elements: [element] },
       value: { kind: "fixed", value: 0.2 }
     },
     {
-      activation: "active",
+      activation: "automatic",
       condition: { kind: "hexerei_secret_rite" },
       id: `durin.locked_passive.sublimation_hymn.white_flame_dragon.${element}_extra_resistance_reduction`,
       label: `魔女的前夜礼·升华赞歌 · 白焰之龙${elementLabel}元素抗性额外降低`,
-      requiredActiveEffectIds: [baseEffectId],
-      source: { characterId: "Durin", kind: "character" },
+      requiredActiveEffectIds: [durinFormEffectIds.white],
+      lifecycle: prepareDurinPyroReaction(element === "pyro" ? ["anemo", "dendro", "electro", "geo"] : [element]),
+      source: { characterId: "Durin", kind: "character", minimumSourceAscension: 1 },
       target: "enemyResistanceReduction",
       targetFilter: { elements: [element] },
       value: { kind: "fixed", value: 0.15 }
@@ -43,12 +48,14 @@ function createDurinWhiteFlameResistanceEffects(
 }
 
 export const durinCombatCoverage: CharacterCombatCoverage = {
+  constellations: durinConstellations,
   capabilities: [
     declareSkillCastCapability("durin", 5),
     ...declareWeaponHitCapabilities(durinDefinition),
     declareHitCapability("durin.kit.skill_burst_hits", "已维护战技/爆发命中机制", ["skill", "burst"], ["pyro"]),
   ],
   actions: [
+    ...durinDragonActions,
     {
       characterId: "Durin",
       damageKind: "direct",
@@ -112,12 +119,13 @@ export const durinCombatCoverage: CharacterCombatCoverage = {
   ],
   characterId: "Durin",
   actionEffects: [
+    ...durinFormEffects,
     ...durinWhiteFlameResistanceElements.flatMap(createDurinWhiteFlameResistanceEffects),
     {
-      activation: "active",
-      exclusivity: { group: "durin-light-spirit-manifestation", variant: "dark-decay-dragon" },
+      activation: "automatic",
       id: "durin.passive.light_spirit.dark_decay_dragon.vaporize_melt_bonus",
       label: "光灵遵神数显现 · 黑蚀之龙蒸发与融化伤害提升",
+      requiredActiveEffectIds: [durinFormEffectIds.dark],
       source: { characterId: "Durin", kind: "character", minimumSourceAscension: 1 },
       target: "amplifyingReactionBonus",
       targetFilter: {
@@ -127,12 +135,12 @@ export const durinCombatCoverage: CharacterCombatCoverage = {
       value: { kind: "fixed", value: 0.4 }
     },
     {
-      activation: "active",
+      activation: "automatic",
       condition: { kind: "hexerei_secret_rite" },
       id: "durin.locked_passive.sublimation_hymn.dark_decay_dragon.extra_vaporize_melt_bonus",
       label: "魔女的前夜礼·升华赞歌 · 黑蚀之龙蒸发与融化伤害额外提升",
-      requiredActiveEffectIds: ["durin.passive.light_spirit.dark_decay_dragon.vaporize_melt_bonus"],
-      source: { characterId: "Durin", kind: "character" },
+      requiredActiveEffectIds: [durinFormEffectIds.dark],
+      source: { characterId: "Durin", kind: "character", minimumSourceAscension: 1 },
       target: "amplifyingReactionBonus",
       targetFilter: {
         amplifyingReactionKinds: ["melt_forward", "vaporize_reverse"],
@@ -140,16 +148,10 @@ export const durinCombatCoverage: CharacterCombatCoverage = {
       },
       value: { kind: "fixed", value: 0.3 }
     },
-    {
-      activation: "active",
-      id: "durin.constellation.6.dual_birth.white_flame.enemy_defense_reduction",
-      label: "双重诞生 · C6 白化法或白焰之龙命中后目标防御力降低30%（6秒）",
-      source: { characterId: "Durin", kind: "character", minimumSourceConstellation: 6 },
-      target: "enemyDefenseReduction",
-      value: { kind: "fixed", value: 0.3 }
-    }
+    ...durinConstellationProjection.actionEffects
   ],
   metrics: [
+    ...durinDragonMetrics,
     {
       actionId: "durin.skill.binary_formula.purity_transformation",
       characterId: "Durin",
@@ -162,11 +164,8 @@ export const durinCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected metric is one Binary Formula Purity transformation hit. Light Spirit Manifestation's White-Flame resistance branches and Dark-Decay Vaporize/Melt bonus are explicit form snapshots; Sublimation Hymn adds the documented 75% numerical increase when Hexerei: Secret Rite is active. C6's White-form 30% enemy Defense Reduction is an explicit post-hit snapshot that can benefit a following action. Its universal 30% Burst DEF ignore and Dark-form additional 40% Burst DEF ignore do not alter this selected Skill hit. Burst sequences, dragon periodic damage, A4 stacks, timing, and rotation state remain unmodeled.",
+    "单次白化E与白/黑龙后台单跳；每种龙伤提供无反应、水底蒸发、冰底融化。形态全部手选，不匹配不生成伤害。A4按最终攻击提高本体倍率（最高75%），再另加C1等基础加值；命座累计，C6减防与无视防御区分白黑形态。默认本次额度充足，不推演循环或跨动作消耗。",
   label: durinDefinition.name,
-  status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "burst", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "skill", value: 3 }
-  ]
+  status: "verified",
+  talentLevelConstellationBonuses: durinConstellationProjection.talentLevelConstellationBonuses
 }

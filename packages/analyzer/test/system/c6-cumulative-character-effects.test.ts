@@ -20,6 +20,9 @@ const weaponIdByCharacter = {
   Lyney: "FavoniusWarbow",
   Nahida: "FavoniusCodex",
   Navia: "FavoniusGreatsword",
+  Sandrone: "FavoniusGreatsword",
+  Sayu: "FavoniusGreatsword",
+  Sucrose: "FavoniusCodex",
   Wriothesley: "FavoniusCodex",
   Xilonen: "FavoniusSword",
   YaeMiko: "FavoniusCodex",
@@ -70,7 +73,92 @@ function createScenario(
   }
 }
 
+function withElementalMastery(build: CharacterBuild, value: number): CharacterBuild {
+  return {
+    ...build,
+    artifacts: [{
+      id: `${build.buildId}.elemental-mastery`,
+      level: 20,
+      mainStat: { stat: "elemental_mastery", value },
+      rarity: 5,
+      setId: "TestNoArtifactSet",
+      slot: "sands",
+      substats: []
+    }]
+  }
+}
+
 describe("cumulative lower-constellation effects on maintained C6 outputs", () => {
+  it("keeps Sayu C2 press-kick bonus in the damage-bonus pool and adds C6 to the same Daruma hit", () => {
+    const actionId = "sayu.burst.yoohoo_art_mujina_flurry.muji_muji_daruma.attack"
+    const pressKickActionId = "sayu.skill.yoohoo_art_fuuin_dash.press_kick"
+    const pressKickEffectId = "sayu.constellation.2.egress_prep.press_kick.damage_bonus"
+    const effectId = "sayu.constellation.6.sleep_o_clock.muji_muji_daruma.attack.attack_multiplier"
+    const effectLabel = "呼呼大睡时间 · C6 不倒貉貉攻击倍率（每点精通0.2%，最高400%攻击力）"
+    const sucroseShareId = "sucrose.passive.mollis_favonius.elemental_mastery_share"
+    const sucrose = withElementalMastery(createBuild("Sucrose", 0, 0), 500)
+    const evaluate = (constellation: number, elementalMastery: number, index: number) => evaluateScenario(
+      createScenario(withElementalMastery(createBuild("Sayu", constellation, index), elementalMastery),
+        actionId, [], true, [sucrose]),
+      gameData
+    )
+    expect(gameData.getCharacterSkillParameterGroup("Sayu", "constellation2")).toEqual([0.033, 20])
+    const c1PressKick = evaluateScenario(
+      createScenario(createBuild("Sayu", 1, 7), pressKickActionId),
+      gameData
+    )
+    const c2PressKick = evaluateScenario(
+      createScenario(createBuild("Sayu", 2, 8), pressKickActionId),
+      gameData
+    )
+    const c2DarumaAttack = evaluateScenario(
+      createScenario(createBuild("Sayu", 2, 9), actionId),
+      gameData
+    )
+    const c5 = evaluate(5, 100, 1)
+    const c6BeforeCap = evaluate(6, 100, 2)
+    const c6AtCap = evaluate(6, 1804, 3)
+    const c6AboveCap = evaluate(6, 2100, 4)
+
+    expect(c1PressKick.appliedEffects.some((effect) => effect.id === pressKickEffectId)).toBe(false)
+    expect(c2PressKick.appliedEffects).toContainEqual(expect.objectContaining({
+      id: pressKickEffectId,
+      target: "damageBonus",
+      value: 0.033
+    }))
+    expect(c2PressKick.stats.damageBonus - c1PressKick.stats.damageBonus).toBeCloseTo(0.033)
+    const c1PressScaling = c1PressKick.rotation.events[0]?.trace.find((entry) => entry.kind === "scaling")
+    const c2PressScaling = c2PressKick.rotation.events[0]?.trace.find((entry) => entry.kind === "scaling")
+    expect(c2PressScaling).toEqual(c1PressScaling)
+    expect(c2DarumaAttack.appliedEffects.some((effect) => effect.id === pressKickEffectId)).toBe(false)
+
+    const expectedBeforeCapCoefficient = c6BeforeCap.stats.elementalMastery * 0.002
+    expect(c5.stats.elementalMastery).toBeCloseTo(296)
+    expect(c6BeforeCap.stats.elementalMastery).toBeCloseTo(296)
+    expect(c6BeforeCap.appliedEffects).toContainEqual(expect.objectContaining({ id: sucroseShareId, value: 100 }))
+    expect(c6AtCap.stats.elementalMastery).toBeCloseTo(2000)
+    expect(c5.appliedEffects.map((effect) => effect.id)).not.toContain(effectId)
+    expect(c6BeforeCap.appliedEffects).toContainEqual(expect.objectContaining({
+      id: effectId, scalingStat: "attack", target: "matchedActionAdditiveDamageTerm",
+      value: expectedBeforeCapCoefficient
+    }))
+    expect(c6AtCap.appliedEffects).toContainEqual(expect.objectContaining({ id: effectId, value: 4 }))
+    expect(c6AboveCap.appliedEffects).toContainEqual(expect.objectContaining({ id: effectId, value: 4 }))
+    expect(c6BeforeCap.stats.damageBonus).toBeCloseTo(c5.stats.damageBonus)
+    expect(c6BeforeCap.actionExpectedDamage / c5.actionExpectedDamage)
+      .toBeCloseTo((1.105 + expectedBeforeCapCoefficient) / 1.105)
+    expect(c6AboveCap.actionExpectedDamage).toBeCloseTo(c6AtCap.actionExpectedDamage)
+
+    const c5Scaling = c5.rotation.events[0]?.trace.find((entry) => entry.kind === "scaling")
+    expect(c5Scaling).toMatchObject({ coefficient: 1.105, kind: "scaling", stat: "attack" })
+    const c6Scaling = c6BeforeCap.rotation.events[0]?.trace.find((entry) => entry.kind === "scaling_terms")
+    if (!c6Scaling || c6Scaling.kind !== "scaling_terms") throw new Error("Expected Sayu C6 same-hit scaling terms")
+    expect(c6Scaling.terms).toEqual(expect.arrayContaining([
+      expect.objectContaining({ coefficient: 1.105, stat: "attack" }),
+      expect.objectContaining({ coefficient: expectedBeforeCapCoefficient, label: effectLabel, stat: "attack" })
+    ]))
+  })
+
   it("applies Arlecchino C1 inside the Bond multiplier and C6 to her Burst base-damage stage", () => {
     const normalActionId = "arlecchino.normal.masque_of_the_red_death.first_hit.full_bond.hydro_aura_vaporize"
     const c0Normal = evaluateScenario(createScenario(createBuild("Arlecchino", 0, 0), normalActionId), gameData)
@@ -97,6 +185,13 @@ describe("cumulative lower-constellation effects on maintained C6 outputs", () =
   it("keeps maximum-reachable lower-constellation states on C6 owner actions", () => {
     const fixtures = [
       {
+        actionId: "eula.burst.glacial_illumination.lightfall_sword.explosion",
+        characterId: "Eula" as const,
+        expectedEffectIds: [
+          "eula.constellation.1.tidal_illusion.after_grimheart_consumption.physical_damage_bonus"
+        ]
+      },
+      {
         actionId: "alhaitham.skill.particular_field_fetters_of_phenomena.chisel_light_mirror_projection_attack.spread",
         characterId: "Alhaitham" as const,
         expectedEffectIds: [
@@ -109,7 +204,6 @@ describe("cumulative lower-constellation effects on maintained C6 outputs", () =
         characterId: "Cyno" as const,
         expectedEffectIds: [
           "cyno.burst.sacred_rite_wolfs_swiftness.elemental_mastery",
-          "cyno.constellation.1.ordinance_unceasing_vigil.radiance.elemental_mastery",
           "cyno.constellation.2.ceremony_homecoming_of_spirits.max_stacks.electro_damage_bonus"
         ]
       },
@@ -150,6 +244,10 @@ describe("cumulative lower-constellation effects on maintained C6 outputs", () =
       expect(result.appliedEffects.map((effect) => effect.id)).toEqual(
         expect.arrayContaining(fixture.expectedEffectIds)
       )
+      if (fixture.characterId === "Cyno") {
+        // A solo ordinary bolt must not borrow upgraded buffs that require Stellar Radiance.
+        expect(result.appliedEffects.some(effect => effect.id.includes(".radiance."))).toBe(false)
+      }
       expect(result.actionExpectedDamage).toBeGreaterThan(0)
     }
   })
@@ -165,18 +263,20 @@ describe("cumulative lower-constellation effects on maintained C6 outputs", () =
         actionId: "xilonen.constellation.6.evernight_blessing.normal_attack.first_hit",
         characterId: "Xilonen" as const,
         effectId: "xilonen.constellation.4.such_a_transfiguration.source_samples.normal_attack.base_damage"
-      },
-      {
-        actionId: "eula.burst.glacial_illumination.lightfall_sword.explosion",
-        characterId: "Eula" as const,
-        effectId: "eula.constellation.1.tidal_illusion.after_grimheart_consumption.physical_damage_bonus"
       }
     ]
 
     for (const [index, fixture] of fixtures.entries()) {
       const build = createBuild(fixture.characterId, 6, index)
-      const baseline = evaluateScenario(createScenario(build, fixture.actionId), gameData)
-      const active = evaluateScenario(createScenario(build, fixture.actionId, [fixture.effectId]), gameData)
+      const foreground = fixture.characterId === "Candace" ? createBuild("Sucrose", 0, 99) : undefined
+      const baselineScenario = createScenario(build, fixture.actionId, [], true, foreground ? [foreground] : [])
+      const activeScenario = createScenario(build, fixture.actionId, [fixture.effectId], true, foreground ? [foreground] : [])
+      if (foreground) {
+        baselineScenario.conditions.onFieldBuildId = foreground.buildId
+        activeScenario.conditions.onFieldBuildId = foreground.buildId
+      }
+      const baseline = evaluateScenario(baselineScenario, gameData)
+      const active = evaluateScenario(activeScenario, gameData)
 
       expect(baseline.appliedEffects.map((effect) => effect.id)).not.toContain(fixture.effectId)
       expect(active.appliedEffects.map((effect) => effect.id)).toContain(fixture.effectId)
@@ -188,7 +288,19 @@ describe("cumulative lower-constellation effects on maintained C6 outputs", () =
     const yaeActionId = "yae_miko.skill.yakan_evocation.sesshou_sakura.level_three_bolt"
     const yaeC1 = evaluateScenario(createScenario(createBuild("YaeMiko", 1, 0), yaeActionId, [], false), gameData)
     const yaeC2 = evaluateScenario(createScenario(createBuild("YaeMiko", 2, 0), yaeActionId, [], false), gameData)
-    expect(yaeC2.actionExpectedDamage / yaeC1.actionExpectedDamage).toBeCloseTo(1.25)
+    const c1Scaling = yaeC1.rotation.events[0]!.trace.find(entry => entry.kind === "scaling")
+    const c2Scaling = yaeC2.rotation.events[0]!.trace.find(entry => entry.kind === "scaling")
+    expect(c1Scaling).toMatchObject({ coefficient: gameData.getCharacterSkillParameter("YaeMiko", "skill", 2, 10) })
+    expect(c2Scaling).toMatchObject({ coefficient: gameData.getCharacterSkillParameter("YaeMiko", "skill", 3, 10) })
+    const c1Bonus = yaeC1.rotation.events[0]!.trace.find(entry => entry.kind === "damage_bonus")
+    const c2Bonus = yaeC2.rotation.events[0]!.trace.find(entry => entry.kind === "damage_bonus")
+    if (c1Bonus?.kind !== "damage_bonus" || c2Bonus?.kind !== "damage_bonus") throw new Error("Missing Yae damage bonus trace")
+    // C2 now automatically grants 200 EM; A4 converts it into another 30% Sakura damage bonus.
+    expect(c2Bonus.bonus - c1Bonus.bonus).toBeCloseTo(200 * gameData.getCharacterSkillParameter("YaeMiko", "passive2", 0, 1)!)
+    expect(yaeC2.appliedEffects.filter(effect => effect.id === "yae_miko.constellation.2.self.elemental_mastery"))
+      .toEqual([expect.objectContaining({ value: 200 })])
+    expect(yaeC2.actionExpectedDamage / yaeC1.actionExpectedDamage)
+      .toBeCloseTo(1.25 * (1 + c2Bonus.bonus) / (1 + c1Bonus.bonus))
     const yaeC6 = evaluateScenario(createScenario(createBuild("YaeMiko", 6, 0), yaeActionId), gameData)
     expect(yaeC6.appliedEffects.map((effect) => effect.id)).toContain(
       "yae_miko.constellation.4.sakura_channeling.after_sesshou_sakura_hit.electro_damage_bonus"
@@ -197,7 +309,8 @@ describe("cumulative lower-constellation effects on maintained C6 outputs", () =
     const cynoStellar = evaluateScenario(
       createScenario(
         createBuild("Cyno", 6, 0),
-        "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.stellar_superconduct"
+        "cyno.constellation.6.raiment_just_scorer.duststalker_bolt.stellar_superconduct",
+        [], true, [createBuild("Sandrone", 0, 1)]
       ),
       gameData
     )
@@ -214,14 +327,15 @@ describe("cumulative lower-constellation effects on maintained C6 outputs", () =
     expect(cynoBaseDamage).toMatchObject({
       formula: {
         kind: "special_reaction_base_damage",
-        terms: expect.arrayContaining([
-          expect.objectContaining({ coefficient: 2, stat: "attack" }),
-          expect.objectContaining({ coefficient: 6, stat: "elementalMastery" })
-        ])
+        terms: [expect.objectContaining({ coefficient: 2, stat: "attack" })]
       },
       kind: "special_reaction",
       stage: "base_damage"
     })
+    const cynoFlatDamage = cynoStellar.rotation.events[0]?.trace.find(
+      entry => entry.kind === "special_reaction" && entry.stage === "flat_damage_addition"
+    )
+    expect(cynoFlatDamage).toMatchObject({ formula: { flatDamageAddition: 6 * cynoStellar.stats.elementalMastery } })
 
     const escoffier = evaluateScenario(
       createScenario(
@@ -332,9 +446,9 @@ describe("cumulative lower-constellation effects on maintained C6 outputs", () =
     expect(kachina.appliedEffects).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          id: "kachina.constellation.4.more_foes_more_caution.four_enemies.defense_percent",
+          id: "kachina.constellation.4.more_foes_more_caution.one_enemy.defense_percent",
           target: "defensePercent",
-          value: 0.2
+          value: 0.08
         })
       ])
     )

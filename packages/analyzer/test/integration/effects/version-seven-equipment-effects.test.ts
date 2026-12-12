@@ -61,7 +61,8 @@ function resolveVersionSevenEffects(
       primarySameElementTeammateCount: 1,
       teammates
     },
-    listCombatActionEffects()
+    // Isolate equipment contributions; real character capabilities still determine eligibility.
+    listCombatActionEffects().filter((effect) => effect.source.kind !== "character")
   )
 }
 

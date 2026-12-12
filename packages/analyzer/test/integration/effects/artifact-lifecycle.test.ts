@@ -1,11 +1,11 @@
-import { getCombatActionDefinition, raidenNationalBuiltinBuild, raidenNationalBuiltinScenario, type CombatActionMetadata } from "@gscombat/content"
+import { getCombatActionDefinition, listCombatActionEffects, raidenNationalBuiltinBuild, raidenNationalBuiltinScenario, type CombatActionMetadata } from "@gscombat/content"
 import type { CharacterBuild, EvaluationScenario } from "@gscombat/contracts"
 import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 import { afterAll, expect, it } from "vitest"
 import { evaluateScenario } from "../../../src/scenario/evaluate.js"
-import { resolveCombatActionEffects, resolveCombatEffectLifecycle } from "../../../src/effects/action-effects.js"
+import { resolveCombatActionEffects, resolveCombatActionEffectsForCandidates, resolveCombatEffectLifecycle } from "../../../src/effects/action-effects.js"
 import { findCapabilityProviders } from "../../../src/scenario/capabilities.js"
-import { resolveSourceFinalAttackByBuildId, resolveSourceSelfMaximumReachableEquipmentEffectsByBuildId } from "../../../src/evaluators/source-stats.js"
+import { resolveScenarioSourceStatMaps, resolveSourceFinalAttackByBuildId, resolveSourceSelfMaximumReachableEquipmentEffectsByBuildId } from "../../../src/evaluators/source-stats.js"
 import { resolveBaseCombatStats } from "../../../src/core/base-stats.js"
 import { resolvePrimaryDifferentElementTeammateCount, resolvePrimarySameElementTeammateCount } from "../../../src/core/build-variant.js"
 import { resolveActiveRecipientEquipmentEffects } from "../../../src/metrics/runtime.js"
@@ -88,7 +88,9 @@ it("separates team stellar eligibility from the wearer's own trigger or damage p
     candidateSpecialReactionKinds: ["stellar_swirl"], gameData: db, baseEnergyRecharge: 1, enemyCount: 1, activeEffectIds: [],
     fieldContext: { actionOwnerBuildId: mizuki.buildId, onFieldBuildId: mizuki.buildId }
   })
-  expect(stellar.specialReactionDamageBonus).toBeCloseTo(0.5)
+  // Keep the set's contribution separate from Odette's automatically transferred Splendor.
+  expect(stellar.appliedEffects.find((row) =>
+    row.id === "artifact.heart-of-the-furnace.4pc.party-stellar-reaction-damage-bonus")?.value).toBeCloseTo(0.5)
   expect(resolve([damageWearer])).toBeUndefined()
 })
 
@@ -117,13 +119,15 @@ it("keeps Moon states disjoint and counts each eligible Moongleam type once acro
   const primary = build("Flins", "FavoniusLance", "NightOfTheSkysUnveiling")
   const silken = build("Columbina", "FavoniusCodex", "SilkenMoonsSerenade")
   const duplicate = build("Ineffa", "FavoniusLance", "SilkenMoonsSerenade")
+  // This fixture isolates set stacking; automatic character conversions require the full scenario source-stat pipeline.
+  const artifactEffects = listCombatActionEffects().filter((effect) => effect.source.kind === "artifact_set")
   const resolve = (front: string | null, teammates: CharacterBuild[], moonsignLevel: "nascent_gleam" | "ascendant_gleam") =>
-    resolveCombatActionEffects({
+    resolveCombatActionEffectsForCandidates({
       action: { ...action, characterId: primary.characterId, specialReaction: { kind: "lunar_charged" } },
       primary, teammates, moonsignLevel, gameData: db, baseEnergyRecharge: 1, enemyCount: 1,
       candidateSpecialReactionKinds: ["lunar_charged"], activeEffectIds: [],
       fieldContext: { actionOwnerBuildId: primary.buildId, onFieldBuildId: front }
-    })
+    }, artifactEffects)
   expect(resolve(primary.buildId, [silken, duplicate], "ascendant_gleam").critRate).toBeCloseTo(0.3)
   expect(resolve(primary.buildId, [silken, duplicate], "ascendant_gleam").elementalMastery).toBe(200)
   expect(resolve(primary.buildId, [silken, duplicate], "ascendant_gleam").specialReactionDamageBonus).toBeCloseTo(0.2)
@@ -282,14 +286,21 @@ it("keeps Paradise base bonuses without trigger evidence and separates Viridesce
 const action = getCombatActionDefinition(raidenNationalBuiltinScenario.targetActionId)!
 const effects = (primary: CharacterBuild, onFieldBuildId: string | null, teammates: CharacterBuild[] = [],
   activeEffectIds: string[] = [], moonsignLevel: "nascent_gleam" | "ascendant_gleam" = "nascent_gleam",
-  actionOverrides: Partial<CombatActionMetadata> = {}) =>
-  resolveCombatActionEffects({
-    action: { ...action, characterId: primary.characterId, talentSlot: "skill", element: "electro", ...actionOverrides },
+  actionOverrides: Partial<CombatActionMetadata> = {}) => {
+  const scopedAction: CombatActionMetadata = {
+    ...action, characterId: primary.characterId, talentSlot: "skill", element: "electro", ...actionOverrides
+  }
+  const input = {
+    action: scopedAction,
     primary, teammates, activeEffectIds, gameData: db, baseEnergyRecharge: 1, enemyCount: 1, moonsignLevel,
     primaryDifferentElementTeammateCount: resolvePrimaryDifferentElementTeammateCount(primary, teammates, db) ?? 0,
     primarySameElementTeammateCount: resolvePrimarySameElementTeammateCount(primary, teammates, db) ?? 0,
     fieldContext: { actionOwnerBuildId: primary.buildId, onFieldBuildId }
-  }).appliedEffects.filter((effect) => effect.id.startsWith("artifact."))
+  }
+  // Automatic conversions need the same real source snapshots as the public evaluator, even in equipment-only assertions.
+  const snapshots = resolveScenarioSourceStatMaps({ ...input, buffs: [] })
+  return resolveCombatActionEffects({ ...input, ...snapshots }).appliedEffects.filter(effect => effect.id.startsWith("artifact."))
+}
 
 it("applies source presence to both ordinary and special-reaction equipment without promoting unknown teammates", () => {
   const golden = build("Fischl", "FavoniusWarbow", "GoldenTroupe")

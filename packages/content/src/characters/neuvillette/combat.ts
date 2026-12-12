@@ -1,12 +1,29 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
-import type { CharacterCombatCoverage } from "../../combat/types.js"
+import type { CharacterCombatCoverage, CombatDamageEventTemplate, CombatEventCoefficientMultiplier } from "../../combat/types.js"
 
+import { neuvilletteConstellationProjection, neuvilletteConstellations, neuvilletteC6WaterfallActionId,
+  neuvilletteChargedActionId, neuvilletteGloryParameterId, neuvilletteC6EventIds } from "./constellations.js"
 import { neuvilletteDefinition } from "./definition.js"
 
-const neuvilletteC6WaterfallActionId =
-  "neuvillette.constellation.6.wrathful_recompense.three_droplets.six_waterfalls"
+const reactionStacks = {
+  id: neuvilletteGloryParameterId, label: "反应获得的遗龙之荣层数（不含C1；C1自动＋1，总层数最多3）",
+  defaultValue: 3, minimumValue: 0, maximumValue: 3
+}
+const gloryMultiplier = (hasC1: boolean): CombatEventCoefficientMultiplier => ({
+  kind: "scenario_parameter_lookup", parameterId: neuvilletteGloryParameterId,
+  values: (hasC1 ? [1.1, 1.25, 1.6, 1.6] : [1, 1.1, 1.25, 1.6])
+    .map((multiplier, parameterValue) => ({ multiplier, parameterValue }))
+})
+
+const waterfallEvents = (id: string): readonly [CombatDamageEventTemplate, CombatDamageEventTemplate] => [
+  { at: 0, id: id + "-without-a1", damagePartId: "wrathful-recompense-waterfall",
+    snapshot: "hit", minimumSourceConstellation: 6, maximumSourceAscension: 0 },
+  { at: 0, id, damagePartId: "wrathful-recompense-waterfall", snapshot: "hit",
+    minimumSourceConstellation: 6, minimumSourceAscension: 1, coefficientMultiplier: gloryMultiplier(true) }
+]
 
 export const neuvilletteCombatCoverage: CharacterCombatCoverage = {
+  constellations: neuvilletteConstellations,
   capabilities: [
     { id: "neuvillette.kit.healing", label: "吸收源水之滴恢复自身生命", kind: "healing", recipient: "self", sourceFieldPresence: "on_field", sustained: false },
     declareSkillCastCapability("neuvillette", 3),
@@ -78,178 +95,46 @@ export const neuvilletteCombatCoverage: CharacterCombatCoverage = {
       talentSlot: "burst"
     },
     {
-      attackKind: "charged",
-      characterId: "Neuvillette",
-      damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "equitable-judgment-continuous-damage",
-          id: "equitable-judgment-tick",
-          snapshotChecks: [
-            { expectedCoefficient: 0.073186, talentLevel: 1 },
-            { expectedCoefficient: 0.14467, talentLevel: 10 }
-          ]
-        }
-      ],
-      element: neuvilletteDefinition.element,
-      evaluator: "declared_direct",
-      id: "neuvillette.normal.charged_attack.equitable_judgment.single_tick",
-      intrinsicEffects: [
-        {
-          fixedValue: 0.3,
-          kind: "flat",
-          label: "固有天赋 · 至高仲裁的纪律",
-          minimumSourceAscension: 4,
-          target: "damageBonus"
-        }
-      ],
-      kind: "damage",
-      parameterReferences: [
-        {
-          groupId: "auto",
-          id: "equitable-judgment-continuous-damage",
-          parameterIndex: 4,
-          source: "talent",
-          talentSlot: "normal"
-        }
-      ],
-      scalingStat: "hp",
-      scenarioParameters: [
-        {
-          defaultValue: 3,
-          id: "past-draconic-glories-stack-count",
-          label: "古海孑遗的权柄层数（不同水相关反应）",
-          maximumValue: 3,
-          minimumValue: 0
-        }
-      ],
-      status: "verified",
-      talentSlot: "normal",
-      timeline: {
-        damageEvents: [
-          {
-            at: 0,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "past-draconic-glories-stack-count",
-              values: [
-                { multiplier: 1, parameterValue: 0 },
-                { multiplier: 1.1, parameterValue: 1 },
-                { multiplier: 1.25, parameterValue: 2 },
-                { multiplier: 1.6, parameterValue: 3 }
-              ]
-            },
-            damagePartId: "equitable-judgment-tick",
-            id: "equitable-judgment-tick",
-            snapshot: "hit"
-          }
-        ],
-        duration: 1
-      }
+      id: neuvilletteChargedActionId, characterId: "Neuvillette", kind: "damage", status: "verified",
+      fieldPresence: "on_field", attackKind: "charged", talentSlot: "normal", element: "hydro",
+      damageKind: "direct", evaluator: "declared_direct", scalingStat: "hp",
+      parameterReferences: [{
+        groupId: "auto", id: "equitable-judgment-continuous-damage", parameterIndex: 4,
+        source: "talent", talentSlot: "normal"
+      }],
+      damageParts: [{
+        id: "equitable-judgment-tick", coefficientParameterId: "equitable-judgment-continuous-damage",
+        snapshotChecks: [{ expectedCoefficient: 0.073186, talentLevel: 1 }, { expectedCoefficient: 0.14467, talentLevel: 10 }]
+      }],
+      scenarioParameters: [reactionStacks],
+      timeline: { duration: 1, damageEvents: [
+        { at: 0, id: "equitable-judgment-without-a1", damagePartId: "equitable-judgment-tick",
+          snapshot: "hit", maximumSourceAscension: 0 },
+        { at: 0, id: "equitable-judgment-c0-tick", damagePartId: "equitable-judgment-tick", snapshot: "hit",
+          minimumSourceAscension: 1, maximumSourceConstellation: 0, coefficientMultiplier: gloryMultiplier(false) },
+        { at: 0, id: "equitable-judgment-c1-tick", damagePartId: "equitable-judgment-tick", snapshot: "hit",
+          minimumSourceAscension: 1, minimumSourceConstellation: 1, coefficientMultiplier: gloryMultiplier(true) }
+      ] }
     },
     {
-      attackKind: "charged",
-      characterId: "Neuvillette",
-      damageKind: "direct",
-      damageParts: [
-        {
-          coefficientParameterId: "equitable-judgment-continuous-damage",
-          id: "wrathful-recompense-waterfall",
-          snapshotChecks: [
-            { expectedCoefficient: 0.073186, talentLevel: 1 },
-            { expectedCoefficient: 0.14467, talentLevel: 10 }
-          ]
-        }
-      ],
-      element: neuvilletteDefinition.element,
-      evaluator: "declared_direct",
-      id: neuvilletteC6WaterfallActionId,
-      intrinsicEffects: [
-        {
-          fixedValue: 0.3,
-          kind: "flat",
-          label: "固有天赋 · 至高仲裁的纪律",
-          minimumSourceAscension: 4,
-          target: "damageBonus"
-        }
-      ],
-      kind: "damage",
-      parameterReferences: [
-        {
-          groupId: "auto",
-          id: "equitable-judgment-continuous-damage",
-          parameterIndex: 4,
-          source: "talent",
-          talentSlot: "normal"
-        }
-      ],
-      scalingStat: "hp",
-      scenarioParameters: [
-        {
-          allowedValues: [0, 1],
-          defaultValue: 0,
-          id: "c6-three-sourcewater-droplets-absorbed",
-          label: "C6 衔泪的君主：衡平推裁期间吸收三枚源水之滴",
-          maximumValue: 0,
-          minimumValue: 0,
-          rangeBySourceConstellation: [
-            { defaultValue: 1, maximumValue: 1, minimumSourceConstellation: 6, minimumValue: 1 }
-          ]
-        }
-      ],
-      status: "verified",
-      talentSlot: "normal",
-      timeline: {
-        damageEvents: [
-          {
-            at: 0,
-            coefficientMultiplier: {
-              kind: "scenario_parameter_lookup",
-              parameterId: "c6-three-sourcewater-droplets-absorbed",
-              values: [
-                { multiplier: 0, parameterValue: 0 },
-                { multiplier: 0, parameterValue: 1 }
-              ]
-            },
-            damagePartId: "wrathful-recompense-waterfall",
-            hitCount: 6,
-            id: "wrathful-recompense-six-waterfalls",
-            snapshot: "hit"
-          }
-        ],
-        duration: 6
-      }
+      id: neuvilletteC6WaterfallActionId, characterId: "Neuvillette", kind: "damage", status: "verified",
+      fieldPresence: "on_field", attackKind: "charged", talentSlot: "normal", element: "hydro",
+      damageKind: "direct", evaluator: "declared_direct", parameterReferences: [],
+      legacyAutomaticEffectIds: ["neuvillette.constellation.6.wrathful_recompense.full_past_draconic_glories.max_hp_damage"],
+      damageParts: [{ id: "wrathful-recompense-waterfall", scalingTerms: [{ stat: "hp", fixedCoefficient: 0.1 }] }],
+      scenarioParameters: [reactionStacks],
+      timeline: { duration: 1, damageEvents: [
+        ...waterfallEvents(neuvilletteC6EventIds[0]), ...waterfallEvents(neuvilletteC6EventIds[1])
+      ] }
     }
   ],
   actionEffects: [
-    {
-      activation: "maximum_reachable",
-      id: "neuvillette.constellation.6.wrathful_recompense.full_past_draconic_glories.max_hp_damage",
-      label: "衔泪的君主 · C6 追加水流（10%生命值上限 × 满3层遗龙之荣160%）",
-      source: { characterId: "Neuvillette", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: { actionIds: [neuvilletteC6WaterfallActionId], recipientSourceRelation: "source" },
-      value: {
-        coefficient: { kind: "fixed", value: 0.16 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "hp"
-      }
-    },
-    {
-      activation: "active",
-      id: "neuvillette.constellation.2.judicial_exhortation.full_past_draconic_glories.crit_damage",
-      label: "律法的命诫 · C2 满3层遗龙之荣（衡平推裁暴击伤害提高42%）",
-      source: { characterId: "Neuvillette", kind: "character", minimumSourceConstellation: 2 },
-      target: "critDamage",
-      targetFilter: {
-        actionIds: [
-          "neuvillette.normal.charged_attack.equitable_judgment.single_tick",
-          neuvilletteC6WaterfallActionId
-        ],
-        recipientSourceRelation: "source"
-      },
-      value: { kind: "fixed", value: 0.42 }
-    }
+    { id: "neuvillette.passive.discipline_of_the_supreme_arbitration.hydro_damage_bonus",
+      label: "至高仲裁的纪律 · 满生命快照，水元素伤害加成30%", activation: "automatic",
+      source: { kind: "character", characterId: "Neuvillette", minimumSourceAscension: 4 },
+      target: "damageBonus", targetFilter: { elements: ["hydro"], recipientSourceRelation: "source" },
+      value: { kind: "fixed", value: 0.3 } },
+    ...neuvilletteConstellationProjection.actionEffects
   ],
   characterId: "Neuvillette",
   metrics: [
@@ -259,7 +144,7 @@ export const neuvilletteCombatCoverage: CharacterCombatCoverage = {
       id: neuvilletteC6WaterfallActionId,
       kind: "damage",
       minimumSourceConstellation: 6,
-      label: "衔泪的君主 / C6 三枚源水之滴追加六道水流总伤害（满3层遗龙之荣）",
+      label: "忿怒的报偿 / C6 一次触发的两道洪流合计",
       sourceActionId: neuvilletteC6WaterfallActionId,
       status: "verified",
       target: "enemy"
@@ -275,12 +160,12 @@ export const neuvilletteCombatCoverage: CharacterCombatCoverage = {
       target: "enemy"
     }
   ],
-  detail:
-    "O Tears, I Shall Repay's Water Cascade and O Tides, I Have Returned's opening wave are verified health-scaling Hydro hits. One Charged Attack: Equitable Judgment tick is verified as a hit-time Hydro hit scaling from max HP. Its selected 0–3 Past Draconic Glories stacks apply the documented 100/110/125/160% special multiplier, defaulting to three stacks from distinct Hydro-related reactions. C2 adds 42% Crit DMG to Equitable Judgment and its C6 waterfalls. At ascension 4 and above, both metrics include Discipline of the Supreme Judicator's full 30% Hydro damage bonus. The C6 metric totals the six 10%-Max-HP waterfalls produced after absorbing three Sourcewater Droplets and uses the maintained full-three-stack 160% Past Draconic Glories multiplier, so each waterfall contributes 16% max HP before shared damage multipliers. The burst excludes waterfalls and Sourcewater Droplets. HP restore/loss, reactions, C1 interruption resistance, and timing outside the selected events remain unmodeled.",
+  detail: "衡平推裁按单次命中计算，输入仅表示反应获得的遗龙之荣层数；突破一后C1自动加一层、总层数封顶三层，"
+    + "自身倍率为100%/110%/125%/160%，C2按总层数每层14%暴伤、最多42%。未突破一不计A1或C2。"
+    + "C6保留历史ID，但只计算一次触发的两道各10%生命洪流，分别继承实际遗龙之荣、C2、重击加成和外部加值；"
+    + "不再将三枚水滴换算成六道洪流。C3提高普通攻击天赋等级，不提高C6固定10%倍率；C5提高Q等级。"
+    + "突破四后按既有满生命快照给予自身所有水伤30%加成。C4产滴、C6延长时间与抗打断不折算循环伤害。",
   label: neuvilletteDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "normal", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: neuvilletteConstellationProjection.talentLevelConstellationBonuses
 }

@@ -49,8 +49,7 @@ describe("Thoma C6 current-action effect", () => {
     const xiao = createPolearmBuild("Xiao", "test.xiao.thoma-c6-recipient", 0)
     const activeEffectSourceBuildIds = { [effectId]: thomaC6.buildId }
 
-    expect(() =>
-      evaluateDeclaredDirectScenarioAction({
+    const lockedLegacy = evaluateDeclaredDirectScenarioAction({
         action: normalAction,
         activeEffectIds: [effectId],
         activeEffectSourceBuildIds: { [effectId]: thomaC5.buildId },
@@ -60,7 +59,7 @@ describe("Thoma C6 current-action effect", () => {
         gameData,
         teammates: [thomaC5]
       })
-    ).toThrow(`Active effect ${effectId} requires Thoma constellation 6`)
+    expect(lockedLegacy.appliedEffects.some(effect => effect.id === effectId)).toBe(false)
 
     const normalBaseline = evaluateDeclaredDirectScenarioAction({
       action: normalAction,
@@ -68,7 +67,7 @@ describe("Thoma C6 current-action effect", () => {
       buffs: [],
       enemy,
       gameData,
-      teammates: [thomaC6]
+      teammates: [thomaC5]
     })
     const normalSnapshot = evaluateDeclaredDirectScenarioAction({
       action: normalAction,
@@ -86,7 +85,7 @@ describe("Thoma C6 current-action effect", () => {
       buffs: [],
       enemy,
       gameData,
-      teammates: [thomaC6]
+      teammates: [thomaC5]
     })
     const chargedSnapshot = evaluateDeclaredDirectScenarioAction({
       action: chargedAction,
@@ -104,7 +103,7 @@ describe("Thoma C6 current-action effect", () => {
       buffs: [],
       enemy,
       gameData,
-      teammates: [thomaC6]
+      teammates: [thomaC5]
     })
     const plungeSnapshot = evaluateDeclaredDirectScenarioAction({
       action: plungeAction,

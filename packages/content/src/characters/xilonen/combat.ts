@@ -1,13 +1,17 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
+import { projectCombatConstellations } from "../../combat/constellations.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { xilonenConstellations } from "./constellations.js"
 import { xilonenDefinition } from "./definition.js"
+
+const constellationExecution = projectCombatConstellations(xilonenConstellations)
 
 export const xilonenCombatCoverage: CharacterCombatCoverage = {
   capabilities: [
     { id: "xilonen.kit.healing", label: "两个火水冰雷源音采样时，爆发治疗前台", kind: "healing", recipient: "on_field", sourceFieldPresence: "any", sustained: true,
       minimumPartyElementCount: { elements: ["pyro", "hydro", "cryo", "electro"], count: 2 } },
-    { id: "xilonen.c6.healing", label: "六命前台强化期间治疗全队", kind: "healing", recipient: "party", sourceFieldPresence: "on_field", sustained: true, minimumSourceConstellation: 6 },
+    ...constellationExecution.capabilities,
     declareSkillCastCapability("xilonen", 5),
     ...declareWeaponHitCapabilities(xilonenDefinition),
     declareHitCapability("xilonen.kit.skill_burst_hits", "战技/爆发直接命中准备", ["skill","burst"], ["geo"]),
@@ -244,111 +248,10 @@ export const xilonenCombatCoverage: CharacterCombatCoverage = {
         }
       }
     },
-    {
-      activation: "automatic",
-      condition: {
-        elements: ["pyro", "hydro", "cryo", "electro"],
-        kind: "team_element_count",
-        maximum: 1,
-        minimum: 0
-      },
-      id: "xilonen.constellation.2.geo.always_active.resistance_reduction",
-      label: "献予灼原的五重奏 · C2 岩元素原音采样始终保持活跃（岩元素抗性降低）",
-      source: { characterId: "Xilonen", kind: "character", minimumSourceConstellation: 2 },
-      target: "enemyResistanceReduction",
-      targetFilter: { elements: ["geo"] },
-      value: {
-        kind: "talent_parameter",
-        parameter: {
-          groupId: "skill",
-          id: "source-sample-resistance-reduction",
-          parameterIndex: 1,
-          source: "talent",
-          talentSlot: "skill"
-        }
-      }
-    },
-    {
-      activation: "automatic",
-      id: "xilonen.constellation.2.geo.damage_bonus",
-      label: "献予灼原的五重奏 · C2 岩元素原音采样（造成的伤害提高50%）",
-      source: { characterId: "Xilonen", kind: "character", minimumSourceConstellation: 2 },
-      target: "damageBonus",
-      targetFilter: { elements: ["geo"] },
-      value: { kind: "fixed", value: 0.5 }
-    },
-    {
-      activation: "maximum_reachable",
-      condition: {
-        elements: ["pyro", "hydro", "cryo", "electro"],
-        kind: "team_element_count",
-        minimum: 2
-      },
-      id: "xilonen.constellation.2.pyro.attack_percent",
-      label: "献予灼原的五重奏 · C2 火元素原音采样（攻击力提高45%）",
-      source: { characterId: "Xilonen", kind: "character", minimumSourceConstellation: 2 },
-      target: "attackPercent",
-      targetFilter: { elements: ["pyro"] },
-      value: { kind: "fixed", value: 0.45 }
-    },
-    {
-      activation: "maximum_reachable",
-      condition: {
-        elements: ["pyro", "hydro", "cryo", "electro"],
-        kind: "team_element_count",
-        minimum: 2
-      },
-      id: "xilonen.constellation.2.hydro.hp_percent",
-      label: "献予灼原的五重奏 · C2 水元素原音采样（生命值上限提高45%）",
-      source: { characterId: "Xilonen", kind: "character", minimumSourceConstellation: 2 },
-      target: "hpPercent",
-      targetFilter: { elements: ["hydro"] },
-      value: { kind: "fixed", value: 0.45 }
-    },
-    {
-      activation: "maximum_reachable",
-      condition: {
-        elements: ["pyro", "hydro", "cryo", "electro"],
-        kind: "team_element_count",
-        minimum: 2
-      },
-      id: "xilonen.constellation.2.cryo.crit_damage",
-      label: "献予灼原的五重奏 · C2 冰元素原音采样（暴击伤害提高60%）",
-      source: { characterId: "Xilonen", kind: "character", minimumSourceConstellation: 2 },
-      target: "critDamage",
-      targetFilter: { elements: ["cryo"] },
-      value: { kind: "fixed", value: 0.6 }
-    },
-    {
-      activation: "active",
-      id: "xilonen.constellation.4.such_a_transfiguration.source_samples.normal_attack.base_damage",
-      label: "午日的转轮 · C4 战技后荣花之赐（队伍普攻、重击与下落攻击基础伤害增加希诺宁防御力的65%）",
-      source: { characterId: "Xilonen", kind: "character", minimumSourceConstellation: 4 },
-      target: "baseDamageFlat",
-      targetFilter: {
-        attackKinds: ["normal", "charged", "plunge"]
-      },
-      value: { kind: "source_final_defense", multiplier: { kind: "fixed", value: 0.65 } }
-    },
-    {
-      activation: "automatic",
-      id: "xilonen.constellation.6.evernight_blessing.normal_and_plunge.additive_defense_damage",
-      label: "永夜的赐福 · C6 永夜祝福中普通攻击与下落攻击伤害追加300%防御力",
-      source: { characterId: "Xilonen", kind: "character", minimumSourceConstellation: 6 },
-      target: "matchedActionAdditiveDamageTerm",
-      targetFilter: {
-        actionIds: ["xilonen.constellation.6.evernight_blessing.normal_attack.first_hit"],
-        attackKinds: ["normal", "plunge"],
-        recipientSourceRelation: "source"
-      },
-      value: {
-        coefficient: { kind: "fixed", value: 3 },
-        kind: "matched_action_additive_damage_term",
-        scalingStat: "defense"
-      }
-    }
+    ...constellationExecution.actionEffects
   ],
   characterId: "Xilonen",
+  constellations: xilonenConstellations,
   metrics: [
     {
       characterId: "Xilonen",
@@ -368,6 +271,10 @@ export const xilonenCombatCoverage: CharacterCombatCoverage = {
       id: "xilonen.skill.source_samples.resistance_reduction",
       kind: "scalar",
       label: "源音采样 / 对应元素抗性降低",
+      sourceEffectRequirement: {
+        effectIds: ["xilonen.skill.source-samples.resistance-reduction", "xilonen.constellation.2.geo.always_active.resistance_reduction"],
+        label: "火水冰雷队员至少两人；不足两人时仅 C2 及以上的岩减抗生效"
+      },
       semantic: "resistance_reduction",
       sourceActionId: "xilonen.skill.source_samples.active",
       status: "verified",
@@ -407,6 +314,7 @@ export const xilonenCombatCoverage: CharacterCombatCoverage = {
         ]
       },
       recipientRequirements: [{ kind: "recipient_in_source_area", label: "受治疗角色位于欢兴律动范围内" }],
+      sourceHealingCapabilityId: "xilonen.kit.healing",
       scalingStat: "defense",
       sourceActionId: "xilonen.burst.healing_rhythm",
       status: "verified",
@@ -417,11 +325,11 @@ export const xilonenCombatCoverage: CharacterCombatCoverage = {
       id: "xilonen.constellation.6.evernight_blessing.nearby_party.healing",
       includeHealingBonus: true,
       kind: "healing",
-      label: "永夜的赐福 / C6 命中后附近队伍治疗量",
+      label: "永夜的赐福 / C6 祝福期间单跳治疗量",
       minimumSourceConstellation: 6,
       ratio: 1.2,
       recipientRequirements: [
-        { kind: "recipient_in_source_area", label: "受治疗角色为永夜祝福攻击命中时附近的队伍角色" }
+        { kind: "recipient_in_source_area", label: "受治疗角色为永夜祝福持续期间附近的队伍角色" }
       ],
       scalingStat: "defense",
       sourceActionId: "xilonen.constellation.6.evernight_blessing.normal_attack.first_hit",
@@ -441,11 +349,8 @@ export const xilonenCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The support profile retains Source Sample resistance reduction, damage-relevant C2 branches, healing and cumulative talent levels. Portable Armored Sheath adds 20% Defense after a reachable Nightsoul Burst. The C6 Evernight normal reads the Nightsoul auto[9] DEF ratio, then adds 300% final DEF to that same hit; the ordinary physical normal still uses Attack × auto[0]. Explicitly selecting C4 Blooming Blessing applies 65% of source Xilonen's final DEF to eligible party normal, charged and plunge hits, including her own, but never Skills/Bursts. Its existing two-trigger-per-recipient state is an explicit single-hit assumption, not a simulated rotation. The separate C6 heal remains 120% final DEF before healing modifiers. Trigger cadence, additional beats and rotation timing remain unmodeled.",
+    "The support profile retains Source Sample resistance reduction, damage-relevant C2 branches, healing and cumulative talent levels. C2 stat beneficiaries are matched by their native character element, not the damage element of the selected hit; the effects include on-field and off-field party members. Portable Armored Sheath adds 20% Defense after a reachable Nightsoul Burst. The C6 Evernight normal uses the Nightsoul DEF ratio and adds 300% final DEF to that same hit. Selecting C4 Blooming Blessing applies 65% of source Xilonen's final DEF to eligible normal, charged and plunge hits, including her own, but never Skills/Bursts. The text grants six triggers per recipient; each evaluation starts with all six charges and consumes them only on eligible hits within the selected single-target metric, preserving the explicit preparation choice and excluding cross-action or multi-target consumption. The separate C6 heal is one 120% final DEF tick during Evernight Blessing, not an attack-hit-triggered heal. Additional plunge metrics remain explicitly incomplete; cross-action and multi-target charge consumption and rotation timing remain outside the selected single-target scope in constellations.ts.",
   label: xilonenDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: constellationExecution.talentLevelConstellationBonuses
 }

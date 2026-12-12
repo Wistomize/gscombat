@@ -32,6 +32,11 @@ function assertValidCharacterBuild(build: CharacterBuild): void {
   }
 }
 
+/** Recognizes the canonical variant-bearing identity without leaking it into generic consumers. */
+export function isTravelerCharacterId(characterId: string): boolean {
+  return characterId === "Traveler"
+}
+
 /** Lists the gender-specific talent-table owners for one Traveler element. */
 export function getTravelerTalentParameterOwnerIds(element: TravelerElement): readonly [string, string] {
   const elementSegment = travelerOwnerElementSegment[element]
@@ -45,6 +50,11 @@ function resolveTravelerTalentParameterOwnerId(build: CharacterBuild): string {
   }
   const [femaleOwnerId, maleOwnerId] = getTravelerTalentParameterOwnerIds(variant.element)
   return variant.gender === "female" ? femaleOwnerId : maleOwnerId
+}
+
+/** Resolves source-owned talent tables without borrowing the recipient action's character identity. */
+export function resolveBuildTalentParameterOwnerId(build: CharacterBuild): string {
+  return build.characterId === "Traveler" ? resolveTravelerTalentParameterOwnerId(build) : build.characterId
 }
 
 /** Resolves the immutable talent-table owner selected by a build and optional content override. */

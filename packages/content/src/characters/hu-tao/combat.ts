@@ -1,9 +1,11 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { huTaoConstellationProjection, huTaoConstellations } from "./constellations.js"
 import { huTaoDefinition } from "./definition.js"
 
 export const huTaoCombatCoverage: CharacterCombatCoverage = {
+  constellations: huTaoConstellations,
   capabilities: [
     { id: "hu-tao.kit.particle-generation", label: "已核验的自身产球准备", kind: "particle_generation", recipient: "party", sourceFieldPresence: "any", sustained: false },
     { id: "hu-tao.kit.healing", label: "元素爆发命中后自疗", kind: "healing", recipient: "self", sourceFieldPresence: "on_field", sustained: false },
@@ -99,8 +101,8 @@ export const huTaoCombatCoverage: CharacterCombatCoverage = {
           coefficientParameterId: "paramita-papilio-charged-attack-multiplier",
           id: "paramita-papilio-charged-attack",
           snapshotChecks: [
-            { expectedCoefficient: 0.859584, talentLevel: 1 },
-            { expectedCoefficient: 1.533576, talentLevel: 10 }
+            { expectedCoefficient: 1.3596, talentLevel: 1 },
+            { expectedCoefficient: 2.42565, talentLevel: 10 }
           ]
         }
       ],
@@ -122,7 +124,7 @@ export const huTaoCombatCoverage: CharacterCombatCoverage = {
         {
           groupId: "auto",
           id: "paramita-papilio-charged-attack-multiplier",
-          parameterIndex: 6,
+          parameterIndex: 7,
           source: "talent",
           talentSlot: "normal"
         },
@@ -175,8 +177,8 @@ export const huTaoCombatCoverage: CharacterCombatCoverage = {
           coefficientParameterId: "paramita-papilio-charged-attack-multiplier",
           id: "paramita-papilio-charged-attack",
           snapshotChecks: [
-            { expectedCoefficient: 0.859584, talentLevel: 1 },
-            { expectedCoefficient: 1.533576, talentLevel: 10 }
+            { expectedCoefficient: 1.3596, talentLevel: 1 },
+            { expectedCoefficient: 2.42565, talentLevel: 10 }
           ]
         }
       ],
@@ -198,7 +200,7 @@ export const huTaoCombatCoverage: CharacterCombatCoverage = {
         {
           groupId: "auto",
           id: "paramita-papilio-charged-attack-multiplier",
-          parameterIndex: 6,
+          parameterIndex: 7,
           source: "talent",
           talentSlot: "normal"
         },
@@ -231,23 +233,21 @@ export const huTaoCombatCoverage: CharacterCombatCoverage = {
   ],
   actionEffects: [
     {
-      activation: "active",
-      id: "hu_tao.constellation.4.garden_of_eternal_rest.blood_blossom_defeated.party_crit_rate",
-      label: "伴君眠花房 · C4 血梅香敌人被击败后队友暴击率提高（12%，15秒）",
-      source: { characterId: "HuTao", kind: "character", minimumSourceConstellation: 4 },
+      activation: "automatic",
+      id: "hu_tao.passive.flutter_by.after_paramita_papilio.party_crit_rate",
+      label: "蝶隐之时 · 彼岸蝶舞结束后的8秒内，其他队友暴击率提高12%",
+      lifecycle: {
+        kind: "conditional", preparation: "qualified", retention: "retain_on_exit",
+        trigger: { event: "skill_cast", sourceFieldPresence: "on_field" },
+        applicability: { sourceFieldPresence: "off_field" },
+        explanation: "用户确认胡桃实际后台时默认彼岸蝶舞已结束且处于8秒增益窗口；其他前后台队友均可受益，胡桃前台或前后台未知时不自动准备。"
+      },
+      source: { characterId: "HuTao", kind: "character", minimumSourceAscension: 1 },
       target: "critRate",
       targetFilter: { recipientSourceRelation: "not_source" },
       value: { kind: "fixed", value: 0.12 }
     },
-    {
-      activation: "active",
-      id: "hu_tao.constellation.6.butterflys_rest.post_trigger.crit_rate",
-      label: "幽蝶能留一缕芳 · C6 已触发后的10秒内（胡桃暴击率提高100%）",
-      source: { characterId: "HuTao", kind: "character", minimumSourceConstellation: 6 },
-      target: "critRate",
-      targetFilter: { recipientSourceRelation: "source" },
-      value: { kind: "fixed", value: 1 }
-    }
+    ...huTaoConstellationProjection.actionEffects
   ],
   characterId: "HuTao",
   metrics: [
@@ -273,11 +273,8 @@ export const huTaoCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "The selected C0 core action is one Paramita Papilio Pyro charged hit. Its pre-multiplier is auto[6] × [Attack + min(HP × skill[1], base Attack × skill[6])]: auto[6] is 0.859584 at Normal Attack Level 1 and 1.533576 at Level 10; skill[1] is 0.03841 and 0.06256; skill[6] is 4.0 at both Skill Levels 1 and 10. Two mutually exclusive target-aura alternatives reuse the same single hit: Hydro aura produces Pyro-on-Hydro Vaporize and Cryo aura produces Pyro-on-Cryo Melt. They do not form a sequence or rotation. At Ascension 4 or above, the conventional low-HP Sanguine Rouge state adds 33% Pyro Damage Bonus without a current-HP input. C4 can be selected as an explicit current-action snapshot after an enemy marked by Hu Tao's Blood Blossom is defeated: nearby teammates other than Hu Tao gain 12% Crit Rate. C6 is another explicit snapshot only after its low-HP or lethal-damage trigger has already occurred; it gives Hu Tao 100% Crit Rate for the following ten seconds and not the triggering hit. The model does not infer the mark, defeat, trigger, range, duration, timing, or a rotation. Blood Blossom's delayed ticks, C1 stamina behavior, other passives, other constellations, external buffs, and all other character states remain excluded. Spirit Soother's baseline hit and an uninfused normal hit remain available as separately verified lower-level actions.",
+    "The selected core action is one Paramita Papilio Pyro charged hit. Its pre-multiplier is auto[7] × [Attack + min(HP × skill[1], base Attack × skill[6])]: auto[7] is 1.3596 at Normal Attack Level 1 and 2.42565 at Level 10; auto[6] is the sixth Normal Attack, not the charged hit. At Skill Levels 1 and 10, skill[1] is 0.03841 and 0.06256; skill[6] is 4.0 at both levels. C3 cumulatively increases the effective Skill Level used by the conversion, while C5 increases the effective Burst Level. Mutually exclusive no-reaction, Hydro-aura Vaporize and Cryo-aura Melt alternatives reuse this exact hit; they do not form a sequence or rotation. At Ascension 4 or above, the existing conventional low-HP Sanguine Rouge state contributes 33% Pyro Damage Bonus exactly once without a current-HP input. At Ascension 1 or above, Flutter By automatically prepares the reviewed post-Paramita Papilio eight-second window only when Hu Tao is actually off field: other teammates, whether on or off field, gain 12% Crit Rate. Hu Tao herself never receives it, and an on-field or unknown source does not prepare it. C4 retains its default-off explicit Blood Blossom defeat snapshot, granting nearby teammates other than Hu Tao 12% Crit Rate for fifteen seconds. C6 retains its separate default-off post-trigger snapshot, granting only Hu Tao 100% Crit Rate for ten seconds; current low HP does not establish the trigger or cooldown history. Per user decision, Blood Blossom and its C2 damage/application are not added as metrics or combined with the charged hit or Burst. C1 stamina, C6 survival/resistance and other timing effects are not converted into single-hit damage. Spirit Soother's baseline hit and an uninfused normal hit remain separate lower-level actions.",
   label: huTaoDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: huTaoConstellationProjection.talentLevelConstellationBonuses
 }

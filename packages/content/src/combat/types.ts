@@ -12,7 +12,11 @@ import type {
 import type { TravelerElement } from "@gscombat/contracts"
 
 import type { CatalogWeaponType } from "../catalog-presentation.js"
-import type { CombatCapability, CombatEffectLifecycle } from "./capabilities.js"
+import type { CombatCapability, CombatCapabilityRequirement, CombatEffectLifecycle } from "./capabilities.js"
+import type { CombatConstellationDefinition } from "./constellations.js"
+import type { CombatTeamTalentLevelBonus } from "./talent-levels.js"
+import type { CombatActionPreparedParameter, CombatPreparedParameterGate, CombatQualifiedProviderCountSelector } from "./prepared-parameters.js"
+import type { MoonsignLevel } from "../rules/moonsign.js"
 
 /** Declares how much of a character or action has executable, maintained battle logic. */
 export type CombatCoverageStatus = "unsupported" | "draft" | "verified"
@@ -89,6 +93,8 @@ export interface CombatTalentCoefficientSnapshotCheck {
 
 /** Shared multipliers and source gates for one stat-specific contribution to a declared damage hit. */
 interface CombatDamageScalingTermBase {
+  /** Multiplies this coefficient by the source's outgoing healing bonus, excluding incoming healing. */
+  readonly coefficientMultiplierStat?: "healingBonus"
   /** Optionally multiplies this term by another talent parameter, such as a burst stat-conversion ratio. */
   readonly coefficientMultiplierParameterId?: string
   /** Locks the optional multiplier parameter to its reviewed values in the immutable snapshot. */
@@ -235,6 +241,8 @@ export interface CombatActionIntegerScenarioParameterConstellationRange {
 
 /** One bounded integer choice that changes a declared action without introducing arbitrary evaluator code. */
 export interface CombatActionIntegerScenarioParameter {
+  /** Validate the saved input first; resolve it as zero when these current-party gates fail. */
+  readonly effectiveWhen?: CombatPreparedParameterGate
   /** Optional finite set when a snapshot input has meaningful values outside a continuous integer range. */
   readonly allowedValues?: readonly number[]
   readonly defaultValue: number
@@ -259,12 +267,20 @@ export interface CombatActionIntegerScenarioParameter {
   readonly rangeBySourceConstellation?: readonly CombatActionIntegerScenarioParameterConstellationRange[]
 }
 
-/** Resolves an event's total hit count from a constant or one declared integer action parameter. */
+/** Resolves an event's hit count from a constant, a declared integer parameter, or its finite lookup. */
 export type CombatEventHitCount =
   | number
   | {
       readonly kind: "scenario_parameter"
       readonly parameterId: string
+    }
+  | {
+      readonly kind: "scenario_parameter_lookup"
+      readonly parameterId: string
+      readonly values: readonly {
+        readonly parameterValue: number
+        readonly hitCount: number
+      }[]
     }
 
 /** Resolves a coefficient multiplier from one declared integer action parameter. */
@@ -291,9 +307,34 @@ export type CombatEventScenarioParameterCoefficientMultiplier =
   | CombatEventScenarioParameterLookupMultiplier
   | CombatEventScenarioParameterTalentLinearMultiplier
 
+/** Scales only this event's own damage coefficient, never external flat additions or final damage. */
+export type CombatEventCoefficientMultiplier =
+  | CombatEventScenarioParameterCoefficientMultiplier
+  | { readonly kind: "fixed"; readonly multiplier: number }
+  | {
+      readonly kind: "source_final_attack_bonus"
+      readonly bonusPerAttack: number
+      readonly maximumBonus: number
+      readonly minimumSourceAscension?: number
+    }
+
 /** Shared timing and source-build gates for one scheduled damage event. */
 interface CombatDamageEventTemplateBase {
   readonly at: number
+  /** Requires selected, qualified form effects owned by this source; never infers a form from the action. */
+  readonly requiredActiveEffectIds?: readonly string[]
+  /** Rejects the whole hit below the party-derived Moonsign level, including external flat additions. */
+  readonly minimumMoonsignLevel?: Exclude<MoonsignLevel, "none">
+  /** Ascension-gated preparation or replacement, independent of cumulative constellation unlocks. */
+  readonly minimumSourceAscension?: number
+  readonly maximumSourceAscension?: number
+  /** Reads the real foreground source's current HP; failure removes the whole hit, including flat additions. */
+  readonly sourceOnFieldHpRequirement?: {
+    readonly comparison: "above" | "less_than"
+    readonly threshold: number
+  }
+  /** Qualifies this event in the shared real party/field context; no provider means no triggered hit. */
+  readonly triggerCapability?: CombatCapabilityRequirement
   /** Represents repeated identical hits after all action-specific constraints have been resolved. */
   readonly hitCount?: CombatEventHitCount
   readonly id: string
@@ -305,10 +346,12 @@ interface CombatDamageEventTemplateBase {
 
 /** Connects one scheduled event to a character-owned damage part. */
 interface CombatDamagePartEventTemplate extends CombatDamageEventTemplateBase {
+  /** Only direct special-reaction hits may opt out of the parent skill/attack category. */
+  readonly damageCategory?: "independent"
   /** Weights the complete triggered hit, never just its talent coefficient. */
   readonly expectedTriggerProbability?: number
   /** Optional bounded multiplier applied before the damage formula is evaluated. */
-  readonly coefficientMultiplier?: CombatEventScenarioParameterCoefficientMultiplier
+  readonly coefficientMultiplier?: CombatEventCoefficientMultiplier
   readonly damagePartId: string
   /** Optional event-level element application; reactions are derived from the declared scenario aura. */
   readonly elementalApplication?: RotationElementalApplication
@@ -324,6 +367,7 @@ interface CombatDamagePartEventTemplate extends CombatDamageEventTemplateBase {
 
 /** Declares one actual participant-aggregated Stellar-Swirl reaction event without a character damage part. */
 export interface CombatStellarSwirlReactionEventTemplate extends CombatDamageEventTemplateBase {
+  readonly damageCategory?: never
   readonly coefficientMultiplier?: never
   readonly damagePartId?: never
   readonly elementalApplication?: never
@@ -431,6 +475,25 @@ export interface CombatMetricRecipientInSourceAreaRequirement {
   readonly label: string
 }
 
+/** Requires the recipient to be the explicitly resolved current on-field build. */
+export interface CombatMetricRecipientOnFieldRequirement {
+  readonly kind: "recipient_on_field"
+  readonly label: string
+}
+
+/** Requires a known foreground different from the selected friendly recipient. */
+export interface CombatMetricRecipientOffFieldRequirement {
+  readonly kind: "recipient_off_field"
+  readonly label: string
+}
+
+/** Requires the selected friendly recipient to be, or not be, the metric source build. */
+export interface CombatMetricRecipientSourceRelationRequirement {
+  readonly kind: "recipient_source_relation"
+  readonly label: string
+  readonly relation: "source" | "not_source"
+}
+
 /** Requires the selected friendly recipient's current HP fraction to pass a declared comparison. */
 export interface CombatMetricRecipientHpFractionRequirement {
   readonly comparison: "at_most" | "above" | "less_than"
@@ -453,6 +516,9 @@ export interface CombatMetricSourceHpFractionRequirement {
 export type CombatMetricRecipientRequirement =
   | CombatMetricRecipientHpFractionRequirement
   | CombatMetricRecipientInSourceAreaRequirement
+  | CombatMetricRecipientOnFieldRequirement
+  | CombatMetricRecipientOffFieldRequirement
+  | CombatMetricRecipientSourceRelationRequirement
 
 /** Selects a source stat that a metric may read from the configured source character build. */
 export type CombatMetricScalingStat = "attack" | "base_attack" | "defense" | "elementalMastery" | "hp"
@@ -490,6 +556,8 @@ export type CombatDamageBonusAttackType = "normal" | "charged" | "plunge" | "ski
 interface CombatMetricDefinitionBase {
   readonly characterId: string
   readonly id: string
+  /** Accepted request IDs for a renamed metric; never duplicate entries in the selectable catalog. */
+  readonly legacyIds?: readonly string[]
   readonly label: string
   /** The source build must reach this constellation before the metric is selectable or evaluable. */
   readonly minimumSourceConstellation?: number
@@ -512,6 +580,15 @@ export interface CombatDamageMetricDefinition extends CombatMetricDefinitionBase
 
 /** Shared declaration fields for one selected recipient's healing and recipient-side context. */
 interface CombatHealingMetricDefinitionBase extends CombatFriendlyRecipientMetricDefinitionBase {
+  /** Expected extra healing from a source-stat probability, with its own cumulative unlock gate. */
+  readonly expectedHealingMultipliers?: readonly {
+    readonly label: string
+    readonly minimumSourceConstellation: number
+    readonly probability: "source_final_crit_rate"
+    readonly extraRatio: number
+  }[]
+  /** Requires this same-character healing capability in the real party/field context, not any healer. */
+  readonly sourceHealingCapabilityId?: string
   /** Independent per-heal bonuses, distinct from outgoing and incoming healing bonuses. */
   readonly conditionalHealingMultipliers?: readonly CombatHealingRecipientIncomingHealingBonus[]
   /** Multiplies final healing only when the recipient is the source; distinct from the healing-bonus pool. */
@@ -520,8 +597,10 @@ interface CombatHealingMetricDefinitionBase extends CombatFriendlyRecipientMetri
   readonly kind: "healing"
   /** Source-kit modifiers that belong in the selected recipient's incoming-healing multiplier. */
   readonly recipientIncomingHealingBonuses?: readonly CombatHealingRecipientIncomingHealingBonus[]
-  /** Fixed healing modifiers granted by the source character kit, separate from build-derived healing bonus. */
+  /** Fixed or stat-scaled outgoing modifiers, separate from build-derived healing bonus. */
   readonly sourceHealingBonuses?: readonly CombatHealingSourceBonus[]
+  /** Independent source-owned multipliers, never contributions to the healing-bonus pool. */
+  readonly sourceHealingMultipliers?: readonly CombatHealingSourceMultiplier[]
 }
 
 /** Shared declaration fields for healing that starts from one of the source character's final stats. */
@@ -556,19 +635,47 @@ export interface CombatHealingAdditionalScalingTerm {
   readonly label: string
   readonly minimumSourceAscension?: number
   readonly minimumSourceConstellation?: number
-  /** Caps this contribution before source healing bonus and recipient incoming-healing multipliers. */
+  /** Caps this contribution before the combined outgoing and incoming healing-bonus multiplier. */
   readonly maximumValue?: number
   readonly ratio: number
   readonly scalingStat: Exclude<CombatMetricScalingStat, "base_attack">
 }
 
-/** Adds one fixed source healing-bonus modifier from a character kit before recipient-side modifiers. */
-export interface CombatHealingSourceBonus {
+/** Multiplies a whole heal when the declared element occupies an exact rank in actual party counts. */
+export interface CombatHealingSourceMultiplier {
+  readonly label: string
+  readonly value: number
+  readonly minimumSourceAscension?: number
+  readonly minimumSourceConstellation?: number
+  readonly minimumMoonsignLevel?: Exclude<MoonsignLevel, "none">
+  readonly condition: {
+    readonly kind: "party_element_rank"
+    /** Eligible elements in tie-break order; absent elements never receive a rank. */
+    readonly priority: readonly Exclude<Element, "physical">[]
+    readonly element: Exclude<Element, "physical">
+    /** Exact one-based rank, allowing disjoint base-talent and constellation branches. */
+    readonly rank: number
+  }
+}
+
+/** Adds one fixed or stat-scaled contribution to the outgoing healing-bonus pool. */
+export type CombatHealingSourceBonus = {
   readonly label: string
   readonly minimumSourceAscension?: number
   readonly sourceRequirement?: CombatMetricSourceHpFractionRequirement
-  readonly value: number
-}
+} & (
+  | { readonly value: number; readonly sourceStatScaling?: never }
+  | {
+      readonly value?: never
+      readonly sourceStatScaling: {
+        readonly scalingStat: Exclude<CombatMetricScalingStat, "base_attack">
+        /** A named prepared fraction of the stat, e.g. uncleared Bond of Life from two drops. */
+        readonly sourceMultiplier?: { readonly label: string; readonly value: number }
+        readonly ratio: number
+        readonly maximumValue?: number
+      }
+    }
+)
 
 /** Adds one source-stat-scaled healing term only when its source and recipient conditions are met. */
 export interface CombatHealingConditionalScalingBonus {
@@ -578,7 +685,7 @@ export interface CombatHealingConditionalScalingBonus {
   readonly recipientRequirement: CombatMetricRecipientHpFractionRequirement
 }
 
-/** Adds a source-kit modifier to the selected recipient's incoming-healing multiplier. */
+/** Adds a source-kit modifier to the selected recipient's incoming healing-bonus pool. */
 export interface CombatHealingRecipientIncomingHealingBonus {
   readonly label: string
   readonly minimumSourceConstellation: number
@@ -597,6 +704,20 @@ export interface CombatFlatStatBuffMetricDefinition extends CombatFriendlyRecipi
 
 /** Shared fields for a source-stat-scaled value with an optional flat contribution and cap. */
 interface CombatScalarMetricDefinitionBase extends CombatMetricDefinitionBase {
+  /** Eligibility only: at least one referenced source effect must win its preparation group. */
+  readonly sourceEffectRequirement?: {
+    readonly effectIds: readonly string[]
+    readonly competingEffectIds?: readonly string[]
+    readonly label: string
+  }
+  /** Reuses the exact source heal's eligibility for its trigger-probability output. */
+  readonly sourceHealingCapabilityId?: string
+  /** Reuses the source-owned shield capability for actual recipient and preparation eligibility. */
+  readonly sourceShieldCapabilityId?: string
+  /** Opts an ATK-scaled output into the non-recursive party-share snapshots. */
+  readonly sourceAttackSnapshot?: "before_share" | "after_share"
+  /** Reuses recipient-qualified matching stat or damage-bonus effects without duplicating values or conversions. */
+  readonly postCapActionEffectIds?: readonly string[]
   /** Multiplies the whole base shield (stat term plus flat term), before recipient shield strength. */
   readonly shieldAbsorptionMultipliers?: readonly {
     readonly label: string
@@ -609,6 +730,12 @@ interface CombatScalarMetricDefinitionBase extends CombatMetricDefinitionBase {
   readonly appliesTo?: readonly CombatDamageBonusAttackType[]
   readonly flat?: number
   readonly flatParameter?: CombatMetricTalentParameter
+  /** Replaces the complete flat contribution at the highest unlocked rank; never adds ranks together. */
+  readonly flatConstellationOverrides?: readonly {
+    readonly label: string
+    readonly minimumSourceConstellation: number
+    readonly value: number
+  }[]
   readonly kind: "scalar"
   readonly maximumValue?: number
   /** Resolves a talent-level-aware cap instead of freezing a number from one level. */
@@ -679,6 +806,14 @@ export type CombatActionEffectTarget =
   | "critDamage"
   | "critRate"
   | "damageBonus"
+  /** Source-side outgoing healing bonus, resolved only by the support healing pipeline. */
+  | "healingBonus"
+  /** Recipient-side healing bonus, resolved only by the support healing pipeline. */
+  | "incomingHealingBonus"
+  /** Recipient-owned Shield Strength; additive with that recipient's equipment. */
+  | "shieldStrength"
+  /** Support-only attack speed; never scales a single-hit damage result. */
+  | "attackSpeedBonus"
   /** Adds to the configured multiplier bonus of an eligible Vaporize or Melt action. */
   | "amplifyingReactionBonus"
   /** Adds only to an eligible Aggravate, Spread, or transformative-reaction formula. */
@@ -735,6 +870,8 @@ export type CombatActionEffectTarget =
 export interface CombatActionEffectTargetFilter {
   /** Only a real arrow, not a bloom, split projectile, or unrelated charged-damage proc. */
   readonly arrowHitsOnly?: true
+  /** Only explicitly declared ground-impact parts, not airborne plunge collisions or independent procs. */
+  readonly plungeImpactOnly?: true
   /** Narrows an effect to one or more declared core-action IDs. */
   readonly actionIds?: readonly string[]
   /** Narrows an effect to stable event IDs within the selected action timeline. */
@@ -861,10 +998,18 @@ export interface CombatActionEffectHexereiSecretRiteCondition {
   readonly kind: "hexerei_secret_rite"
 }
 
+/** Requires the actual foreground character's shared current-HP ratio to match one reviewed threshold. */
+export interface CombatActionEffectOnFieldHpFractionCondition {
+  readonly comparison: "at_most" | "above" | "less_than"
+  readonly kind: "on_field_hp_fraction"
+  readonly threshold: number
+}
+
 export type CombatActionEffectCondition =
   | CombatActionEffectEnemyCountCondition
   | CombatActionEffectHexereiSecretRiteCondition
   | CombatActionEffectMoonsignLevelCondition
+  | CombatActionEffectOnFieldHpFractionCondition
   | CombatActionEffectPrimaryBurstEnergyCostCondition
   | CombatActionEffectPrimaryDifferentElementOrRegionPartyCountCondition
   | CombatActionEffectPrimaryNightsoulBlessingCondition
@@ -881,6 +1026,8 @@ export type CombatActionEffectCondition =
 export interface CombatActionEffectExclusivity {
   readonly group: string
   readonly variant: string
+  /** Only an unambiguous party-qualified branch may be prepared automatically; multiple branches require a choice. */
+  readonly autoSelection?: "only_eligible_variant"
   /** Reviewed automatic variants select the highest eligible priority instead of stacking across wearers. */
   readonly automaticPriority?: number | "refinement"
 }
@@ -946,15 +1093,48 @@ export type CombatActionEffectComputedScalar = CombatActionEffectScalar | Combat
 /** Converts one effect owner's final Elemental Mastery into a bounded scalar. */
 export interface CombatActionEffectFinalElementalMasteryScalar {
   readonly kind: "final_elemental_mastery"
+  /** For EM sharing only: compare every configured member's pre-share final mastery, not the effect owner. */
+  readonly aggregation?: "party_max"
   readonly maximumValue?: CombatActionEffectComputedScalar
   readonly multiplier: CombatActionEffectComputedScalar
   /** Added to final Elemental Mastery before applying the multiplier. */
   readonly offset?: number
 }
 
+/** Uses one explicit triggering event's final Crit Rate as an additional hit's expected trigger probability. */
+export interface CombatActionFinalCritRateTriggerProbability {
+  readonly kind: "action_final_crit_rate"
+  /** Stable event ID whose fully resolved Crit Rate determines whether the additional hit occurs. */
+  readonly triggeringEventId: string
+}
+
 /** Provides a fixed, refinement-indexed, or scenario-derived action effect value. */
 export type CombatActionEffectValue =
   | CombatActionEffectScalar
+  | {
+      /** Self-owned HP%, CRIT Rate, CRIT DMG or EM from one validated action snapshot. */
+      readonly kind: "action_parameter_lookup"
+      readonly parameterId: string
+      readonly values: readonly { readonly parameterValue: number; readonly value: number }[]
+    }
+  | {
+      readonly kind: "qualified_provider_count_lookup"
+      readonly selector: CombatQualifiedProviderCountSelector
+      /** Zero-based values indexed by the number of distinct qualified providers. */
+      readonly values: readonly number[]
+    }
+  | {
+      /** Bounded conversion of one shared current-party Nightsoul snapshot, not simulated resource generation. */
+      readonly kind: "party_nightsoul_points"
+      readonly maximumPoints: number
+      readonly multiplier: CombatActionEffectComputedScalar
+      readonly constellationPointBonuses?: readonly {
+        readonly minimumSourceConstellation: number
+        readonly threshold: number
+        readonly extraPointsPerPoint: number
+        readonly maximumPointsBonus: number
+      }[]
+    }
   | {
       /** Counts independent, content-declared preparation sources before choosing a refinement row. */
       readonly kind: "prepared_stack_refinement_table"
@@ -966,6 +1146,8 @@ export type CombatActionEffectValue =
       readonly capability?: import("./capabilities.js").CombatCapabilityRequirement
     }
   | (CombatActionEffectTalentScalar & {
+      /** Caps the final effect after the talent value and all applicable multiplier bonuses. */
+      readonly maximumValue?: number
       /** Reads one source-character talent value at its configured level and multiplies it by a bounded scalar. */
       readonly constellationMultiplierBonuses?: readonly {
         readonly minimumSourceConstellation: number
@@ -973,6 +1155,22 @@ export type CombatActionEffectValue =
       }[]
     })
   | CombatActionEffectFinalElementalMasteryScalar
+  | {
+      /** Non-recursive panel critical rate, excluding damage-only target/action bonuses. */
+      readonly kind: "source_panel_crit_rate"
+      readonly multiplier: CombatActionEffectComputedScalar
+      readonly maximumValue?: CombatActionEffectComputedScalar
+    }
+  | {
+      /** Counts configured party regions after resolving the actual effect owner. */
+      readonly kind: "team_region_count"
+      /** Excludes the resolved effect owner rather than assuming the selected metric source owns the effect. */
+      readonly excludeSource?: boolean
+      readonly multiplier: CombatActionEffectComputedScalar
+      readonly region: string
+      /** Unknown regions never satisfy either relation. */
+      readonly relation: "matches" | "not_matches"
+    }
   | {
       /** A final-maximum-HP conversion resolved after all HP contributions, with an optional per-effect cap. */
       readonly kind: "final_hp"
@@ -997,6 +1195,8 @@ export type CombatActionEffectValue =
   | {
     /** A source-owned final-attack conversion with an optional per-effect cap. */
     readonly kind: "source_final_attack"
+    /** Defaults to the legacy pre-share snapshot; after_share must never feed an ATK share back into itself. */
+    readonly sourceAttackSnapshot?: "before_share" | "after_share"
     readonly maximumValue?: CombatActionEffectComputedScalar
     readonly multiplier: CombatActionEffectComputedScalar
     /** Added to the source stat before applying the multiplier. */
@@ -1029,6 +1229,8 @@ export type CombatActionEffectValue =
 
 /** A standalone equipment or character trigger that is evaluated as an additional direct damage event. */
 export interface CombatActionAdditionalDamageEvent {
+  /** Explicitly chooses the non-recursive snapshot for source/recipient final-ATK flat terms. */
+  readonly sourceAttackSnapshot?: "before_share" | "after_share"
   /** Explicit permission to inherit particular parent-action-bound effects; independent procs default to none. */
   readonly inheritedActionEffectIds?: readonly string[]
   /** Declares the hit class when a character-owned event must match normal, charged, or plunge effects. */
@@ -1040,7 +1242,10 @@ export interface CombatActionAdditionalDamageEvent {
   /** Uses the selected recipient's native element for character-owned coordinated attacks. */
   readonly element: Element | "recipient_native"
   /** Probability that the trigger occurs for this one selected core action. */
-  readonly expectedTriggerProbability: number | CombatActionEffectScalar
+  readonly expectedTriggerProbability:
+    | number
+    | CombatActionEffectScalar
+    | CombatActionFinalCritRateTriggerProbability
   readonly kind: "additional_damage_event"
   /** This event intentionally cannot inherit the triggering action's reaction declaration or application. */
   readonly reactionPolicy: "none"
@@ -1075,6 +1280,10 @@ interface CombatActionEffectActivation {
   readonly requiresSourceOnField?: boolean
   /** Applies only while the beneficiary is on field, independently of the effect source's position. */
   readonly requiresRecipientOnField?: boolean
+  /** Shared with the support metric; evaluated for the recipient, with the actual source's waiver. */
+  readonly recipientHpRequirement?: CombatMetricRecipientHpFractionRequirement
+  /** Explicitly permits this foreground stat buff to survive in a reviewed action-owned cast snapshot. */
+  readonly recipientSnapshotStat?: "attack" | "elementalDamageBonus"
   readonly activation: "active" | "automatic" | "maximum_reachable"
   /** Keeps a reachable active effect out of automatic maximum selection and exposes it as an explicit UI choice. */
   readonly selectionMode?: "optional" | "required"
@@ -1113,8 +1322,23 @@ interface CombatActionEffectActivation {
 
 /** A conventional numeric effect that contributes to one named stat stage. */
 export interface CombatActionStatEffect extends CombatActionEffectActivation {
+  /** Full at the start of one selected action; only eligible ordinary hits consume this baseDamageFlat quota. */
+  readonly hitQuota?: {
+    readonly count: number
+    /** Multiple declarations of one buff share this source-and-recipient-local pool. */
+    readonly groupId?: string
+    /** These attacks still require a nonempty pool but do not consume it after this source constellation unlocks. */
+    readonly nonConsuming?: {
+      readonly minimumSourceConstellation: number
+      readonly attackKinds: readonly CombatAttackKind[]
+    }
+  }
   /** Prepared Fpost charges consumed by matching direct-special hits within this one core action; no refresh inferred. */
   readonly specialReactionFlatDamageHitLimit?: number
+  /** Conditional hit critical rate is not a panel stat and cannot feed panel-stat sharing. */
+  readonly critRateScope?: "hit"
+  /** Flat ATK added after pre-share snapshots are frozen; cannot feed another source-stat conversion. */
+  readonly statResolutionStage?: "post_source_attack_share"
   /** Required when target is actionParameter. */
   readonly actionParameterId?: string
   /** Explicit action-state requirements that make this active effect automatic. */
@@ -1193,12 +1417,12 @@ export interface CombatCharacterTalentLevelConstellationBonus {
   readonly value: number
 }
 
-/** A maintained element override contributed by one active character-kit effect. */
-export interface CombatElementOverrideEffect {
-  /** Snapshot checks prevent a content duration from drifting away from the pinned game-data table. */
-  readonly durationChecks: readonly CombatTalentCoefficientSnapshotCheck[]
-  /** Resolves the source effect duration at the configured source talent level. */
-  readonly durationParameter: CombatTalentParameterReference
+/** Shared ownership and preparation of one maintained elemental override. */
+interface CombatElementOverrideEffectBase {
+  /** Omitted legacy effects remain explicit selections. */
+  readonly activation?: "active" | "automatic"
+  /** Omitted legacy fields may affect any eligible recipient; self infusions never affect teammates. */
+  readonly recipientSourceRelation?: "source"
   readonly eligibleWeaponTypes: readonly CombatMeleeWeaponType[]
   readonly element: Exclude<Element, "physical">
   readonly id: string
@@ -1210,6 +1434,13 @@ export interface CombatElementOverrideEffect {
   readonly sourceCharacterId: string
   readonly target: RotationElementOverrideTarget
 }
+
+/** A talent-duration field or a reviewed, fixed-duration constellation infusion. */
+export type CombatElementOverrideEffect = CombatElementOverrideEffectBase & (
+  | { readonly durationParameter: CombatTalentParameterReference
+      readonly durationChecks: readonly CombatTalentCoefficientSnapshotCheck[]; readonly durationSeconds?: never }
+  | { readonly durationSeconds: number; readonly durationParameter?: never; readonly durationChecks?: never }
+)
 
 /** One character-owned current-action state that may be selected when its source build is in the party. */
 export interface CombatCharacterScenarioEffectOption {
@@ -1229,10 +1460,14 @@ export interface CombatActionMetadata {
     readonly elementalNormalHit?: boolean
   }
   readonly aimedArrowDamagePartIds?: readonly string[]
+  /** Reviewed ground-impact identities; other plunge parts are not inferred to be impacts. */
+  readonly plungeImpactDamagePartIds?: readonly string[]
   /** Reviewed stat-capture presence; distinct from the character's presence when the damage lands. */
   readonly statCaptureFieldPresence?: "on_field" | "off_field"
-  /** The metric owner's required presence. Actual active party identity is resolved once in the scenario. */
-  readonly fieldPresence?: "on_field" | "off_field"
+  /** Reviewed locked panel stats; presence at cast alone does not prove which stats can be retained. */
+  readonly snapshotStats?: readonly ("attack" | "elementalDamageBonus")[]
+  /** The metric owner's required presence; `any` keeps the explicitly configured active party identity. */
+  readonly fieldPresence?: "on_field" | "off_field" | "any"
   /** Canonical explicitly maintained no-reaction counterpart; legacy generated IDs resolve to it. */
   readonly noReactionActionId?: string
   /** Original effect-binding identity retained by automatically derived reaction variants. */
@@ -1260,6 +1495,10 @@ export interface CombatActionMetadata {
   readonly specialReaction?: CombatDirectSpecialReactionConfig
   /** Bounded, action-owned input state such as current projectile hits or stored resource count. */
   readonly scenarioParameters?: readonly CombatActionIntegerScenarioParameter[]
+  /** Read-only preparation from actual source/party qualifications, never supplied by players. */
+  readonly preparedParameters?: readonly CombatActionPreparedParameter[]
+  /** Accepts and discards previously automatic effect selections; these IDs never grant an effect or a player option. */
+  readonly legacyAutomaticEffectIds?: readonly string[]
   readonly status: CombatCoverageStatus
   /** Constellation-granted talent levels that are applicable before this action reads a talent table. */
   readonly talentLevelConstellationBonuses?: readonly CombatActionTalentLevelConstellationBonus[]
@@ -1278,6 +1517,11 @@ export interface CombatActionMetadata {
 
 /** Content-level declaration for one character's combat coverage. */
 export interface CharacterCombatCoverage {
+  /** Unconditional source-owned outgoing healing, shared by heals and stat-derived damage coefficients. */
+  readonly sourceHealingBonuses?: readonly Pick<Extract<CombatHealingSourceBonus, { readonly value: number }>,
+    "label" | "value" | "minimumSourceAscension">[]
+  /** Character-owned six-rank mechanism inventory; absent means not yet migrated/reviewed, never complete. */
+  readonly constellations?: readonly CombatConstellationDefinition[]
   /** Combat-only healing restrictions apply to both character and equipment providers. */
   readonly healingReception?: "own_kit_only"
   /** Kit-owned capabilities; the analyzer resolves their providers against the actual party and field identity. */
@@ -1297,4 +1541,6 @@ export interface CharacterCombatCoverage {
   readonly status: CombatCoverageStatus
   /** Character-owned talent-level constellations shared by actions and support metrics. */
   readonly talentLevelConstellationBonuses?: readonly CombatCharacterTalentLevelConstellationBonus[]
+  /** Team-wide talent increases owned by their source character and evaluated in the actual party. */
+  readonly teamTalentLevelBonuses?: readonly CombatTeamTalentLevelBonus[]
 }

@@ -1,6 +1,7 @@
 import { declareHitCapability, declareSkillCastCapability, declareWeaponHitCapabilities } from "../../combat/capabilities.js"
 import type { CharacterCombatCoverage } from "../../combat/types.js"
 
+import { chascaConstellationProjection, chascaConstellations } from "./constellations.js"
 import { chascaDefinition } from "./definition.js"
 
 export const chascaCombatCoverage: CharacterCombatCoverage = {
@@ -74,6 +75,7 @@ export const chascaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   characterId: "Chasca",
+  constellations: chascaConstellations,
   metrics: [
     {
       actionId: "chasca.skill.spirit_reins_shadow_hunt.resonance.initial_hit",
@@ -87,11 +89,8 @@ export const chascaCombatCoverage: CharacterCombatCoverage = {
     }
   ],
   detail:
-    "One first normal-attack hit and one Spirit Reins resonance hit are verified as baseline C0 attack-scaling hits. The selected C0 metric reuses one Spirit Reins resonance hit against one enemy: the pinned 6.7 Genshin Optimizer localization encoding maps Resonance DMG to skill[0], or 0.6 Attack at Talent Level 1 and 1.08 at Level 10. It does not preset a target aura or reaction. The resonance hit covers only the cast's direct Anemo AoE, excluding post-cast Nightsoul points and state, Multitarget Fire, Shadowhunt Shells, their random elemental conversion and last-in-first-out firing order, Swirl and other reactions, timing, passives, constellations, external infusion, and character states.",
+    "当前展示灵缰追影施放时的共鸣初始风伤，不预设反应；倍率读取skill[0]及累计有效E等级，1级60%、10级108%，C3加级正常计入。底层另保留普攻首段。按用户决定暂缓随机装填、附灵转化与多重瞄准子弹指标；C1/C2/C4/C6相关子弹效果明确未计入，不误加到共鸣初段。C5的Q加级由统一天赋链路保留，但当前没有Q伤害指标；不推算蓄力、回能、飞行资源与整轮次数。",
   label: chascaDefinition.name,
   status: "draft",
-  talentLevelConstellationBonuses: [
-    { minimumSourceConstellation: 3, talentSlot: "skill", value: 3 },
-    { minimumSourceConstellation: 5, talentSlot: "burst", value: 3 }
-  ]
+  talentLevelConstellationBonuses: chascaConstellationProjection.talentLevelConstellationBonuses
 }
