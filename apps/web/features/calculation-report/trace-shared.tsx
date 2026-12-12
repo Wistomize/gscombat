@@ -46,7 +46,7 @@ export const traceStageMeta: Readonly<Record<PipelineStage, { readonly hint: str
   crit: { hint: "暴击率折算后的期望倍率", label: "暴击区" },
   defense: { hint: "等级、防御降低与无视防御", label: "防御区" },
   resistance: { hint: "敌人抗性与抗性降低", label: "抗性区" },
-  hit_count: { hint: "同一事件的多段命中合计", label: "命中段数" },
+  hit_count: { hint: "结算相同的多段命中合计", label: "命中段数" },
   trigger_probability: { hint: "完整单次伤害按触发概率折算期望", label: "触发概率" },
   transformative_reaction: { hint: "剧变反应的等级、元素精通与反应加成", label: "剧变反应区" },
   ascension: { hint: "特殊反应抗性结算后的独立伤害擢升", label: "伤害擢升区" }

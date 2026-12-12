@@ -266,13 +266,13 @@ SQLite 才是运行时的事实来源，Content 将参数绑定到动作与乘�
 当前数量和未解决事项以[生成盘账](../openspec/changes/complete-cumulative-constellation-semantics/coverage-inventory.md)及
 [变更任务](../openspec/changes/complete-cumulative-constellation-semantics/tasks.md)为准，不在架构文档复制一份完成率。
 
-完整原文及覆盖说明按角色展开时读取，不进入首页 Catalog。主伤害/辅助结果的 `constellationWarnings`
+完整原文及覆盖说明保留按角色查询的接口，不进入首页 Catalog，计算页不提供查询入口。主伤害/辅助结果的 `constellationWarnings`
 只列当前计算角色已解锁的待补/待审条款，不扫描队友、不为每个装备候选重复审计；保留计算结果并说明缺项未必影响当前指标。
 这是静态覆盖提示，不能把 `implemented` 直接显示为“本次生效”。运行时 `constellationExplanation` 分批接通：
 主伤害结果收集正式效果判定、已结算效果、实际天赋等级读取与伤害事件门槛，区分未解锁、条件不满足、指标不相关、已应用。
 辅助结果收集指标整体资格、内嵌命座项与真正写入公式的天赋参数；局部加成失败不等于整个指标失败，被替换的参数读取不冒充应用。
 `core/constellation-observation.ts` 定义无求值能力的观察接口，`core/constellation-explanation.ts` 汇总已有证据；
-它们不反向依赖效果/场景层，不重算队伍，不为装备或养成候选重复收集。前端只渲染已完成结果的解释。
+它们不反向依赖效果/场景层，不重算队伍，不为装备或养成候选重复收集。伤害和辅助结果页均不展示命座缺项或运行时解释。
 事件只记录最终编译及正式结算，候选编译不计入；命座移除旧段与替代段是否触发分别说明。
 倍率项记录最终解析的原资格，并与已结算的原始伤害部件关联；被过滤部件的预备倍率不视作应用，零系数/零属性也不能反推未生效。
 命座伤害指标关联正式入口已校验的指标身份；动作输入范围保留现有解析器选择的命座档位、值门槛和有效资格。

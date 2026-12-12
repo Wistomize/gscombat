@@ -35,6 +35,7 @@ describe("selected Build constellation gates use the shared Catalog", () => {
         onSelectDamageMetric: vi.fn(), onSelectSupportMetric: vi.fn(), onSelectTargetBuild: vi.fn()
       })))
       const labels = [...container.querySelectorAll(".metricGroups button")].map(button => button.textContent)
+      expect(container.textContent).not.toContain("命座原文")
       expect(labels).toHaveLength(characterId === "Mitya" && constellation < 4 ? 3 : 4)
       for (const metric of [...character.primaryActions, ...character.supportMetrics]) {
         expect(labels.includes(metric.label)).toBe(constellation >= (metric.minimumSourceConstellation ?? 0))

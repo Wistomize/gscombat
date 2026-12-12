@@ -4,8 +4,6 @@ import type { CatalogPrimaryAction, CatalogSupportMetric } from "../calculation-
 import { OrderedDamageReport } from "./damage-report"
 import { SupportMetricReport } from "./support-metric-report"
 import { ArtifactPreparationReport } from "./artifact-preparation-report"
-import { ConstellationWarnings } from "./constellation-warnings"
-import { ConstellationExplanation } from "./constellation-explanation"
 import type { WeaponRequestState } from "../calculation-workspace/use-incremental-analysis"
 import type { EquipmentComparisonState } from "../calculation-workspace/use-equipment-comparisons"
 
@@ -33,18 +31,12 @@ export function CalculationResults({
   targetBuild,
   onWeaponRefinementChange
 }: CalculationResultsProps) {
-  const warnings = supportMetricResponse ? supportMetricResponse.constellationWarnings : analysis?.constellationWarnings
-  const explanation = supportMetricResponse ? supportMetricResponse.constellationExplanation : analysis?.constellationExplanation
-  const explanationLabel = catalog.characters.find(character => character.characterId === explanation?.characterId)?.label ?? "当前角色"
-  const warningLabel = catalog.characters.find(character => character.characterId === warnings?.characterId)?.label ?? "当前角色"
   return (
     <section className="resultsSection calculationResults" id="results">
       <div className="resultsHeading">
         <div><span className="kicker">METRIC REPORT</span><h2>计算结果</h2></div>
         <span className="targetBadge">{selectedSupportMetric?.label ?? targetAction?.label ?? "尚未选择指标"}</span>
       </div>
-      <ConstellationWarnings warnings={warnings} label={warningLabel} />
-      <ConstellationExplanation explanation={explanation} label={explanationLabel} />
       {supportMetricResponse ? (
         <SupportMetricReport catalog={catalog} response={supportMetricResponse} />
       ) : analysis && targetBuild ? (

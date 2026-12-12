@@ -288,7 +288,7 @@ exclusions; unreviewed existing execution is preserved. Keep counts and outstand
 [generated inventory](../openspec/changes/complete-cumulative-constellation-semantics/coverage-inventory.md) and
 [change tasks](../openspec/changes/complete-cumulative-constellation-semantics/tasks.md), not a second completion ledger here.
 
-Full wording and coverage load only when the character detail is opened, not in the startup Catalog. Main damage/support
+Full wording and coverage remain available through the character API, not in the startup Catalog or calculation UI. Main damage/support
 results expose `constellationWarnings` only for the selected character's unlocked missing/unreviewed clauses, without
 scanning teammates or repeating audits for equipment candidates. Results remain available; a coverage gap need not affect
 the selected metric. These are static warnings; `implemented` is not proof of application in the current result.
@@ -298,7 +298,8 @@ Support results observe whole-metric eligibility, inline constellation terms and
 A failed optional bonus does not invalidate the whole metric; a replaced parameter read is not counted as applied.
 The read-only observer in `core/constellation-observation.ts` and collector in `core/constellation-explanation.ts` do not
 depend upwards on effects/scenarios, reevaluate the party or collect separately for equipment/progression candidates.
-The UI renders the completed result's explanation. Events observe final compilation and settlement, not candidate passes;
+Neither the damage nor the support report displays constellation warnings or runtime explanations.
+Events observe final compilation and settlement, not candidate passes;
 constellation replacement of an old event does not prove its successor triggered. Scaling terms retain final resolution gates
 and require consumption of their original damage part; filtered parts are not applied, while zero coefficients/stats do not imply rejection.
 Constellation damage metrics use identities already validated by the formal entry. Input-range references retain the resolver's

@@ -177,6 +177,26 @@ const analysisResponse: AnalysisResponse = {
   }
 }
 
+function constellationDiagnostics(
+  characterId: string, buildId: string, metricId: string, scope: "damage_execution" | "support_execution"
+) {
+  const source = { characterId, buildId, constellation: 1 }
+  return {
+    constellationWarnings: { ...source, clauses: [
+      { id: "gap", rank: 1, status: "unimplemented" as const, summary: "未计入条款样例" }
+    ] },
+    constellationExplanation: { ...source, metricId, scope, clauses: [
+      { id: "observed", rank: 1, unlocked: true, coverage: "implemented" as const, summary: "命座观察样例", references: [] }
+    ] }
+  }
+}
+
+function expectNoConstellationPanels() {
+  const results = document.querySelector("#results")
+  expect(results).not.toBeNull()
+  expect(results!.textContent).not.toMatch(/未计入条款样例|命座观察样例|本次命座生效解释|项命座机制/)
+}
+
 function createCalculationFetchMock(
   response: AnalysisResponse,
   effectOptions: readonly Record<string, unknown>[] = []
@@ -243,7 +263,44 @@ function findButton(label: string): HTMLButtonElement | undefined {
   return [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes(label))
 }
 
-describe("build editor artifact display", () => {
+describe("damage trace presentation", () => {
+  it.each([[3, 0], [5, 0], [5, 4]])("groups %i ice spears with %i charged additions", async (hits, charges) => {
+    const id = "qiqi.dongxuan"
+    const events: AnalysisResponse["evaluation"]["rotation"]["events"] = Array.from({ length: hits }, (_, index) => {
+      const flatDamageAddition = index < charges ? 50 : 0
+      const after = 100 + flatDamageAddition
+      return {
+        ...analysisResponse.evaluation.rotation.events[0]!, element: "cryo", id: `ice-spear-${index + 1}`,
+        appliedEffectIds: index < charges ? [id] : [], expectedDamage: after, nonCritDamage: after, critDamage: after,
+        trace: [
+          { kind: "special_reaction", stage: "base_damage", before: 0, after: 100,
+            formula: { kind: "special_reaction_base_damage", value: 100 } },
+          { kind: "special_reaction", stage: "flat_damage_addition", before: 100, after,
+            formula: { kind: "special_reaction_flat_damage_addition", flatDamageAddition } }
+        ]
+      }
+    })
+    const dpr = hits * 100 + charges * 50
+    const report: AnalysisResponse = { ...analysisResponse, evaluation: { ...analysisResponse.evaluation,
+      appliedEffects: charges ? [{ id, label: "洞玄", sourceId: "qiqi", target: "specialReactionFlatDamageAddition", value: 50 }] : [],
+      rotation: { events, dpr, dps: dpr, duration: 1 } } }
+    await render(createElement(OrderedDamageReport, { analysis: report, build: raidenNationalBuiltinScenario.primary,
+      catalog: webCatalog, targetAction: undefined, onWeaponRefinementChange: vi.fn() }))
+    const groups = document.querySelectorAll(".traceEvent")
+    expect(groups).toHaveLength(charges ? 2 : 1)
+    const count = charges || hits
+    const single = charges ? 150 : 100
+    expect(groups[0]!.querySelector('[data-stage="hit_count"]')?.textContent)
+      .toContain(`${single}.0 × ${count} 段 = ${single * count}.0`)
+    if (charges) {
+      expect(groups[0]!.textContent).toContain("洞玄")
+      expect(groups[1]!.textContent).not.toContain("洞玄")
+    }
+    expect(document.querySelector(".damageHero strong")?.textContent).toBe(`${dpr}.0`)
+    expect(events).toHaveLength(hits)
+    expect(events.every(event => event.hitCount === 1 && event.trace.length === 2)).toBe(true)
+  })
+
   it("shows a fixed base addition only on events that actually retain its charge", async () => {
     const id = "test.fixed-base-quota", label = "冰翎额度测试来源"
     const rotation = evaluateRotation({ duration: 1, enemy: { level: 100, resistance: 0.1, defenseReduction: 0 },
@@ -265,6 +322,28 @@ describe("build editor artifact display", () => {
     expect(events[1]!.textContent).toContain("基础伤害")
   })
 
+  it("combines identical timed batches once and keeps a different source even at equal damage", async () => {
+    const events: AnalysisResponse["evaluation"]["rotation"]["events"] = [0, 0.1, 0.2].map((time, index) => ({
+      ...analysisResponse.evaluation.rotation.events[0]!, id: `batch-${index}`, time, statSnapshotTime: time,
+      appliedEffectIds: [index === 2 ? "other" : "shared"], hitCount: 2, expectedDamage: 200,
+      trace: [
+        { kind: "scaling", stat: "attack", coefficient: 1, value: 100, before: 0, after: 100 },
+        { kind: "hit_count", hitCount: 2, before: 100, after: 200 }
+      ]
+    }))
+    const report: AnalysisResponse = { ...analysisResponse, evaluation: { ...analysisResponse.evaluation,
+      rotation: { events, dpr: 600, dps: 600, duration: 1 } } }
+    await render(createElement(OrderedDamageReport, { analysis: report, build: raidenNationalBuiltinScenario.primary,
+      catalog: webCatalog, targetAction: undefined, onWeaponRefinementChange: vi.fn() }))
+    const totals = document.querySelectorAll('.traceEvent [data-stage="hit_count"]')
+    expect(totals).toHaveLength(2)
+    expect(totals[0]!.textContent).toContain("100.0 × 4 段 = 400.0")
+    expect(totals[1]!.textContent).toContain("100.0 × 2 段 = 200.0")
+    expect(document.querySelector(".traceEventTitle")?.textContent).toContain("0.00–0.10s")
+  })
+})
+
+describe("build editor artifact display", () => {
   it("places compact choices before refinement and highlights only the updated weapon after reordering", async () => {
     vi.useFakeTimers()
     try {
@@ -409,7 +488,8 @@ describe("build editor artifact display", () => {
         sourceBuildId: primary.buildId, weaponId: primary.weapon.weaponId, choices: { [group]: "none" },
         choiceGroups: [{ id: group, label: "击败敌人层数", defaultVariant: "none",
           options: [{ id: "none", label: "0 层" }, { id: "three-stack", label: "3 层" }] }]
-      }] } : { engineVersion: "test", metric: {
+      }] } : { ...constellationDiagnostics(primary.characterId, primary.buildId, request.metricId, "support_execution"),
+        engineVersion: "test", metric: {
         id: request.metricId, sourceActionId: metric.sourceActionId, kind: "healing", label: metric.label,
         conditions: [], value: 100, potentialValue: 100, sourceValue: 100, unit: "hp",
         flatAmount: 0, healingBonus: 0, incomingHealingBonus: 0, percentage: 1, scalingStat: "attack", scalingValue: 100,
@@ -451,6 +531,7 @@ describe("build editor artifact display", () => {
       onFieldBuildId: primary.buildId, weaponEffectChoices: { [primary.buildId]: { [group]: "three-stack" } }
     } })
     expect(document.body.textContent).toContain("辅助指标计算完成")
+    expectNoConstellationPanels()
     expect(document.querySelector(".supportFormulaBranch")?.firstElementChild?.textContent).toContain(" + 0.0")
     expect(document.querySelector(".supportFormulaBranch")?.firstElementChild?.textContent).not.toContain(" + 0.2")
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes("weapon-comparison"))).toBe(false)
@@ -1104,7 +1185,10 @@ describe("team-first workspace integration", () => {
     root = undefined
     document.body.innerHTML = ""
 
-    const fetchMock = createCalculationFetchMock(analysisResponse)
+    const { characterId, buildId } = raidenNationalBuiltinScenario.primary
+    const fetchMock = createCalculationFetchMock({
+      ...analysisResponse, ...constellationDiagnostics(characterId, buildId, "raiden.burst.initial_slash", "damage_execution")
+    })
     vi.stubGlobal("fetch", fetchMock)
     await render(createElement(TeamCalculationWorkspace, {
       catalog: webCatalog as CatalogResponse,
@@ -1140,6 +1224,7 @@ describe("team-first workspace integration", () => {
 
     const reportOrder = [...document.querySelectorAll<HTMLElement>(".orderedReport > article")].map((article) => article.textContent ?? "")
     expect(reportOrder[0]).toContain("指标期望结果")
+    expectNoConstellationPanels()
     expect(reportOrder[1]).toContain("结算面板")
     expect(reportOrder[2]).toContain("结算轨迹")
     expect(reportOrder[3]).toContain("圣遗物有效词条")
@@ -1235,8 +1320,9 @@ describe("team-first workspace integration", () => {
 
     const traceEvents = document.querySelectorAll<HTMLElement>(".traceReport .traceEvent")
     expect(traceEvents).toHaveLength(1)
-    expect(traceEvents[0]?.textContent).toContain("phantom-performance-shade-third-hit")
-    expect(traceEvents[0]?.textContent).not.toContain("phantom-performance-self-first-hit")
+    expect(traceEvents[0]?.querySelector(".traceEventTitle")?.textContent).toContain("幻影第三次月绽放伤害")
+    expect(traceEvents[0]?.querySelector('[aria-label*="phantom-performance-shade-third-hit"]')).not.toBeNull()
+    expect(traceEvents[0]?.querySelector('[aria-label*="phantom-performance-self-first-hit"]')).toBeNull()
     expect(document.querySelector(".traceReport")?.textContent).toContain("自身与幻影月绽放完整合计（C6替换第二段并追加终结段）")
     expect(document.querySelector(".damageHero")?.textContent).toContain("自身两段 + 幻影三次命中期望伤害")
   })

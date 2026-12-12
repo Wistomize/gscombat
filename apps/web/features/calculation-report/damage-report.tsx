@@ -14,6 +14,7 @@ import {
 } from "../../lib/formatting/numbers"
 import { toDisplayStatValue } from "../../lib/formatting/stats"
 import { TraceFormula } from "./damage-trace-formula"
+import { groupTraceEvents } from "./trace-groups"
 import { getRotationEventElementSummary, getRotationTraceStage, RotationTraceFormula } from "./rotation-trace-formula"
 import {
   actionEffectTargetLabels,
@@ -135,9 +136,9 @@ export function OrderedDamageReport({
   const focusedTraceEvents = tracePresentation
     ? rotationTraceEvents.filter((event) => event.id.endsWith(`.${tracePresentation.focusEventId}`))
     : rotationTraceEvents
-  const displayedRotationTraceEvents = focusedTraceEvents.length > 0 ? focusedTraceEvents : rotationTraceEvents
-  const indexedRotationEntries = displayedRotationTraceEvents.flatMap((event, eventIndex) =>
-    event.trace.map((entry, entryIndex) => ({ entry, entryIndex, eventIndex }))
+  const displayedRotationTraceEvents = groupTraceEvents(focusedTraceEvents.length > 0 ? focusedTraceEvents : rotationTraceEvents)
+  const indexedRotationEntries = displayedRotationTraceEvents.flatMap(({ trace }, eventIndex) =>
+    trace.map((entry, entryIndex) => ({ entry, entryIndex, eventIndex }))
   )
   const firstRotationMasteryEntry = indexedRotationEntries.find(({ entry }) => rotationTraceUsesMastery(entry))
   const firstRotationCritEntry = indexedRotationEntries.find(({ entry }) => rotationTraceUsesCrit(entry))
@@ -149,7 +150,7 @@ export function OrderedDamageReport({
     ? firstRotationMasteryEntry !== undefined
     : firstDamageMasteryEntryIndex >= 0
   const resolvedTraceLegendStages: readonly PipelineStage[] = usesRotationTrace
-    ? [...new Set(displayedRotationTraceEvents.flatMap((event) => event.trace.map(getRotationTraceStage)))]
+    ? [...new Set(displayedRotationTraceEvents.flatMap(({ trace }) => trace.map(getRotationTraceStage)))]
     : analysis.evaluation.result.trace.map((entry) => entry.stage)
   const traceLegendStages: readonly PipelineStage[] = hasMasteryTrace
     ? resolvedTraceLegendStages
@@ -200,27 +201,33 @@ export function OrderedDamageReport({
         </div>
         <div className="traceSteps">
           {usesRotationTrace
-            ? displayedRotationTraceEvents.map((event, eventIndex) => {
+            ? displayedRotationTraceEvents.map(({ event, trace, startHit, endHit, endTime }, eventIndex) => {
+                const hitLabel = startHit === endHit ? `第 ${startHit} 段` : `第 ${startHit}–${endHit} 段`
+                const timeLabel = event.time === endTime ? `${event.time.toFixed(2)}s` : `${event.time.toFixed(2)}–${endTime.toFixed(2)}s`
                 const eventAnalysis = { ...analysis, evaluation: {
                   ...analysis.evaluation,
                   appliedEffects: analysis.evaluation.appliedEffects.filter(effect =>
-                    effect.target !== "baseDamageFlat" || event.appliedEffectIds.includes(effect.id)),
+                    (effect.target !== "baseDamageFlat" && effect.target !== "specialReactionFlatDamageAddition") ||
+                    event.appliedEffectIds.includes(effect.id)),
                   ...(event.statContributions ? {
                     stats: { ...analysis.evaluation.stats, statContributions: event.statContributions }
                   } : {})
                 } }
-                const entries = event.trace.map((entry, entryIndex) => ({ entry, entryIndex }))
+                const entries = trace.map((entry, entryIndex) => ({ entry, entryIndex }))
                 const displayedEntries = !hasMasteryTrace && eventIndex === 0
                   ? insertNeutralReactionStep(entries, ({ entry }) => getRotationTraceStage(entry))
                   : entries
                 return (
                 <section className="traceEvent" key={event.id}>
-                  <div className="traceEventTitle"><strong>{`EVENT ${String(eventIndex + 1).padStart(2, "0")} · ${event.id}`}</strong><small>{`${getRotationEventElementSummary(event)} · ${event.time.toFixed(2)}s · ${event.hitCount} 段`}</small></div>
+                  <div className="traceEventTitle">
+                    <strong>{tracePresentation && focusedTraceEvents.length ? tracePresentation.focusLabel : hitLabel}</strong>
+                    <small>{getRotationEventElementSummary(event)} · {timeLabel}</small>
+                  </div>
                   {displayedEntries.map((item, stepIndex) => {
                     if (item === null) return <NeutralReactionTraceStep key="neutral_reaction" label={`${event.id} 反应区结算公式`} stats={analysis.evaluation.stats} stepNumber={stepIndex + 1} />
                     const { entry, entryIndex: index } = item
                     const stage = getRotationTraceStage(entry)
-                    const previousStage = getRotationTraceStage(event.trace[index - 1] ?? entry)
+                    const previousStage = getRotationTraceStage(trace[index - 1] ?? entry)
                     const showMasterySources =
                       firstRotationMasteryEntry?.eventIndex === eventIndex &&
                       firstRotationMasteryEntry.entryIndex === index

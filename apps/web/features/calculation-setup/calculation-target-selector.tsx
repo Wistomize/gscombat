@@ -2,7 +2,6 @@ import type { CatalogResponse, CharacterBuild } from "@gscombat/contracts"
 
 import { CharacterAvatar } from "../../components/ui/visual-icons"
 import { getCalculationSourceLabel, getCharacterLabel } from "../../lib/formatting/builds"
-import { CharacterConstellationDetails } from "./character-constellation-details"
 import type { CatalogPrimaryAction, CatalogSupportMetric } from "./model"
 
 type CatalogCharacter = CatalogResponse["characters"][number]
@@ -73,8 +72,6 @@ export function CalculationTargetSelector({
         {ready && partyBuilds.length === 0 ? (
           <a className="workspaceEmptyLink" href="/">返回配置页添加队伍成员</a>
         ) : null}
-        {targetBuild ? <CharacterConstellationDetails build={targetBuild}
-          label={getCharacterLabel(catalog, targetBuild.characterId)} /> : null}
       </div>
 
       <div className="calculationBlock">
