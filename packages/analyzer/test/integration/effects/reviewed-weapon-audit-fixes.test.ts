@@ -2,7 +2,8 @@ import { afterAll, describe, expect, it } from "vitest"
 import { getCombatActionDefinition, raidenNationalBuiltinScenario, xianglingNationalBuiltinBuild } from "@gscombat/content"
 import type { CharacterBuild, EvaluationScenario } from "@gscombat/contracts"
 import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
-import { analyzeWeaponComparison } from "../../../src/analysis/analyze.js"
+import { analyzeWeaponComparison, evaluateScenarioAnalysis } from "../../../src/analysis/analyze.js"
+import { EquipmentComparisonSession } from "../../../src/analysis/equipment-session.js"
 import { resolveCombatActionEffects } from "../../../src/effects/action-effects.js"
 import { describeWeaponChoices } from "../../../src/effects/weapon-state.js"
 import { evaluateScenario } from "../../../src/scenario/evaluate.js"
@@ -197,7 +198,33 @@ describe("reviewed weapon audit fixes", () => {
     expect(explicit.actionExpectedDamage).toBeCloseTo(result.actionExpectedDamage, 8)
   })
 
-  it("uses Exaiphanes' resonance-five 90/6/R3 candidate and separates native weapon stats from artifact sources", () => {
+  it("uses Exaiphanes' real ranks for Traveler and defaults both comparison paths to resonance seven", () => {
+    const weaponId = "ExaiphanesBlade"
+    const actionId = "traveler.cryo.burst.ice_forged_edge.full_cold_radiance.stellar_superconduct"
+    const traveler: CharacterBuild = { ...build("Traveler", weaponId, 5),
+      variant: { kind: "traveler", gender: "female", element: "cryo" } }
+    const input = scenario(traveler, actionId)
+    const full = evaluateScenarioAnalysis(input, db).analysis.weapons.find(row => row.weaponId === weaponId)
+    expect(full).toMatchObject({ level: 90, refinement: 5, legalRefinements: [5, 4, 3], gainRatio: 0 })
+    const session = new EquipmentComparisonSession(input, db)
+    expect(session.weaponCandidates()).toContainEqual({ weaponId, refinement: 5 })
+    expect(session.weapon(weaponId, 5)).toEqual(full)
+    for (const [refinement, level, ascension] of [[1, 20, 0], [2, 40, 1], [3, 90, 6], [4, 90, 6], [5, 90, 6]] as const) {
+      const equipped = evaluateScenario({ ...input, primary: { ...traveler, weapon: { weaponId, refinement, level, ascension } } }, db)
+      const effects = equipped.appliedEffects.filter(effect => effect.id.startsWith("weapon.exaiphanes-blade."))
+      expect(effects.find(effect => effect.target === "attackPercent")?.value)
+        .toBe(db.getWeaponRefinementParameter(weaponId, "atk_", refinement))
+      expect(effects.find(effect => effect.target === "critDamage")?.value ?? 0)
+        .toBeCloseTo(7 * db.getWeaponRefinementParameter(weaponId, "critDMGPerResonatedElement_", refinement)!, 10)
+      if (level === 90) {
+        const single = analyzeWeaponComparison(input, db, weaponId, refinement).weapon
+        expect(single.expectedDamage).toBeCloseTo(equipped.actionExpectedDamage, 8)
+        expect(session.weapon(weaponId, refinement)).toEqual(single)
+      }
+    }
+  })
+
+  it("keeps Exaiphanes' native weapon stats separate from passives and artifacts on a non-Traveler", () => {
     const primary: CharacterBuild = { ...build("Kaeya", "FavoniusSword"), artifacts: [
       { id: "audit.crit-circlet", slot: "circlet", setId: "GladiatorsFinale", rarity: 5, level: 20,
         mainStat: { stat: "crit_rate", value: 0.311 }, substats: [] },
@@ -206,8 +233,8 @@ describe("reviewed weapon audit fixes", () => {
     ] }
     const input = scenario(primary, "kaeya.skill.frostgnaw")
     const comparison = analyzeWeaponComparison(input, db, "ExaiphanesBlade", 3).weapon
-    expect(comparison).toMatchObject({ level: 90, refinement: 3, legalRefinements: [3] })
-    expect(() => analyzeWeaponComparison(input, db, "ExaiphanesBlade", 5)).toThrow()
+    expect(comparison).toMatchObject({ level: 90, refinement: 3, legalRefinements: [5, 4, 3] })
+    expect(() => analyzeWeaponComparison(input, db, "ExaiphanesBlade", 2)).toThrow()
     const equipped = evaluateScenario({ ...input, primary: { ...primary,
       weapon: { weaponId: "ExaiphanesBlade", level: 90, ascension: 6, refinement: 3 } } }, db)
     expect(comparison.expectedDamage).toBeCloseTo(equipped.actionExpectedDamage, 8)

@@ -247,16 +247,31 @@ export function BuildEditor({ build, catalog, onChange }: BuildEditorProps) {
           </label>
           <label>
             <span>精炼</span>
-            <input
-              max={legalRefinements?.at(-1) ?? 5}
-              min={legalRefinements?.[0] ?? 1}
-              disabled={legalRefinements?.length === 1}
-              type="number"
-              value={build.weapon.refinement}
-              onChange={(event) =>
-                onChange({ ...build, weapon: { ...build.weapon, refinement: numberValue(event.target.value, 1) } })
-              }
-            />
+            {legalRefinements ? (
+              <select
+                aria-label="精炼"
+                disabled={legalRefinements.length === 1}
+                value={build.weapon.refinement}
+                onChange={(event) => onChange({ ...build, weapon: {
+                  ...build.weapon, refinement: Number(event.target.value)
+                } })}
+              >
+                {!legalRefinements.includes(build.weapon.refinement) && (
+                  <option value={build.weapon.refinement}>R{build.weapon.refinement}（当前配置）</option>
+                )}
+                {legalRefinements.map(rank => <option key={rank} value={rank}>R{rank}</option>)}
+              </select>
+            ) : (
+              <input
+                max={5}
+                min={1}
+                type="number"
+                value={build.weapon.refinement}
+                onChange={(event) =>
+                  onChange({ ...build, weapon: { ...build.weapon, refinement: numberValue(event.target.value, 1) } })
+                }
+              />
+            )}
           </label>
         </div>
       </div>

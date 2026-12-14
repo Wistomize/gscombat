@@ -50,3 +50,10 @@
 - [x] 6.4 升级已有分析语义版本、更新规则覆盖记录及相关维护说明/ADR 状态；验证旧报告失效但用户配置不丢失，小程序共享契约可 typecheck。
 - [x] 6.5 执行 pnpm typecheck、pnpm test、pnpm build 和 openspec validate implement-reviewed-weapon-default-rules --strict；如失败记录根因，不以修改期望掩盖语义差异，不将失败状态交付成完成。
 - [x] 6.6 审查 git diff --check、git diff/status 与 233 行 audit 闭环，交付完成/未完成清单及验证结果；停在用户授权前，不自行提交、推送、部署或归档。
+
+## 7. 星锋剑 7.2 精炼补正
+
+- [x] 7.1 锁定中文参数，追加至 7.2 SQLite，验证 version-7.2.test.ts、旧版本不变及离线重建。
+- [x] 7.2 实体精炼表与满级默认改为共鸣七级、90级、R5。核对实际装备、完整/异步/单行比较、非旅行者隔离及合法档位，运行 reviewed-weapon-audit-fixes 和 version-seven-equipment。
+- [x] 7.3 配置编辑器按目录选择精炼，保留已有配置，验证 workspace-flow 的新选、切换和保存。
+- [x] 7.4 更新证据，执行注册表检查、OpenSpec 严格校验、全仓类型检查/测试/构建和 Git 差异检查。

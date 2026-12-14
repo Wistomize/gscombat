@@ -9,6 +9,18 @@ import { hash, loadPinnedJson } from "../tools/genshin-db/input.js"
 const path = (version: string) => join(import.meta.dirname, "../snapshots", version, "game-data.sqlite")
 
 describe("7.2 incremental snapshot", () => {
+  it("adds the five Exaiphanes refinements without replacing the inherited weapon record", () => {
+    using db = new DatabaseSync(path("7.2"), { readOnly: true })
+    const values = db.prepare("SELECT value FROM weapon_refinement_parameters WHERE weapon_id='ExaiphanesBlade' AND parameter=? ORDER BY refinement")
+    const ranks = (key: string) => values.all(key).map(row => row.value)
+    expect(ranks("atk_")).toEqual([0.16, 0.20, 0.24, 0.32, 0.40])
+    expect(ranks("critDMGPerResonatedElement_")).toEqual([0, 0.06, 0.06, 0.06, 0.06])
+    expect(ranks("energyRestored")).toEqual([3, 3, 5, 5, 5])
+    const source = db.prepare("SELECT value FROM metadata WHERE key=?")
+      .get("source:7.2:src/data/ChineseSimplified/weapons/exaiphanesblade.json")
+    expect(JSON.parse(String(source?.value)).id).toBe(11521)
+  })
+
   it("rejects missing, corrupt and incompatible inputs without modifying the baseline", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "increment-")))
     try {

@@ -26,6 +26,10 @@ export function appendSnapshot(db: DatabaseSync, prepared: Awaited<ReturnType<ty
   db.exec("BEGIN IMMEDIATE")
   try {
     appendDelta(db)
+    const addRank = db.prepare("INSERT INTO weapon_refinement_parameters (weapon_id, parameter, refinement, value) VALUES (?,?,?,?)")
+    prepared.swordRanks.forEach((row, index) => {
+      for (const [key, value] of Object.entries(row)) addRank.run(additions.sword.id, key, index + 1, value)
+    })
     const insert = db.prepare("INSERT INTO character_constellations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
     for (const { id, path, sha, content, ranks } of prepared.descriptions) {
       db.prepare("INSERT INTO character_constellation_sources VALUES (?,?,?)").run(path, sha, content)

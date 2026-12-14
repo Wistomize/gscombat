@@ -4,7 +4,7 @@ import { join } from "node:path"
 import type { DatabaseSync } from "node:sqlite"
 import lock from "../../sources/7.2.lock.json" with { type: "json" }
 import type { GiStatsDocument } from "../../src/types.js"
-import { data, hash, loadPinnedJson, object, text, type Mappings } from "../genshin-db/input.js"
+import { data, hash, loadPinnedJson, object, refinementNumber, text, type Mappings } from "../genshin-db/input.js"
 import { normalize } from "../genshin-db/normalize.js"
 
 export const characters = [
@@ -16,7 +16,24 @@ export const characters = [
 const weapon = { id: "StarsealedEdict", key: "starsealededict" }
 const refinementNames = ["critDMG_", "eleMas", "eleMasPerStack", "stellarSuperconductCritDMG_"]
 const slots = ["auto", "skill", "burst"]
-export const additions = { characters, weapon, refinementNames, sources: lock.sources }
+const sword = { id: "ExaiphanesBlade", key: "exaiphanesblade", critPerElementFromR2: 0.06 }
+export const additions = { characters, weapon, refinementNames, sword, sources: lock.sources }
+
+// The original weapon row has no refinement columns. R1 includes duration and cooldown,
+// while R2–R5 only store ATK and energy; the per-element bonus is in the reviewed wording.
+function swordParameters(inputs: Map<string, unknown>) {
+  const record = data(inputs, "ChineseSimplified/weapons/" + sword.key)
+  equal(record.id, 11521)
+  return [1, 2, 3, 4, 5].map(rank => {
+    const values = object(record["r" + rank]).values
+    ok(Array.isArray(values) && values.length === (rank === 1 ? 4 : 2))
+    return {
+      atk_: refinementNumber(values[0]),
+      critDMGPerResonatedElement_: rank === 1 ? 0 : sword.critPerElementFromR2,
+      energyRestored: refinementNumber(values[rank === 1 ? 2 : 1])
+    }
+  })
+}
 
 function mappings(inputs: Map<string, unknown>): Mappings {
   return {
@@ -114,5 +131,5 @@ export async function prepareIncrement(baseline: DatabaseSync, cache: string, of
     return { id, path, sha, content: bytes.toString("utf8"), ranks }
   })
   const delta = { ...document, char: { ...document.char, data: entities, skillParam: skills } }
-  return { delta, descriptions, inputs }
+  return { delta, descriptions, inputs, swordRanks: swordParameters(inputs) }
 }

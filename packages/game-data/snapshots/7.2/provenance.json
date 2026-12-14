@@ -77,6 +77,11 @@
       "eleMasPerStack",
       "stellarSuperconductCritDMG_"
     ],
+    "sword": {
+      "id": "ExaiphanesBlade",
+      "key": "exaiphanesblade",
+      "critPerElementFromR2": 0.06
+    },
     "sources": {
       "genshinDb": {
         "repo": "theBowja/genshin-db",
@@ -97,6 +102,7 @@
           "src/data/ChineseSimplified/constellations/mitya.json": "7fdd9dca3564b4c6b1e6bf1a4e907ec2e3000a2295bb7ba0fb2b6486f880fae9",
           "src/data/ChineseSimplified/talents/valeriy.json": "9305e2281e536437ae5326e1f89cb0429356f54a66ccf6d1f48ed25718e528a9",
           "src/data/ChineseSimplified/constellations/valeriy.json": "2335850fcf5689eeeceb42406b2463e36887a92fe76930b93111ca7a236e02d5",
+          "src/data/ChineseSimplified/weapons/exaiphanesblade.json": "29ec45193168f11d983f86ccdbb285fc831fd4ba147a61c1879e799936f09f5c",
           "src/data/ChineseSimplified/weapons/starsealededict.json": "c45a97ce2b5fcb11b438d8662e36115c912bcf764befbee4b14244e1845906e2"
         }
       },

@@ -33,7 +33,9 @@
 ### 7.2 增量数据与展示资源
 
 - [genshin-db](https://github.com/theBowja/genshin-db/tree/8e5badd60b5d894284ccc927a56c9683529d2592)：
-  米提亚、瓦列里、秘星典谕的数值、曲线、天赋、命座原文和精炼。仅追加这三项，原有 7.1 事实和出处不变。
+  米提亚、瓦列里、秘星典谕的数值、曲线、天赋、命座原文和精炼。另从同一提交的
+  [星锋剑中文数据](https://github.com/theBowja/genshin-db/blob/8e5badd60b5d894284ccc927a56c9683529d2592/src/data/ChineseSimplified/weapons/exaiphanesblade.json)
+  补入五档命中加攻、每种已共鸣元素的暴伤和回能，原有 7.1 事实和出处不变。
 - [Genshin Optimizer](https://github.com/frzyc/genshin-optimizer/tree/3872c9d0574b0918522a5cc72eb0036bb59f73ca)
   与 [AnimeGameData](https://github.com/DimbreathBot/AnimeGameData/tree/a311cd77d7dafbd2bedc7d3cac4e986c6125b586)：
   固有精通、被动与命座参数及技能映射校验。固定输入及摘要见

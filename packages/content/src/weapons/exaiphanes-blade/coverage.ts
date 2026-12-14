@@ -1,8 +1,8 @@
 import { weaponSource, type EquipmentCoverageEntry } from "../../equipment-coverage.js"
 
-/** Reviewed 7.0 coverage for Exaiphanes Blade. */
+/** Resonance 7/6/5 all reach level 90. The first legal rank is the default. */
 export const equipmentCoverage = {
-  comparison: { level: 90, ascension: 6, refinements: [3] },
+  comparison: { level: 90, ascension: 6, refinements: [5, 4, 3] },
   clauses: [
     {
       effectIds: ["weapon.exaiphanes-blade.traveler.resonated-elements.crit-damage"],

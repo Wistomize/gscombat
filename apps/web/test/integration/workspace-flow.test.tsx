@@ -371,16 +371,24 @@ describe("build editor artifact display", () => {
       expect(document.querySelector('[data-updated="true"]')).toBeNull()
     } finally { vi.useRealTimers() }
   })
-  it("selects Exaiphanes at resonance five with real R3 and clamps its level to 90", async () => {
+  it("preserves saved Exaiphanes R3 and defaults a fresh selection to resonance seven at 90/R5", async () => {
     const build = { ...raidenNationalBuiltinScenario.primary, characterId: "Jean", buildId: "local.special-weapon",
       source: { kind: "local" as const },
-      weapon: { weaponId: "ExaiphanesBlade", level: 80, ascension: 6, refinement: 1 } }
+      weapon: { weaponId: "ExaiphanesBlade", level: 90, ascension: 6, refinement: 3 } }
     saveBuildLibrary(window.localStorage, [build])
     await render(createElement(ConfigurationWorkspace, { catalog: webCatalog,
       initialScenario: { ...raidenNationalBuiltinScenario, primary: build, teammates: [] } }))
     await click(findButton("查看配置"))
     await click(document.querySelector<HTMLButtonElement>(".configurationEditButton"))
+    const rank = () => document.querySelector<HTMLSelectElement>('.weaponGrid select[aria-label="精炼"]')!
+    expect(rank().value).toBe("3")
+    await changeSelect(document.querySelector<HTMLSelectElement>(".weaponGrid select"), "FavoniusSword")
     await changeSelect(document.querySelector<HTMLSelectElement>(".weaponGrid select"), "ExaiphanesBlade")
+    expect(rank().value).toBe("5")
+    expect([...rank().options].map(option => option.value)).toEqual(["5", "4", "3"])
+    await changeSelect(rank(), "4")
+    expect(rank().value).toBe("4")
+    await changeSelect(rank(), "5")
     const level = document.querySelector<HTMLInputElement>('.weaponGrid input[type="number"]')
     expect(level?.max).toBe("90")
     await changeInput(level, "79.9")
@@ -390,7 +398,7 @@ describe("build editor artifact display", () => {
     await click(findButton("保存配置"))
     await flushAsyncWork()
     expect(loadBuildLibrary(window.localStorage, []).builds.find((entry) => entry.buildId === build.buildId)?.weapon)
-      .toEqual({ weaponId: "ExaiphanesBlade", level: 90, ascension: 6, refinement: 3 })
+      .toEqual({ weaponId: "ExaiphanesBlade", level: 90, ascension: 6, refinement: 5 })
   })
   it("follows Mizuki's snack picker and only offers other teammates for the C4 heal", async () => {
     const primary = { ...raidenNationalBuiltinScenario.primary, characterId: "YumemizukiMizuki", constellation: 4,
