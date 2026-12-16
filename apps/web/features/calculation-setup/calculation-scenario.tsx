@@ -339,34 +339,41 @@ export function CalculationScenario({
                 }))}
               />
             </label>
-            {targetAction?.scenarioParameters?.map((parameter) => (
-              <label key={parameter.id}>
-                <span>{parameter.label}</span>
-                {parameter.allowedValues ? <select
-                  aria-label={`${parameter.label}数值`}
-                  value={conditions.actionParameters?.[parameter.id] ?? parameter.defaultValue}
-                  onChange={(event) => onConditionsChange((current) => ({
-                    ...current,
-                    actionParameters: { ...current.actionParameters, [parameter.id]: Number(event.target.value) }
-                  }))}
-                >
-                  {parameter.allowedValues.map((value) => <option key={value} value={value}>{value}</option>)}
-                </select> : <input
-                  aria-label={`${parameter.label}数值`}
-                  max={parameter.maximumValue}
-                  min={parameter.minimumValue}
-                  type="number"
-                  value={conditions.actionParameters?.[parameter.id] ?? parameter.defaultValue}
-                  onChange={(event) => onConditionsChange((current) => ({
-                    ...current,
-                    actionParameters: {
-                      ...current.actionParameters,
-                      [parameter.id]: numberValue(event.target.value, parameter.defaultValue)
-                    }
-                  }))}
-                />}
-              </label>
-            ))}
+            {targetAction?.scenarioParameters?.map((parameter) => {
+              const range = getScenarioParameterRange(parameter, targetBuild.constellation)
+              const values = parameter.allowedValues?.filter(value => value >= range.minimumValue && value <= range.maximumValue)
+              if (values && range.minimumValue === range.maximumValue) return null
+              const binary = parameter.minimumValue === parameter.maximumValue && values?.length === 2 &&
+                values[0] === 0 && values[1] === 1
+              return (
+                <label key={parameter.id}>
+                  <span>{parameter.label}</span>
+                  {values ? <select
+                    aria-label={`${parameter.label}数值`}
+                    value={conditions.actionParameters?.[parameter.id] ?? parameter.defaultValue}
+                    onChange={(event) => onConditionsChange((current) => ({
+                      ...current,
+                      actionParameters: { ...current.actionParameters, [parameter.id]: Number(event.target.value) }
+                    }))}
+                  >
+                    {values.map(value => <option key={value} value={value}>{binary ? (value ? "开" : "关") : value}</option>)}
+                  </select> : <input
+                    aria-label={`${parameter.label}数值`}
+                    max={parameter.maximumValue}
+                    min={parameter.minimumValue}
+                    type="number"
+                    value={conditions.actionParameters?.[parameter.id] ?? parameter.defaultValue}
+                    onChange={(event) => onConditionsChange((current) => ({
+                      ...current,
+                      actionParameters: {
+                        ...current.actionParameters,
+                        [parameter.id]: numberValue(event.target.value, parameter.defaultValue)
+                      }
+                    }))}
+                  />}
+                </label>
+              )
+            })}
           </div>
           <div className="scenarioToggles">
             {targetAction?.supportsArrowWeakPoint ? <label className="toggleRow"><span>本次箭命中要害（所有武器共用）</span>

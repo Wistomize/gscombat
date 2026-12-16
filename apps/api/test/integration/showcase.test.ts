@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { evaluateScenario } from "@gscombat/analyzer"
+import { raidenNationalBuiltinBuild, raidenNationalBuiltinScenario } from "@gscombat/content"
+import { DEFAULT_GAME_DATA_PATH, GameDataRepository } from "@gscombat/game-data"
 import { buildApp } from "../../src/app.js"
 import { EnkaShowcaseClient, normalizeEnkaShowcase } from "../../src/services/showcase/client.js"
-import { showcaseCharacterMetadata, showcaseWeaponMetadata } from "../../src/services/showcase/metadata.js"
+import { showcaseArtifactMetadata, showcaseCharacterMetadata, showcaseWeaponMetadata } from "../../src/services/showcase/metadata.js"
 
 const artifactSlots = [
   ["EQUIP_BRACER", "FIGHT_PROP_HP", 4780, 94513],
@@ -133,10 +136,11 @@ describe("Enka showcase normalization", () => {
       }
     })
 
-    const result = normalizeEnkaShowcase({ avatarInfoList, ttl: 60 }, "123456789", "7.2")
+    const result = normalizeEnkaShowcase({ avatarInfoList, ttl: 60 }, "123456789", "7.3")
 
-    expect(result.builds).toHaveLength(122)
+    expect(result.builds).toHaveLength(124)
     for (const [id, avatarId, skillIds] of [
+      ["Anastasya", 10000149, [11491, 11492, 11495]], ["Danica", 10000147, [11471, 11472, 11475]],
       ["Mitya", 10000136, [11361, 11362, 11364]], ["Valeriy", 10000137, [30601, 30602, 30605]]
     ] as const) {
       expect(characters.find(entry => entry.characterId === id)).toMatchObject({ avatarId, skillIds })
@@ -148,6 +152,52 @@ describe("Enka showcase normalization", () => {
     expect(new Set(result.builds.map((build) => build.characterId))).toEqual(
       new Set(characters.map((character) => character.characterId))
     )
+  })
+
+  it("covers all incremental set items including the nonstandard 23871–23880 block", () => {
+    for (const [setId, first] of [["EpochalAdvent", 23861], ["EmpyreanSojourn", 23871]] as const) {
+      const ids = showcaseArtifactMetadata.filter(entry => entry.setId === setId).map(entry => entry.itemId)
+      expect(ids).toHaveLength(30)
+      expect(ids).toEqual(expect.arrayContaining(Array.from({ length: 10 }, (_, i) => first + i)))
+    }
+    for (const [itemId, weaponId] of [[15517, "Silverdawn"], [12517, "TorrentsOfSpring"], [12438, "BlazingLionfang"]]) {
+      expect(showcaseWeaponMetadata.find(entry => entry.itemId === itemId)?.weaponId).toBe(weaponId)
+    }
+  })
+
+  it("matches imported 7.3 builds and manually configured damage with C3/C5 unlocked", () => {
+    using db = new GameDataRepository(DEFAULT_GAME_DATA_PATH)
+    const cases = [
+      [10000149, "Anastasya", 15517, "Silverdawn", 49503, "EpochalAdvent", "anastasya.normal.glory"],
+      [10000147, "Danica", 12517, "TorrentsOfSpring", 50503, "EmpyreanSojourn", "danica.burst.rite"]
+    ] as const
+    const avatarInfoList = cases.map(([avatarId, , itemId, , base]) => ({
+      avatarId, propMap: { 1002: { val: "6" }, 4001: { val: "90" } },
+      talentIdList: [1, 2, 3, 4, 5],
+      skillLevelMap: Object.fromEntries([1, 2, 5].map((suffix, i) => [(avatarId % 1000) * 10 + 10000 + suffix, 8 + i])),
+      equipList: [
+        { flat: { itemType: "ITEM_WEAPON" }, itemId, weapon: { affixMap: { 1: 2 }, level: 90, promoteLevel: 6 } },
+        ...createArtifactEquips().map((piece, i) => ({ ...piece, itemId: base + (i + 1) * 10 }))
+      ]
+    }))
+    const imported = normalizeEnkaShowcase({ avatarInfoList, ttl: 60 }, "123456789", "7.3").builds
+    const manual = cases.map(([, characterId, , weaponId, , setId]) => ({
+      ...structuredClone(raidenNationalBuiltinBuild), characterId, buildId: "manual." + characterId,
+      weapon: { weaponId, refinement: 3, level: 90, ascension: 6 }, talents: { normal: 8, skill: 9, burst: 10 },
+      level: 90, ascension: 6, constellation: 5,
+      artifacts: raidenNationalBuiltinBuild.artifacts.map(piece => ({ ...piece, setId,
+        substats: [{ stat: "crit_damage" as const, value: 0.14 }, { stat: "atk_percent" as const, value: 0.099 }] }))
+    }))
+    for (const [, id, , , , setId, targetActionId] of cases) {
+      const fromShowcase = imported.find(b => b.characterId === id)!
+      expect(fromShowcase.artifacts.map(a => a.setId)).toEqual(Array(5).fill(setId))
+      const damage = (party: typeof imported) => evaluateScenario({
+        ...raidenNationalBuiltinScenario, primary: party.find(b => b.characterId === id)!,
+        teammates: party.filter(b => b.characterId !== id), externalBuffs: [], targetActionId,
+        conditions: { activeEffectIds: [], enemyCount: 1 }
+      }, db).actionExpectedDamage
+      expect(damage(imported)).toBeCloseTo(damage(manual), 6)
+    }
   })
 
   it("resolves Traveler gender, element, and talent IDs from skillDepotId", () => {

@@ -13,6 +13,7 @@ export interface FieldContext {
   /** Source-owned choices survive recipient/contributor changes without changing the actual foreground. */
   readonly weaponEffectChoices?: Readonly<Record<string, Readonly<Record<string, string>>>>
   readonly actionOwnerBuildId: string
+  readonly actionId?: string
   readonly actionOwnerStatCaptureFieldPresence?: "on_field" | "off_field"
   readonly actionOwnerSnapshotStats?: CombatActionMetadata["snapshotStats"]
   /** With no known foreground, damage owners default to off-field; support owners may be unknown. */
@@ -41,7 +42,7 @@ export function resolveFieldContext(
     throw new AnalysisInputError("invalid_field_presence", "所选前台角色与当前指标的前后台要求冲突")
   }
   return {
-    actionOwnerBuildId: owner.buildId,
+    actionOwnerBuildId: owner.buildId, actionId: action.id,
     ...(action.statCaptureFieldPresence ? { actionOwnerStatCaptureFieldPresence: action.statCaptureFieldPresence } : {}),
     ...(action.snapshotStats ? { actionOwnerSnapshotStats: action.snapshotStats } : {}),
     onFieldBuildId: onFieldBuildId ?? (requiredPresence === "off_field" ? null : owner.buildId),

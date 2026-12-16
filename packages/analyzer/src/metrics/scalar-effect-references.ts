@@ -78,7 +78,9 @@ export function isScalarReferencedEffectCompatible(
     return effect.target === "attackPercent"
   }
   if (metric.scalingStat === "attack") {
-    return effect.target === "flatAttack" && effect.statResolutionStage === "post_source_attack_share"
+    return effect.target === "flatAttack" && (effect.statResolutionStage === "post_source_attack_share" ||
+      (metric.semantic === "attack_buff" && metric.unit === "attack" && metric.sourceAttackSnapshot === "before_share" &&
+        effect.value.kind === "source_final_attack" && effect.value.sourceAttackSnapshot === "before_share"))
   }
   if (metric.scalingStat !== "elementalMastery" || effect.value.kind !== "final_elemental_mastery") return false
   if (metric.semantic === "bloom_related_reaction_flat_damage_addition") {

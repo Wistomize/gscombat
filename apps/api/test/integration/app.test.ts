@@ -255,15 +255,15 @@ describe("API", () => {
     expect(response.statusCode).toBe(200)
     expect(response.json()).toMatchObject({
       counts: {
-        artifactSets: 63,
-        characterSkillParameterGroups: 1806,
-        characterSkillParameters: 48067,
-        characters: 123,
-        weapons: 254
+        artifactSets: 65,
+        characterSkillParameterGroups: 1832,
+        characterSkillParameters: 49389,
+        characters: 125,
+        weapons: 257
       },
-      gameVersion: "7.2",
+      gameVersion: "7.3",
       schemaVersion: 2,
-      upstreamCommit: "8e5badd60b5d894284ccc927a56c9683529d2592"
+      upstreamCommit: "663f2f3ea151be236d223b7fc3860df101edfac4"
     })
   })
 
@@ -878,10 +878,10 @@ describe("API", () => {
     expect(response.json()).toMatchObject({
       readinessCounts: {
         missing_talent_parameters: 0,
-        ready_for_semantic_authoring: 122,
+        ready_for_semantic_authoring: 124,
         requires_explicit_variant_binding: 1
       },
-      totalStaticCharacters: 123,
+      totalStaticCharacters: 125,
       unboundTalentParameterOwnerIds: [
         "TravelerAnemoF",
         "TravelerAnemoM",

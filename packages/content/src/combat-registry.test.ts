@@ -137,20 +137,20 @@ describe("character combat coverage registry", () => {
     const nonTravelerMappings = coverage
       .filter((entry) => entry.characterId !== "Aloy" && entry.characterId !== "Traveler")
       .flatMap((entry) => entry.talentLevelConstellationBonuses ?? [])
-    expect(nonTravelerMappings).toHaveLength(242)
+    expect(nonTravelerMappings).toHaveLength(246)
     expect(nonTravelerMappings.every((bonus) => bonus.travelerElement === undefined && bonus.value === 3)).toBe(true)
-    expect(nonTravelerMappings.filter((bonus) => bonus.minimumSourceConstellation === 3)).toHaveLength(121)
-    expect(nonTravelerMappings.filter((bonus) => bonus.minimumSourceConstellation === 5)).toHaveLength(121)
+    expect(nonTravelerMappings.filter((bonus) => bonus.minimumSourceConstellation === 3)).toHaveLength(123)
+    expect(nonTravelerMappings.filter((bonus) => bonus.minimumSourceConstellation === 5)).toHaveLength(123)
 
     const allMappings = [...nonTravelerMappings, ...(traveler.talentLevelConstellationBonuses ?? [])]
-    expect(allMappings).toHaveLength(256)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3)).toHaveLength(128)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5)).toHaveLength(128)
+    expect(allMappings).toHaveLength(260)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3)).toHaveLength(130)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5)).toHaveLength(130)
     expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "normal")).toHaveLength(8)
     expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "skill")).toHaveLength(67)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "burst")).toHaveLength(53)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 3 && bonus.talentSlot === "burst")).toHaveLength(55)
     expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "normal")).toHaveLength(2)
-    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "skill")).toHaveLength(54)
+    expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "skill")).toHaveLength(56)
     expect(allMappings.filter((bonus) => bonus.minimumSourceConstellation === 5 && bonus.talentSlot === "burst")).toHaveLength(72)
 
     const travelerElements = ["anemo", "geo", "electro", "dendro", "hydro", "pyro", "cryo"] as const

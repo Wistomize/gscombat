@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "gameVersion": "7.3",
+  "dataSha256": "daaea03a9ef1eb1ead2c4294c2b10539fba4166b26c2b84097704edc2bd0fe7c",
+  "dataUrl": "https://github.com/Wistomize/gscombat/blob/main/packages/game-data/snapshots/7.3/provenance.json",
+  "upstreamCommit": "663f2f3ea151be236d223b7fc3860df101edfac4",
+  "upstreamCommittedAt": "2026-12-15T23:46:09Z",
+  "upstreamRepository": "https://github.com/DimbreathBot/AnimeGameData",
+  "upstreamLicense": "NOASSERTION"
+}

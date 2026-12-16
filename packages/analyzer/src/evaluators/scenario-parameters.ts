@@ -1,4 +1,4 @@
-import type { CombatActionMetadata } from "@gscombat/content"
+import { getCharacterCombatDefinition, type CombatActionMetadata } from "@gscombat/content"
 import type { ConstellationObserver, ObservedCapabilityRead } from "../core/constellation-observation.js"
 import { AnalysisInputError } from "../core/errors.js"
 import { assertPreparedParameterGate, matchesPreparedParameterGate, resolvePreparedActionParameters,
@@ -93,6 +93,7 @@ export function resolveActionScenarioParameters(
       observer?.parameterCapabilities?.(preparationContext.build.buildId, action.id, definition.id, reads)
     }
   }
+  if (definitions.length && preparationContext) applyStellarPreparation(action, preparationContext, resolved)
   if (observations && observer && preparationContext) for (const { definition, range, input, eligible } of observations.values()) {
     const rejected = `参数“${definition.label}”的正式有效资格不满足，本次有效值置0，不改保存输入。`
     definition.rangeBySourceConstellation?.forEach((candidate, index) => {
@@ -125,6 +126,37 @@ interface ResolvedActionScenarioParameterRange {
   readonly defaultValue: number
   readonly maximumValue: number
   readonly minimumValue: number
+}
+
+/** Resolve one clean snapshot per parameter, even if several hits reference the same count. */
+function applyStellarPreparation(action: CombatActionMetadata, context: PreparedActionParameterContext,
+  resolved: Map<string, number>): void {
+  const events = action.timeline?.damageEvents ?? []
+  const applications = action.specialReaction?.stellarStoredElementalApplicationsParameterId ??
+    events.find(event => event.specialReaction?.stellarStoredElementalApplicationsParameterId)
+      ?.specialReaction?.stellarStoredElementalApplicationsParameterId
+  const vortex = events.find(event => event.stellarSwirlReaction?.event === "vortex")?.stellarSwirlReaction?.vortexLevel
+  if (!applications && typeof vortex !== "object") return
+  const party = [context.build, ...context.teammates]
+  const preparation = party.flatMap(member => {
+    const rule = getCharacterCombatDefinition(member.characterId)?.stellarPreparation
+    return rule && member.ascension >= rule.minimumSourceAscension ? [rule] : []
+  })[0]
+  if (typeof vortex === "object" && preparation) {
+    const count = resolved.get(vortex.parameterId)
+    if (count !== undefined) resolved.set(vortex.parameterId, Math.max(count, preparation.minimumVortexStacks))
+  }
+  if (!applications) return
+  const definition = action.scenarioParameters?.find(entry => entry.id === applications)
+  const input = resolved.get(applications)
+  if (!definition || input === undefined || (!preparation && !action.requiresPolarStarField)) return
+  const field = matchesPreparedParameterGate({ triggerCapability: {
+    kind: "polar_star_field", provider: "party", recipient: "source"
+  } }, context) || matchesPreparedParameterGate({ triggerCapability: {
+    kind: "reaction_trigger", provider: "party", recipient: "source", reactionFamily: "stellar_superconduct"
+  } }, context)
+  if (field && preparation) resolved.set(applications, Math.min(definition.maximumValue, input + preparation.additionalApplications))
+  else if (!field && action.requiresPolarStarField) resolved.set(applications, 0)
 }
 
 /** Resolves the highest applicable constellation-specific bounds for one action snapshot input. */

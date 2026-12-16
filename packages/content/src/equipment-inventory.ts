@@ -33,9 +33,12 @@ export interface EquipmentInventorySource {
   readonly weaponNameAggregateSha256: string
 }
 
-/** 7.1 and 7.2 additions retain their own source rather than relabelling the inherited 7.0 inventory. */
+/** Post-7.0 additions retain their own source rather than relabelling the inherited 7.0 inventory. */
 export const weaponInventory: readonly WeaponInventoryEntry[] = [
   ...weaponInventoryGenerated,
+  { id: "Silverdawn", label: "银昼", rarity: 5, weaponType: "bow" },
+  { id: "TorrentsOfSpring", label: "春潮", rarity: 5, weaponType: "claymore" },
+  { id: "BlazingLionfang", label: "炎烈狮牙", rarity: 4, weaponType: "claymore" },
   { id: "NewBough", label: "新枝", rarity: 4, weaponType: "sword" },
   { id: "Silverlight", label: "银釭", rarity: 4, weaponType: "sword" },
   { id: "StarsealedEdict", label: "秘星典谕", rarity: 5, weaponType: "catalyst" },
@@ -44,5 +47,9 @@ export const weaponInventory: readonly WeaponInventoryEntry[] = [
   { id: "HymnOfTheMaelstrom", label: "漩流颂歌", rarity: 5, weaponType: "catalyst" },
   { id: "BreezeborneRefrain", label: "柔风游弦", rarity: 4, weaponType: "bow" }
 ]
-export const artifactSetInventory: readonly ArtifactSetInventoryEntry[] = artifactSetInventoryGenerated
+export const artifactSetInventory: readonly ArtifactSetInventoryEntry[] = [
+  ...artifactSetInventoryGenerated,
+  { id: "EpochalAdvent", label: "肇史之遗", setBonuses: [2, 4] },
+  { id: "EmpyreanSojourn", label: "遥天奉翠华引", setBonuses: [2, 4] }
+]
 export const pinnedEquipmentInventorySource: EquipmentInventorySource = equipmentInventorySource

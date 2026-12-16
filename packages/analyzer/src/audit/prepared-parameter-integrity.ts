@@ -12,7 +12,7 @@ const capabilityKinds = new Set([
   "hp_loss", "healing", "shield", "self_aura", "normal_attack_infusion", "bond_of_life_change", "bond_of_life_gain",
   "damage_taken", "damage_hit", "reaction_conversion", "special_reaction_damage", "plunge_access", "skill_cast",
   "skill_reset", "nightsoul_state", "energy_spend", "particle_generation", "talent_cooldown_multiplier",
-  "reaction_trigger", "elemental_normal_hit"
+  "reaction_trigger", "elemental_normal_hit", "polar_star_field"
 ])
 const reactionFamilies = new Set([
   "any", "electro_charged", "swirl", "bloom", "bloom_family", "burning", "crystallize", "ordinary_crystallize",

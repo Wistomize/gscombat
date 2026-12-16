@@ -18,17 +18,20 @@ afterEach(async () => {
 })
 
 describe("selected Build constellation gates use the shared Catalog", () => {
-  it.each(["Mitya", "Valeriy"])("renders the reviewed 7.2 metrics and rank gates for %s", async characterId => {
+  it.each([
+    ["Mitya", "StarsealedEdict", 4, 0], ["Valeriy", "DullBlade", 2, 2],
+    ["Danica", "TorrentsOfSpring", 4, 2], ["Anastasya", "Silverdawn", 7, 0]
+  ] as const)("renders the reviewed metrics and rank gates for %s", async (characterId, weaponId, damage, support) => {
     const character = webCatalog.characters.find(entry => entry.characterId === characterId)!
-    expect(character.primaryActions).toHaveLength(characterId === "Mitya" ? 4 : 2)
-    expect(character.supportMetrics).toHaveLength(characterId === "Mitya" ? 0 : 2)
+    expect(character.primaryActions).toHaveLength(damage)
+    expect(character.supportMetrics).toHaveLength(support)
     const container = document.createElement("div")
     document.body.append(container)
     root = createRoot(container)
-    for (const constellation of [3, 4, 0]) {
+    for (const constellation of [3, 4, 5, 6, 0]) {
       const owner: CharacterBuild = { ...structuredClone(raidenNationalBuiltinScenario.primary),
-        characterId, constellation, buildId: "test.7.2",
-        weapon: { weaponId: characterId === "Mitya" ? "StarsealedEdict" : "DullBlade", refinement: 1, level: 90, ascension: 6 } }
+        characterId, constellation, buildId: "test.increment",
+        weapon: { weaponId, refinement: 1, level: 90, ascension: 6 } }
       await act(async () => root?.render(createElement(CalculationTargetSelector, {
         catalog: webCatalog, partyBuilds: [owner], ready: true, targetBuildId: owner.buildId, targetCharacter: character,
         targetActionId: character.primaryActions[0]!.id, supportMetricId: character.supportMetrics[0]?.id ?? "",
@@ -36,7 +39,8 @@ describe("selected Build constellation gates use the shared Catalog", () => {
       })))
       const labels = [...container.querySelectorAll(".metricGroups button")].map(button => button.textContent)
       expect(container.textContent).not.toContain("命座原文")
-      expect(labels).toHaveLength(characterId === "Mitya" && constellation < 4 ? 3 : 4)
+      const locked = characterId === "Mitya" && constellation < 4 ? 1 : characterId === "Anastasya" && constellation < 6 ? 2 : 0
+      expect(labels).toHaveLength(damage + support - locked)
       for (const metric of [...character.primaryActions, ...character.supportMetrics]) {
         expect(labels.includes(metric.label)).toBe(constellation >= (metric.minimumSourceConstellation ?? 0))
       }

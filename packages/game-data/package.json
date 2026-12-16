@@ -17,6 +17,7 @@
     "snapshot:update": "tsx tools/update-snapshot.ts",
     "snapshot:update:7.1": "tsx tools/update-7.1.ts",
     "snapshot:update:7.2": "tsx tools/update-7.2.ts",
+    "snapshot:update:7.3": "tsx tools/update-7.3.ts",
     "snapshot:constellations": "tsx tools/import-constellations.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

@@ -1494,6 +1494,8 @@ export interface CombatActionMetadata {
   /** Independent Moon or stellar formula metadata for a single explicitly declared damage action. */
   readonly specialReaction?: CombatDirectSpecialReactionConfig
   /** Bounded, action-owned input state such as current projectile hits or stored resource count. */
+  /** Native direct Stellar hits can exist without a field, but cannot borrow its stored applications. */
+  readonly requiresPolarStarField?: true
   readonly scenarioParameters?: readonly CombatActionIntegerScenarioParameter[]
   /** Read-only preparation from actual source/party qualifications, never supplied by players. */
   readonly preparedParameters?: readonly CombatActionPreparedParameter[]
@@ -1517,6 +1519,12 @@ export interface CombatActionMetadata {
 
 /** Content-level declaration for one character's combat coverage. */
 export interface CharacterCombatCoverage {
+  /** Party-wide effective counts; raw inputs retain their original ranges and values. */
+  readonly stellarPreparation?: {
+    readonly minimumSourceAscension: number
+    readonly additionalApplications: number
+    readonly minimumVortexStacks: number
+  }
   /** Unconditional source-owned outgoing healing, shared by heals and stat-derived damage coefficients. */
   readonly sourceHealingBonuses?: readonly Pick<Extract<CombatHealingSourceBonus, { readonly value: number }>,
     "label" | "value" | "minimumSourceAscension">[]

@@ -10,7 +10,7 @@ import { getCharacterBurstEnergyCost, listCharacterBurstEnergyCostCoverage } fro
 
 const standardBurstEnergyCosts = new Set([40, 50, 60, 70, 80, 90])
 const nonElementalEnergyCharacterIds = new Set(["Mavuika", "Skirk", "Traveler"])
-const gameDataPath = fileURLToPath(new URL("../../../game-data/snapshots/7.2/game-data.sqlite", import.meta.url))
+const gameDataPath = fileURLToPath(new URL("../../../game-data/snapshots/7.3/game-data.sqlite", import.meta.url))
 const travelerOwnerElementSegments: Readonly<Record<TravelerElement, string>> = {
   anemo: "Anemo",
   cryo: "Cryo",

@@ -30,6 +30,16 @@
 
 感谢 Genshin Optimizer 维护者整理可复现的游戏静态数据、名称和资产映射。
 
+### 7.3 增量数据与展示资源
+
+- [AnimeGameData 正式服原始表](https://github.com/DimbreathBot/AnimeGameData/tree/663f2f3ea151be236d223b7fc3860df101edfac4)：
+  仅提取安娜丝塔夏、达妮卡，银昼、春潮、炎烈狮牙，肇史之遗、遥天奉翠华引的增量。原始表未声明许可，不沿用旧库许可。
+  [输入摘要](../packages/game-data/sources/7.3.lock.json) 和 [版本台账](../packages/game-data/snapshots/7.3/provenance.json)。
+- [Enka 7.3 固定数据](https://github.com/EnkaNetwork/API-docs/tree/46a43ab586a6276685281a6996d453b4a33e4b45/store/gi)：
+  核对成长、技能顺序、精炼常驻属性与展示柜映射。两名角色、三把武器、十件圣遗物的本地缩略图取自 Enka UI，
+  原始文件链接及 SHA-256 见[图片清单](../apps/web/lib/visual-assets.generated.json) 的 `additionalSources["7.3"]`。
+- 重建：`pnpm --filter @gscombat/game-data snapshot:update:7.3`；固定输入齐全后可追加 `--offline`。保留 7.2 基线独立文件。
+
 ### 7.2 增量数据与展示资源
 
 - [genshin-db](https://github.com/theBowja/genshin-db/tree/8e5badd60b5d894284ccc927a56c9683529d2592)：
@@ -65,7 +75,7 @@
 
 - **API 与文档**：[Enka.Network](https://enka.network/)；
   [EnkaNetwork/API-docs](https://github.com/EnkaNetwork/API-docs)
-- **元数据固定提交**：`dc86b5dc06ad27d26c9a4df9f0b6ffd0417bf554`
+- **元数据固定提交**：`46a43ab586a6276685281a6996d453b4a33e4b45`
 - **本地证据**：`apps/api/src/showcase-metadata.generated.ts`
 - **使用方式**：`/api/uid/{uid}` 展示柜请求，以及固定角色、武器、圣遗物物品 ID 映射。
 

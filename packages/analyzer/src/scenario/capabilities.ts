@@ -87,6 +87,12 @@ export function findCapabilityProviders(input: {
     return capabilities.flatMap((capability) => {
       if (capability.kind !== input.requirement.kind) return []
       recordCapabilityCandidate(build.buildId, capability.id)
+      if (capability.shieldAction) {
+        if (capability.kind !== "shield") throw new Error(`Action gate on non-shield capability: ${capability.id}`)
+        const action = build.buildId === input.fieldContext.actionOwnerBuildId ? input.fieldContext.actionId : undefined
+        const rule = capability.shieldAction
+        if ("only" in rule ? action !== rule.only : action === rule.except) return []
+      }
       if (capability.onFieldSourceRelation !== undefined) {
         if (capability.onFieldSourceRelation !== "not_source") throw new Error(`Unsupported capability foreground relation: ${capability.id}`)
         const foreground = input.builds.find(member => member.buildId === input.fieldContext.onFieldBuildId)

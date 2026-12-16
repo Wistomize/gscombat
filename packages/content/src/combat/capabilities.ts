@@ -63,6 +63,8 @@ export interface CombatCapability {
   readonly sourceFieldPresence: CombatFieldPresence
   /** Requires an identified foreground teammate; an implicitly off-field owner is insufficient. */
   readonly onFieldSourceRelation?: "not_source"
+  /** Mutually exclusive shield forms; missing action means a teammate or the ordinary support preview. */
+  readonly shieldAction?: { readonly only: string } | { readonly except: string }
   readonly minimumSourceAscension?: number
   readonly minimumSourceConstellation?: number
   readonly minimumPartyElementCount?: { readonly elements: readonly TravelerElement[]; readonly count: number }

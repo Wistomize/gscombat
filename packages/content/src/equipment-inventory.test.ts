@@ -9,15 +9,15 @@ function sortedIds(entries: readonly { readonly id: string }[]): string[] {
 }
 
 describe("pinned equipment inventory", () => {
-  it("matches every 7.2 weapon and artifact set in the incremental game-data snapshot", () => {
-    using repository = new GameDataRepository(fileURLToPath(new URL("../../game-data/snapshots/7.2/game-data.sqlite", import.meta.url)))
+  it("matches every 7.3 weapon and artifact set in the incremental game-data snapshot", () => {
+    using repository = new GameDataRepository(fileURLToPath(new URL("../../game-data/snapshots/7.3/game-data.sqlite", import.meta.url)))
     const snapshotWeapons = repository.listWeapons()
     const snapshotArtifactSets = repository.listArtifactSets()
     const excludedWeaponIds = new Set(pinnedEquipmentInventorySource.excludedNonGenshinWeaponIds)
     const playerFacingSnapshotWeapons = snapshotWeapons.filter((weapon) => !excludedWeaponIds.has(weapon.id))
 
-    expect(snapshotWeapons).toHaveLength(254)
-    expect(snapshotArtifactSets).toHaveLength(63)
+    expect(snapshotWeapons).toHaveLength(257)
+    expect(snapshotArtifactSets).toHaveLength(65)
     expect(pinnedEquipmentInventorySource.excludedNonGenshinWeaponIds).toEqual(["QuantumCatalyst"])
     expect(sortedIds(weaponInventory)).toEqual(sortedIds(playerFacingSnapshotWeapons))
     expect(sortedIds(artifactSetInventory)).toEqual(sortedIds(snapshotArtifactSets))

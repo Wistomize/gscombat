@@ -7,6 +7,7 @@ import { alhaithamCombatCoverage as characterAlhaithamCoverage } from "../charac
 import { aloyCombatCoverage as characterAloyCoverage } from "../characters/aloy/combat.js"
 import { alyoshaCombatCoverage as characterAlyoshaCoverage } from "../characters/alyosha/combat.js"
 import { amberCombatCoverage as characterAmberCoverage } from "../characters/amber/combat.js"
+import { anastasyaCombatCoverage as characterAnastasyaCoverage } from "../characters/anastasya/combat.js"
 import { aratakiIttoCombatCoverage as characterAratakiIttoCoverage } from "../characters/arataki-itto/combat.js"
 import { arlecchinoCombatCoverage as characterArlecchinoCoverage } from "../characters/arlecchino/combat.js"
 import { baizhuCombatCoverage as characterBaizhuCoverage } from "../characters/baizhu/combat.js"
@@ -25,6 +26,7 @@ import { colleiCombatCoverage as characterColleiCoverage } from "../characters/c
 import { columbinaCombatCoverage as characterColumbinaCoverage } from "../characters/columbina/combat.js"
 import { cynoCombatCoverage as characterCynoCoverage } from "../characters/cyno/combat.js"
 import { dahliaCombatCoverage as characterDahliaCoverage } from "../characters/dahlia/combat.js"
+import { danicaCombatCoverage as characterDanicaCoverage } from "../characters/danica/combat.js"
 import { dehyaCombatCoverage as characterDehyaCoverage } from "../characters/dehya/combat.js"
 import { dilucCombatCoverage as characterDilucCoverage } from "../characters/diluc/combat.js"
 import { dionaCombatCoverage as characterDionaCoverage } from "../characters/diona/combat.js"
@@ -132,6 +134,7 @@ export const characterCombatCoverageRegistry: readonly CharacterCombatCoverage[]
   characterAloyCoverage,
   characterAlyoshaCoverage,
   characterAmberCoverage,
+  characterAnastasyaCoverage,
   characterAratakiIttoCoverage,
   characterArlecchinoCoverage,
   characterBaizhuCoverage,
@@ -150,6 +153,7 @@ export const characterCombatCoverageRegistry: readonly CharacterCombatCoverage[]
   characterColumbinaCoverage,
   characterCynoCoverage,
   characterDahliaCoverage,
+  characterDanicaCoverage,
   characterDehyaCoverage,
   characterDilucCoverage,
   characterDionaCoverage,

@@ -204,7 +204,7 @@ export const yumemizukiMizukiCombatCoverage: CharacterCombatCoverage={
       kind: "damage",
       scenarioParameters: [{
         id: "vortex_level",
-        label: "风旋等级（1–2级倍率2，3–6级倍率3）",
+        label: "风旋层数（1–2层倍率2，3–6层倍率3）",
         defaultValue: 6,
         minimumValue: 1,
         maximumValue: 6,

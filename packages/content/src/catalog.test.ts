@@ -183,7 +183,7 @@ describe("supported character catalog", () => {
       characterCatalogPresentation.map((character) => [character.characterId, character])
     )
 
-    expect(characterCatalogPresentationVersion).toBe("7.2.0")
+    expect(characterCatalogPresentationVersion).toBe("7.3.0")
     expect(new Set(characterCatalogPresentation.map((character) => character.characterId))).toHaveLength(
       characterCatalogPresentation.length
     )
@@ -367,6 +367,9 @@ describe("supported weapon catalog", () => {
       WhiteTassel: "白缨枪"
     }
     const officialLabels: Readonly<Record<string, string>> = {
+      Silverdawn: "银昼",
+      TorrentsOfSpring: "春潮",
+      BlazingLionfang: "炎烈狮牙",
       StarsealedEdict: "秘星典谕",
       NewBough: "新枝",
       Silverlight: "银釭",

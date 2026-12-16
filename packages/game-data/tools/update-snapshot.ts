@@ -12,12 +12,13 @@ const manifest = JSON.parse(readFileSync(sourcePath, "utf8")) as GameDataSourceM
 const snapshotDirectory = join(packageRoot, "snapshots", manifest.gameVersion)
 const databasePath = join(snapshotDirectory, "game-data.sqlite")
 
-if (manifest.gameVersion === "7.2" || manifest.gameVersion === "7.1") {
+if (manifest.gameVersion === "7.3" || manifest.gameVersion === "7.2" || manifest.gameVersion === "7.1") {
   const pinned = JSON.parse(readFileSync(join(packageRoot, "snapshots", manifest.gameVersion, "manifest.json"), "utf8")) as GameDataSourceManifest
   if (manifest.dataSha256 !== pinned.dataSha256 || manifest.upstreamCommit !== pinned.upstreamCommit) {
     throw new Error(`${manifest.gameVersion} incremental updater requires the pinned manifest`)
   }
-  if (manifest.gameVersion === "7.2") await import("./update-7.2.js")
+  if (manifest.gameVersion === "7.3") await import("./update-7.3.js")
+  else if (manifest.gameVersion === "7.2") await import("./update-7.2.js")
   else await import("./update-7.1.js")
 } else {
   console.log(`Downloading gi-stats at ${manifest.upstreamCommit}`)

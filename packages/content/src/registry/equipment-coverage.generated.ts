@@ -17,6 +17,8 @@ import { equipmentCoverage as artifactDesertPavilionChronicleCoverage } from "..
 import { equipmentCoverage as artifactDisenchantmentInDeepShadowCoverage } from "../artifacts/disenchantment-in-deep-shadow/coverage.js"
 import { equipmentCoverage as artifactEchoesOfAnOfferingCoverage } from "../artifacts/echoes-of-an-offering/coverage.js"
 import { equipmentCoverage as artifactEmblemOfSeveredFateCoverage } from "../artifacts/emblem-of-severed-fate/coverage.js"
+import { equipmentCoverage as artifactEmpyreanSojournCoverage } from "../artifacts/empyrean-sojourn/coverage.js"
+import { equipmentCoverage as artifactEpochalAdventCoverage } from "../artifacts/epochal-advent/coverage.js"
 import { equipmentCoverage as artifactFinaleOfTheDeepGalleriesCoverage } from "../artifacts/finale-of-the-deep-galleries/coverage.js"
 import { equipmentCoverage as artifactFlowerOfParadiseLostCoverage } from "../artifacts/flower-of-paradise-lost/coverage.js"
 import { equipmentCoverage as artifactFragmentOfHarmonicWhimsyCoverage } from "../artifacts/fragment-of-harmonic-whimsy/coverage.js"
@@ -93,6 +95,7 @@ import { equipmentCoverage as weaponBlackcliffSlasherCoverage } from "../weapons
 import { equipmentCoverage as weaponBlackcliffWarbowCoverage } from "../weapons/blackcliff-warbow/coverage.js"
 import { equipmentCoverage as weaponBlackmarrowLanternCoverage } from "../weapons/blackmarrow-lantern/coverage.js"
 import { equipmentCoverage as weaponBladeOfAtonementCoverage } from "../weapons/blade-of-atonement/coverage.js"
+import { equipmentCoverage as weaponBlazingLionfangCoverage } from "../weapons/blazing-lionfang/coverage.js"
 import { equipmentCoverage as weaponBloodsoakedRuinsCoverage } from "../weapons/bloodsoaked-ruins/coverage.js"
 import { equipmentCoverage as weaponBloodtaintedGreatswordCoverage } from "../weapons/bloodtainted-greatsword/coverage.js"
 import { equipmentCoverage as weaponBreezeborneRefrainCoverage } from "../weapons/breezeborne-refrain/coverage.js"
@@ -248,6 +251,7 @@ import { equipmentCoverage as weaponSerenitysCallCoverage } from "../weapons/ser
 import { equipmentCoverage as weaponSerpentSpineCoverage } from "../weapons/serpent-spine/coverage.js"
 import { equipmentCoverage as weaponSharpshootersOathCoverage } from "../weapons/sharpshooters-oath/coverage.js"
 import { equipmentCoverage as weaponSilverSwordCoverage } from "../weapons/silver-sword/coverage.js"
+import { equipmentCoverage as weaponSilverdawnCoverage } from "../weapons/silverdawn/coverage.js"
 import { equipmentCoverage as weaponSilverlightCoverage } from "../weapons/silverlight/coverage.js"
 import { equipmentCoverage as weaponSilvershowerHeartstringsCoverage } from "../weapons/silvershower-heartstrings/coverage.js"
 import { equipmentCoverage as weaponSkyriderGreatswordCoverage } from "../weapons/skyrider-greatsword/coverage.js"
@@ -294,6 +298,7 @@ import { equipmentCoverage as weaponThrillingTalesOfDragonSlayersCoverage } from
 import { equipmentCoverage as weaponThunderingPulseCoverage } from "../weapons/thundering-pulse/coverage.js"
 import { equipmentCoverage as weaponTidalShadowCoverage } from "../weapons/tidal-shadow/coverage.js"
 import { equipmentCoverage as weaponTomeOfTheEternalFlowCoverage } from "../weapons/tome-of-the-eternal-flow/coverage.js"
+import { equipmentCoverage as weaponTorrentsOfSpringCoverage } from "../weapons/torrents-of-spring/coverage.js"
 import { equipmentCoverage as weaponToukabouShigureCoverage } from "../weapons/toukabou-shigure/coverage.js"
 import { equipmentCoverage as weaponTravelersHandySwordCoverage } from "../weapons/travelers-handy-sword/coverage.js"
 import { equipmentCoverage as weaponTulaytullahsRemembranceCoverage } from "../weapons/tulaytullahs-remembrance/coverage.js"
@@ -335,6 +340,8 @@ export const reviewedEquipmentCoverageRegistry: readonly EquipmentCoverageEntry[
   artifactDisenchantmentInDeepShadowCoverage,
   artifactEchoesOfAnOfferingCoverage,
   artifactEmblemOfSeveredFateCoverage,
+  artifactEmpyreanSojournCoverage,
+  artifactEpochalAdventCoverage,
   artifactFinaleOfTheDeepGalleriesCoverage,
   artifactFlowerOfParadiseLostCoverage,
   artifactFragmentOfHarmonicWhimsyCoverage,
@@ -411,6 +418,7 @@ export const reviewedEquipmentCoverageRegistry: readonly EquipmentCoverageEntry[
   weaponBlackcliffWarbowCoverage,
   weaponBlackmarrowLanternCoverage,
   weaponBladeOfAtonementCoverage,
+  weaponBlazingLionfangCoverage,
   weaponBloodsoakedRuinsCoverage,
   weaponBloodtaintedGreatswordCoverage,
   weaponBreezeborneRefrainCoverage,
@@ -566,6 +574,7 @@ export const reviewedEquipmentCoverageRegistry: readonly EquipmentCoverageEntry[
   weaponSerpentSpineCoverage,
   weaponSharpshootersOathCoverage,
   weaponSilverSwordCoverage,
+  weaponSilverdawnCoverage,
   weaponSilverlightCoverage,
   weaponSilvershowerHeartstringsCoverage,
   weaponSkyriderGreatswordCoverage,
@@ -612,6 +621,7 @@ export const reviewedEquipmentCoverageRegistry: readonly EquipmentCoverageEntry[
   weaponThunderingPulseCoverage,
   weaponTidalShadowCoverage,
   weaponTomeOfTheEternalFlowCoverage,
+  weaponTorrentsOfSpringCoverage,
   weaponToukabouShigureCoverage,
   weaponTravelersHandySwordCoverage,
   weaponTulaytullahsRemembranceCoverage,

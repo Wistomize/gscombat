@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url"
 import { supportedCharacters, supportedWeapons } from "@gscombat/content"
 // Node's native TypeScript runner requires the real extension for this standalone maintenance tool.
 // @ts-expect-error Next's tsconfig does not enable allowImportingTsExtensions for tool scripts.
+import { assets73, updateVisualAssets73 } from "./update-visual-assets-7.3.ts"
+// @ts-expect-error Native Node tooling loads the pinned .ts entry directly.
 import { assets72, updateVisualAssets72 } from "./update-visual-assets-7.2.ts"
 // @ts-expect-error The standalone runner requires the same explicit .ts extension for the previous increment.
 import { additionalCharacters, additionalWeapons, updateAdditionalVisualAssets } from "./update-visual-assets-7.1.ts"
@@ -176,7 +178,7 @@ async function main(): Promise<void> {
 
   try {
     for (const character of supportedCharacters) {
-      if (character.characterId in additionalCharacters || assets72.some(a => a.id === character.characterId)) continue
+      if (character.characterId in additionalCharacters || [...assets72, ...assets73].some(a => a.id === character.characterId)) continue
       const sourceDirectory = character.characterId === "Traveler" ? "TravelerM" : character.characterId
       const sourcePath = requireMatchingPath(
         paths,
@@ -191,7 +193,7 @@ async function main(): Promise<void> {
     }
 
     for (const weapon of supportedWeapons) {
-      if ((additionalWeapons as readonly string[]).includes(weapon.weaponId) || assets72.some(a => a.id === weapon.weaponId)) continue
+      if ((additionalWeapons as readonly string[]).includes(weapon.weaponId) || [...assets72, ...assets73].some(a => a.id === weapon.weaponId)) continue
       const sourcePath = requireMatchingPath(
         paths,
         new RegExp(`^libs/gi/assets/src/gen/weapons/${weapon.weaponId}/(?!.*_Awaken\\.png$)[^/]+\\.png$`),
@@ -203,6 +205,7 @@ async function main(): Promise<void> {
     }
 
     for (const artifactSetId of artifactSetIds) {
+      if (assets73.some(a => a.id === artifactSetId)) continue
       const slotIcons: Partial<Record<ArtifactSlot, string>> = {}
       for (const [slot, suffix] of Object.entries(artifactSuffixes) as [ArtifactSlot, string][]) {
         const sourcePath = paths.find((path) =>
@@ -233,6 +236,7 @@ async function main(): Promise<void> {
     await writeFile(generatedPath, `${JSON.stringify(generated, null, 2)}\n`)
     updateAdditionalVisualAssets()
     updateVisualAssets72()
+    updateVisualAssets73()
   } finally {
     await rm(temporaryRoot, { force: true, recursive: true })
   }

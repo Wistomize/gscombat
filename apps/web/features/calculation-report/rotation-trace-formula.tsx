@@ -67,7 +67,7 @@ export function RotationTraceFormula({
           <FormulaValue stage="reaction_coefficient">{formatFormulaNumber(entry.after)}</FormulaValue>
         </FormulaEquation>
         <p className="formulaAuxiliary">
-          {entry.vortexLevel === undefined ? null : <>风旋等级 = {entry.vortexLevel}；</>}
+          {entry.vortexLevel === undefined ? null : <>风旋层数 = {entry.vortexLevel}；</>}
           本次反应系数 ={" "}
           <FormulaValue stage="reaction_coefficient">{formatFormulaNumber(entry.reactionCoefficient)}</FormulaValue>
         </p>

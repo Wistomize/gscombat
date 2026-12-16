@@ -25,6 +25,12 @@ export interface OfficialChineseCharacterNameAuditEntry {
 }
 
 export const officialChineseCharacterNameAudit: readonly OfficialChineseCharacterNameAuditEntry[] = [
+  { characterId: "Anastasya", label: "安娜丝塔夏", sourceSha256: "fdfaba76a406fd19eb9ee14184d158f74e412508d613cca9ffd36736bc55d89a",
+    sourcePath: "TextMap/TextMap_MediumCHS.json", upstreamCommit: "663f2f3ea151be236d223b7fc3860df101edfac4",
+    upstreamRepository: "https://github.com/DimbreathBot/AnimeGameData" },
+  { characterId: "Danica", label: "达妮卡", sourceSha256: "fdfaba76a406fd19eb9ee14184d158f74e412508d613cca9ffd36736bc55d89a",
+    sourcePath: "TextMap/TextMap_MediumCHS.json", upstreamCommit: "663f2f3ea151be236d223b7fc3860df101edfac4",
+    upstreamRepository: "https://github.com/DimbreathBot/AnimeGameData" },
   { characterId: "Mitya", label: "米提亚", sourceSha256: "018f5530ffc13bc94e406ff34af5e035de8033603350d0f1eea9d24db7c42e43",
     sourcePath: "src/data/ChineseSimplified/characters/mitya.json", upstreamCommit: "8e5badd60b5d894284ccc927a56c9683529d2592",
     upstreamRepository: "https://github.com/theBowja/genshin-db" },

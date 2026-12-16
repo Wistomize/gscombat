@@ -6,6 +6,7 @@ const expectedExplicitAttackKinds = {
   "amber.normal.sharpshooter.fully_charged.cryo_aura_melt": "charged",
   "amber.normal.sharpshooter.fully_charged.hydro_aura_vaporize": "charged",
   "amber.normal.sharpshooter.fully_charged.no_reaction": "charged",
+  "anastasya.normal.glory": "normal",
   "arataki_itto.burst.royal_descent.arataki_kesagiri_chain_and_final": "charged",
   "chiori.constellation.6.sole_principle_pursuit.tailor_made.normal_attack.first_hit": "normal",
   "diluc.constellation.6.flaming_sword_nemesis.post_searing_onslaught.normal_attack.first_hit": "normal",

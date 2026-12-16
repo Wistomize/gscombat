@@ -1,0 +1,40 @@
+{
+  "baselineSha256": "2011809686cfe4f75131011ac77d942827b43f9226314646d6ce70c5aac5ace3",
+  "sources": {
+    "raw": {
+      "repo": "DimbreathBot/AnimeGameData",
+      "commit": "663f2f3ea151be236d223b7fc3860df101edfac4",
+      "committedAt": "2026-12-15T23:46:09Z",
+      "files": {
+        "ExcelBinOutput/AvatarCurveExcelConfigData.json": "81948749567e8f0d62875e4bb7242643c052dffd68a6e4f12c31021b154d8c29",
+        "ExcelBinOutput/AvatarExcelConfigData.json": "f4dc5e642ebc12e67521d37545c2269cda847b2c3db81c1609f2a9129f603b02",
+        "ExcelBinOutput/AvatarPromoteExcelConfigData.json": "6d6dc3a1e72f0b741944bf9211d4f9f05de5d1dfd1b68d507fe07e964513afb9",
+        "ExcelBinOutput/AvatarSkillDepotExcelConfigData.json": "d8a26dfac9aaf44a059a65cf0bb608b8c7a146a6ca3a7bc4e849ded435b7fa1a",
+        "ExcelBinOutput/AvatarSkillExcelConfigData.json": "26f6e5eca715e074cdbac89e04a8173bdb78397ec97eb04e00f2b8568d520648",
+        "ExcelBinOutput/AvatarTalentExcelConfigData.json": "2052a82c3fad5b5caad07bde5fd26ec7212c6ddcc435ce8cc33bd103ba2e0fa6",
+        "ExcelBinOutput/EquipAffixExcelConfigData.json": "3a4341bc5432f2a947fcc3e1ea2c2e0619c193a077b46f9aca9aadb004db87a3",
+        "ExcelBinOutput/HyperLinkNameExcelConifgData.json": "1e0f3167bbfb0aa570a864471ebf59e9346c57e5a5e8343ce4263585c5c22b8a",
+        "ExcelBinOutput/ProudSkillExcelConfigData.json": "5521f21eac9c5660596a7422503a4dcc4bae7e1361bf01505475aaade911f593",
+        "ExcelBinOutput/ReliquaryExcelConfigData.json": "d6e1f015be51a052e19e4aba7b049e2a2cff18b72c5d5bed92329efc36220df9",
+        "ExcelBinOutput/ReliquarySetExcelConfigData.json": "580c561bb9bc5d408db486ad1f93a9641696b210de1175aca29e13bd38c9991d",
+        "ExcelBinOutput/WeaponCurveExcelConfigData.json": "0d9567926a5c82a36ffb3cace4a10741c8e9f54f27fa6fd9c28ac481034b9ff2",
+        "ExcelBinOutput/WeaponExcelConfigData.json": "c7f7b7fb24a4b17da6c085486e43f8021b12df53d93e97fcbeba55165bd8f397",
+        "ExcelBinOutput/WeaponPromoteExcelConfigData.json": "f54ae4bb7c7e4a4da7b8a2cb5612b3d22fba50d040d075acccef33349e44d049",
+        "TextMap/TextMapCHS.json": "ed5db1ac801d70ebeb171058d4294b8f3492a5e5fae336d43acd9fdbd176b668",
+        "TextMap/TextMap_MediumCHS.json": "fdfaba76a406fd19eb9ee14184d158f74e412508d613cca9ffd36736bc55d89a",
+        "ExcelBinOutput/FetterInfoExcelConfigData.json": "14f819f8152204cf35f64130e0c12fa1b8a94e4c9508396d348ed6e7f04839ec"
+      }
+    },
+    "enka": {
+      "repo": "EnkaNetwork/API-docs",
+      "commit": "46a43ab586a6276685281a6996d453b4a33e4b45",
+      "files": {
+        "store/gi/avatars.json": "d35e6595287c042112644554f5b05d780a25459f215f7ee150be74254b18a45f",
+        "store/gi/curves.json": "807eac12d7045c4018253f9d95bcfbdebcc503419a3cb3523923949c88fbc457",
+        "store/gi/locs.json": "c7fecc886f04693308dfa8825b8be0e42818f0d3d78bc0d6c548ab2b305a7c5d",
+        "store/gi/relics.json": "241f992db827fe16a84c66f07d5a4d9e9d7f9838b76a984c575c5ee75873c148",
+        "store/gi/weapons.json": "8c066a3839f0e682ac3382f7e33c7f922fc65fb9309bffa367bb020904b12379"
+      }
+    }
+  }
+}

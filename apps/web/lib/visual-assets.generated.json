@@ -424,6 +424,20 @@
       "goblet": "/icons/artifacts/WanderersTroupe/goblet.webp",
       "plume": "/icons/artifacts/WanderersTroupe/plume.webp",
       "sands": "/icons/artifacts/WanderersTroupe/sands.webp"
+    },
+    "EpochalAdvent": {
+      "goblet": "/icons/artifacts/EpochalAdvent/goblet.webp",
+      "plume": "/icons/artifacts/EpochalAdvent/plume.webp",
+      "circlet": "/icons/artifacts/EpochalAdvent/circlet.webp",
+      "flower": "/icons/artifacts/EpochalAdvent/flower.webp",
+      "sands": "/icons/artifacts/EpochalAdvent/sands.webp"
+    },
+    "EmpyreanSojourn": {
+      "goblet": "/icons/artifacts/EmpyreanSojourn/goblet.webp",
+      "plume": "/icons/artifacts/EmpyreanSojourn/plume.webp",
+      "circlet": "/icons/artifacts/EmpyreanSojourn/circlet.webp",
+      "flower": "/icons/artifacts/EmpyreanSojourn/flower.webp",
+      "sands": "/icons/artifacts/EmpyreanSojourn/sands.webp"
     }
   },
   "characters": {
@@ -918,6 +932,14 @@
     "Valeriy": {
       "element": "electro",
       "icon": "/icons/characters/Valeriy.webp"
+    },
+    "Anastasya": {
+      "element": "cryo",
+      "icon": "/icons/characters/Anastasya.webp"
+    },
+    "Danica": {
+      "element": "electro",
+      "icon": "/icons/characters/Danica.webp"
     }
   },
   "elementPaths": {
@@ -1176,7 +1198,10 @@
     "WintersHeavyHeart": "/icons/weapons/WintersHeavyHeart.webp",
     "HymnOfTheMaelstrom": "/icons/weapons/HymnOfTheMaelstrom.webp",
     "BreezeborneRefrain": "/icons/weapons/BreezeborneRefrain.webp",
-    "StarsealedEdict": "/icons/weapons/StarsealedEdict.webp"
+    "StarsealedEdict": "/icons/weapons/StarsealedEdict.webp",
+    "Silverdawn": "/icons/weapons/Silverdawn.webp",
+    "TorrentsOfSpring": "/icons/weapons/TorrentsOfSpring.webp",
+    "BlazingLionfang": "/icons/weapons/BlazingLionfang.webp"
   },
   "additionalSources": {
     "7.1": {
@@ -1240,6 +1265,71 @@
         "StarsealedEdict": {
           "url": "https://enka.network/ui/UI_EquipIcon_Catalyst_Chernaya.png",
           "sha256": "f7ad1564f3d22625ebdb62a303b8523d4d1f6eaaf7b87af20ff0d5df9967370f"
+        }
+      }
+    },
+    "7.3": {
+      "imageOwner": "HoYoverse",
+      "files": {
+        "UI_AvatarIcon_Anastasya": {
+          "url": "https://enka.network/ui/UI_AvatarIcon_Anastasya.png",
+          "sha256": "1f886ef2ecae6e8ba6090788cc9b5939f952c9683c2a1be2b92a5dc4bea7a1c4"
+        },
+        "UI_AvatarIcon_Danica": {
+          "url": "https://enka.network/ui/UI_AvatarIcon_Danica.png",
+          "sha256": "16f64e1a1e3673680db1564c490fb0ab0c7a29fe623d5f58ae017e1922d65fa0"
+        },
+        "UI_EquipIcon_Bow_Ullr": {
+          "url": "https://enka.network/ui/UI_EquipIcon_Bow_Ullr.png",
+          "sha256": "26dc222254536414caa3469c29be1a6f123cf1c5459c0c6cbb27bbc698a77fc7"
+        },
+        "UI_EquipIcon_Claymore_Anchor": {
+          "url": "https://enka.network/ui/UI_EquipIcon_Claymore_Anchor.png",
+          "sha256": "bcc48799a2f7945f5378863e6f4338190d35d59c90c48b35ba8b975a945653d2"
+        },
+        "UI_EquipIcon_Claymore_NatlanEventVennessa": {
+          "url": "https://enka.network/ui/UI_EquipIcon_Claymore_NatlanEventVennessa.png",
+          "sha256": "dccd1da7ae443b1ccde0f4871eede0c02fd02d2dfc0957e590a0b70105fffb75"
+        },
+        "UI_RelicIcon_15049_1": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15049_1.png",
+          "sha256": "237a0a3e1a6fbfd9583668de81e7f808127817abe24528e8987e856a5fed6dfe"
+        },
+        "UI_RelicIcon_15049_2": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15049_2.png",
+          "sha256": "56554ed711b5ad7af26b8e21043867f2571935d0c7a6a4696315ebdda9cf6d37"
+        },
+        "UI_RelicIcon_15049_3": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15049_3.png",
+          "sha256": "80ce21d7ebffd0becd0aca671ed9606741f0272b2a81ce734cd2692ffb228351"
+        },
+        "UI_RelicIcon_15049_4": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15049_4.png",
+          "sha256": "fed989288386f6e33da600eb3f1d6a6b9f370bbebf8ec3dd6059ee578ebd617b"
+        },
+        "UI_RelicIcon_15049_5": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15049_5.png",
+          "sha256": "91f3026e2e29ff89fc2343c8d6c46e94f2bd44de027d7914e00614913bf0eeaf"
+        },
+        "UI_RelicIcon_15050_1": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15050_1.png",
+          "sha256": "5397fa3589170fd153516447d76d3fb9993d020d937deff5b8017db681c2c03d"
+        },
+        "UI_RelicIcon_15050_2": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15050_2.png",
+          "sha256": "c3c67a82d9368feceebf70929885c4f702d9132f82d13066be9f009eeba3b287"
+        },
+        "UI_RelicIcon_15050_3": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15050_3.png",
+          "sha256": "efab72c7d6139d28a476db2a18d4353e995bcd8e7e6f1811eb374aab2db0c88a"
+        },
+        "UI_RelicIcon_15050_4": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15050_4.png",
+          "sha256": "a4e833c0b7e34ecbe3f0ee538511edcc37997d82be6781f62ae25096ccabdb7a"
+        },
+        "UI_RelicIcon_15050_5": {
+          "url": "https://enka.network/ui/UI_RelicIcon_15050_5.png",
+          "sha256": "0e7ec47e3e58d9c7abc3dbeac997163ae1133e869221199a21a793346f2b7982"
         }
       }
     }

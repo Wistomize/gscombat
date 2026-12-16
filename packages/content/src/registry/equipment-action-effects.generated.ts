@@ -17,6 +17,8 @@ import { desertPavilionChronicleCombatActionEffects as artifactDesertPavilionChr
 import { disenchantmentInDeepShadowCombatActionEffects as artifactDisenchantmentInDeepShadowEffects } from "../artifacts/disenchantment-in-deep-shadow/effects.js"
 import { echoesOfAnOfferingCombatActionEffects as artifactEchoesOfAnOfferingEffects } from "../artifacts/echoes-of-an-offering/effects.js"
 import { emblemOfSeveredFateCombatActionEffects as artifactEmblemOfSeveredFateEffects } from "../artifacts/emblem-of-severed-fate/effects.js"
+import { empyreanSojournCombatActionEffects as artifactEmpyreanSojournEffects } from "../artifacts/empyrean-sojourn/effects.js"
+import { epochalAdventCombatActionEffects as artifactEpochalAdventEffects } from "../artifacts/epochal-advent/effects.js"
 import { finaleOfTheDeepGalleriesCombatActionEffects as artifactFinaleOfTheDeepGalleriesEffects } from "../artifacts/finale-of-the-deep-galleries/effects.js"
 import { flowerOfParadiseLostCombatActionEffects as artifactFlowerOfParadiseLostEffects } from "../artifacts/flower-of-paradise-lost/effects.js"
 import { fragmentOfHarmonicWhimsyCombatActionEffects as artifactFragmentOfHarmonicWhimsyEffects } from "../artifacts/fragment-of-harmonic-whimsy/effects.js"
@@ -93,6 +95,7 @@ import { blackcliffSlasherCombatActionEffects as weaponBlackcliffSlasherEffects 
 import { blackcliffWarbowCombatActionEffects as weaponBlackcliffWarbowEffects } from "../weapons/blackcliff-warbow/effects.js"
 import { blackmarrowLanternCombatActionEffects as weaponBlackmarrowLanternEffects } from "../weapons/blackmarrow-lantern/effects.js"
 import { bladeOfAtonementCombatActionEffects as weaponBladeOfAtonementEffects } from "../weapons/blade-of-atonement/effects.js"
+import { blazingLionfangCombatActionEffects as weaponBlazingLionfangEffects } from "../weapons/blazing-lionfang/effects.js"
 import { bloodsoakedRuinsCombatActionEffects as weaponBloodsoakedRuinsEffects } from "../weapons/bloodsoaked-ruins/effects.js"
 import { bloodtaintedGreatswordCombatActionEffects as weaponBloodtaintedGreatswordEffects } from "../weapons/bloodtainted-greatsword/effects.js"
 import { breezeborneRefrainCombatActionEffects as weaponBreezeborneRefrainEffects } from "../weapons/breezeborne-refrain/effects.js"
@@ -248,6 +251,7 @@ import { serenitysCallCombatActionEffects as weaponSerenitysCallEffects } from "
 import { serpentSpineCombatActionEffects as weaponSerpentSpineEffects } from "../weapons/serpent-spine/effects.js"
 import { sharpshootersOathCombatActionEffects as weaponSharpshootersOathEffects } from "../weapons/sharpshooters-oath/effects.js"
 import { silverSwordCombatActionEffects as weaponSilverSwordEffects } from "../weapons/silver-sword/effects.js"
+import { silverdawnCombatActionEffects as weaponSilverdawnEffects } from "../weapons/silverdawn/effects.js"
 import { silverlightCombatActionEffects as weaponSilverlightEffects } from "../weapons/silverlight/effects.js"
 import { silvershowerHeartstringsCombatActionEffects as weaponSilvershowerHeartstringsEffects } from "../weapons/silvershower-heartstrings/effects.js"
 import { skyriderGreatswordCombatActionEffects as weaponSkyriderGreatswordEffects } from "../weapons/skyrider-greatsword/effects.js"
@@ -294,6 +298,7 @@ import { thrillingTalesOfDragonSlayersCombatActionEffects as weaponThrillingTale
 import { thunderingPulseCombatActionEffects as weaponThunderingPulseEffects } from "../weapons/thundering-pulse/effects.js"
 import { tidalShadowCombatActionEffects as weaponTidalShadowEffects } from "../weapons/tidal-shadow/effects.js"
 import { tomeOfTheEternalFlowCombatActionEffects as weaponTomeOfTheEternalFlowEffects } from "../weapons/tome-of-the-eternal-flow/effects.js"
+import { torrentsOfSpringCombatActionEffects as weaponTorrentsOfSpringEffects } from "../weapons/torrents-of-spring/effects.js"
 import { toukabouShigureCombatActionEffects as weaponToukabouShigureEffects } from "../weapons/toukabou-shigure/effects.js"
 import { travelersHandySwordCombatActionEffects as weaponTravelersHandySwordEffects } from "../weapons/travelers-handy-sword/effects.js"
 import { tulaytullahsRemembranceCombatActionEffects as weaponTulaytullahsRemembranceEffects } from "../weapons/tulaytullahs-remembrance/effects.js"
@@ -335,6 +340,8 @@ export const equipmentCombatActionEffects: readonly CombatActionEffect[] = [
   ...artifactDisenchantmentInDeepShadowEffects,
   ...artifactEchoesOfAnOfferingEffects,
   ...artifactEmblemOfSeveredFateEffects,
+  ...artifactEmpyreanSojournEffects,
+  ...artifactEpochalAdventEffects,
   ...artifactFinaleOfTheDeepGalleriesEffects,
   ...artifactFlowerOfParadiseLostEffects,
   ...artifactFragmentOfHarmonicWhimsyEffects,
@@ -411,6 +418,7 @@ export const equipmentCombatActionEffects: readonly CombatActionEffect[] = [
   ...weaponBlackcliffWarbowEffects,
   ...weaponBlackmarrowLanternEffects,
   ...weaponBladeOfAtonementEffects,
+  ...weaponBlazingLionfangEffects,
   ...weaponBloodsoakedRuinsEffects,
   ...weaponBloodtaintedGreatswordEffects,
   ...weaponBreezeborneRefrainEffects,
@@ -566,6 +574,7 @@ export const equipmentCombatActionEffects: readonly CombatActionEffect[] = [
   ...weaponSerpentSpineEffects,
   ...weaponSharpshootersOathEffects,
   ...weaponSilverSwordEffects,
+  ...weaponSilverdawnEffects,
   ...weaponSilverlightEffects,
   ...weaponSilvershowerHeartstringsEffects,
   ...weaponSkyriderGreatswordEffects,
@@ -612,6 +621,7 @@ export const equipmentCombatActionEffects: readonly CombatActionEffect[] = [
   ...weaponThunderingPulseEffects,
   ...weaponTidalShadowEffects,
   ...weaponTomeOfTheEternalFlowEffects,
+  ...weaponTorrentsOfSpringEffects,
   ...weaponToukabouShigureEffects,
   ...weaponTravelersHandySwordEffects,
   ...weaponTulaytullahsRemembranceEffects,

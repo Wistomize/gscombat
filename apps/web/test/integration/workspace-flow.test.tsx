@@ -1128,7 +1128,7 @@ describe("team-first workspace integration", () => {
     await click(document.querySelector<HTMLButtonElement>(".calculationParty button"))
     await click(findButton("反应星扩散·冰"))
     await flushAsyncWork()
-    const select = document.querySelector<HTMLSelectElement>('select[aria-label="风旋等级（1–2级倍率2，3–6级倍率3）数值"]')
+    const select = document.querySelector<HTMLSelectElement>('select[aria-label="风旋层数（1–2层倍率2，3–6层倍率3）数值"]')
     expect(select?.value).toBe("6")
     expect([...select!.options].map((option) => option.value)).toEqual(["1", "2", "3", "4", "5", "6"])
     await changeSelect(select, "2")
@@ -1137,7 +1137,7 @@ describe("team-first workspace integration", () => {
     const request = fetchMock.mock.calls.find(([input]) => String(input).endsWith("/analysis"))?.[1] as RequestInit
     expect(JSON.parse(String(request.body))).toMatchObject({ targetActionId: actionId, conditions: { actionParameters: { vortex_level: 2 } } })
     expect(document.body.textContent).toContain("60% 冰元素贡献 + 30% 风元素贡献")
-    expect(document.body.textContent).toContain("风旋等级 = 2")
+    expect(document.body.textContent).toContain("风旋层数 = 2")
     expect(document.body.textContent).not.toContain("四名角色分别结算后")
   })
   it("groups multiple configurations under one character avatar and chooses the configuration in the party picker", async () => {

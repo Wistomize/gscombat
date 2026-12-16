@@ -35,7 +35,7 @@ interface DownloadedJson<T> {
 
 type TravelerElement = "anemo" | "cryo" | "dendro" | "electro" | "geo" | "hydro" | "pyro"
 
-const enkaApiDocsCommit = "a688237beea2c3ebb7ffbe1462016709d32dee96"
+const enkaApiDocsCommit = "46a43ab586a6276685281a6996d453b4a33e4b45"
 const enkaApiDocsRepository = "https://github.com/EnkaNetwork/API-docs"
 const enkaStoreRoot =
   `https://raw.githubusercontent.com/EnkaNetwork/API-docs/${enkaApiDocsCommit}` + "/store/gi"

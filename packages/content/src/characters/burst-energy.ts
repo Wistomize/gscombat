@@ -6,7 +6,7 @@ interface BurstEnergyCostGroup {
 }
 
 /**
- * Base and incremental groups through 7.2, verified against the maintained SQLite `burst` groups.
+ * Base and incremental groups through 7.3, verified against the maintained SQLite `burst` groups.
  * Every regular character has exactly one constant scalar in the standard Energy-cost set 40/50/60/70/80/90.
  */
 const burstEnergyCostGroups: readonly BurstEnergyCostGroup[] = [
@@ -26,7 +26,7 @@ const burstEnergyCostGroups: readonly BurstEnergyCostGroup[] = [
       "Zhongli"
     ]
   },
-  { energyCost: 50, characterIds: ["Aino", "Chiori", "Emilie", "Nahida"] },
+  { energyCost: 50, characterIds: ["Aino", "Anastasya", "Chiori", "Emilie", "Nahida"] },
   {
     energyCost: 60,
     characterIds: [
@@ -40,6 +40,7 @@ const burstEnergyCostGroups: readonly BurstEnergyCostGroup[] = [
       "Collei",
       "Columbina",
       "Dahlia",
+      "Danica",
       "Escoffier",
       "Fischl",
       "Freminet",

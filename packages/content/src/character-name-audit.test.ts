@@ -22,7 +22,7 @@ function duplicateIds(ids: readonly string[]): string[] {
 }
 
 describe("official Chinese character presentation audit", () => {
-  it("pins every selectable name to its original localization evidence including 7.1 and 7.2 additions", () => {
+  it("pins every selectable name to its original localization evidence through 7.3", () => {
     const presentationIds = characterCatalogPresentation.map((character) => character.characterId)
     const auditIds = officialChineseCharacterNameAudit.map((character) => character.characterId)
     const auditById = new Map(officialChineseCharacterNameAudit.map((character) => [character.characterId, character]))
@@ -33,7 +33,7 @@ describe("official Chinese character presentation audit", () => {
       upstreamCommit: "98aafa1f135f086524b611c7d5b5bfb78d98bb6d",
       upstreamRepository: "https://github.com/frzyc/genshin-optimizer"
     })
-    expect(officialChineseCharacterNameAudit).toHaveLength(123)
+    expect(officialChineseCharacterNameAudit).toHaveLength(125)
     expect(duplicateIds(auditIds)).toEqual([])
     expect(sortedIds(auditIds)).toEqual(sortedIds(presentationIds))
 
@@ -44,6 +44,11 @@ describe("official Chinese character presentation audit", () => {
       expect(audit?.label).toBe(presentation.label)
       expect(audit?.sourceSha256).toMatch(/^[a-f0-9]{64}$/)
       expect(presentation.label).toMatch(/\p{Script=Han}/u)
+      if (["Anastasya", "Danica"].includes(presentation.characterId)) {
+        expect(audit).toMatchObject({ sourcePath: "TextMap/TextMap_MediumCHS.json",
+          upstreamCommit: "663f2f3ea151be236d223b7fc3860df101edfac4", upstreamRepository: "https://github.com/DimbreathBot/AnimeGameData" })
+        continue
+      }
       if (audit?.sourcePath) {
         expect(audit.upstreamCommit).toBe(["Mitya", "Valeriy"].includes(presentation.characterId)
           ? "8e5badd60b5d894284ccc927a56c9683529d2592" : "49a6544a6c6ae36089cb42fa591fc46f01de8bcf")
